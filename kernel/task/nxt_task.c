@@ -33,7 +33,7 @@ uint32_t* nxt_task_init_stack(
 
     *(--sp) = 0x01000000;       /* xPSR (Thumb bit set) */
     *(--sp) = (uint32_t)entry;  /* PC */
-    *(--sp) = 0x00000000;       /* LR (EXC_RETURN to thread PSP) */
+    *(--sp) = 0xFFFFFFFD;       /* LR (EXC_RETURN to thread PSP) */
     *(--sp) = 0x12121212;       /* R12 */
     *(--sp) = 0x03030303;       /* R3 */
     *(--sp) = 0x02020202;       /* R2 */

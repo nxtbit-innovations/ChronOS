@@ -34,11 +34,10 @@ void nxt_kernel_start(void)
     }
 
     // __disable_irq();
-
     __DSB();
     __ISB();
 
-    __ASM volatile("svc 0");
+    nxt_start_first_task();
 
     while (1)
     {
@@ -114,6 +113,7 @@ void nxt_task_resume(nxt_tcb_t *task)
     nxt_scheduler_resume_task(task);
 }
 
+
 /* =========================================================
  * CRITICAL SECTION
  * ========================================================= */
@@ -135,4 +135,9 @@ void nxt_exit_critical(uint32_t state)
     {
         __asm volatile ("msr primask, %0" :: "r"(state));
     }
+}
+
+/* Syscall test */
+nxt_kernel_status_t  nxt_syscall_test(void){
+    return NXT_KERNEL_UNSUPPORTED;
 }

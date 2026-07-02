@@ -36,23 +36,38 @@ void nxt_trigger_context_switch(void)
 __attribute__((naked)) void nxt_start_first_task(void)
 {
     __asm volatile(
-        /* Get current TCB */
-        "bl nxt_scheduler_get_current\n"
+        /* -----------------------------------------------------
+         * Load current TCB pointer
+         * ----------------------------------------------------- */
+        "ldr r0, =nxt_current_tcb\n"
+        "ldr r0, [r0]\n"
 
-        /* R0 = TCB pointer */
-        "ldr r1, [r0]\n"              /* r1 = tcb->sp */
+        /* -----------------------------------------------------
+         * Load SP from TCB->sp (offset 0)
+         * ----------------------------------------------------- */
+        "ldr r1, [r0]\n"          /* r1 = tcb->sp */
 
-        /* Set PSP */
+        /* -----------------------------------------------------
+         * Restore R4-R11 from task stack
+         * ----------------------------------------------------- */
+        //"ldmia r1!, {r4-r11}\n"
+
+        /* -----------------------------------------------------
+         * Update PSP
+         * ----------------------------------------------------- */
         "msr psp, r1\n"
 
-        /* Switch to PSP, unprivileged thread mode */
-        "movs r0, #2\n"
-        "msr CONTROL, r0\n"
+        /* -----------------------------------------------------
+         * Switch to PSP (thread mode)
+         * ----------------------------------------------------- */
+        "movs r2, #2\n"
+        "msr control, r2\n"
         "isb\n"
 
-        /* Exception return to thread mode using PSP */
-        "ldr r0, =0xFFFFFFFD\n"
-        "mov lr, r0\n"
+        /* -----------------------------------------------------
+         * Return to thread mode (EXC_RETURN)
+         * ----------------------------------------------------- */
+        "ldr lr, =0xFFFFFFFD\n"
         "bx lr\n"
     );
 }

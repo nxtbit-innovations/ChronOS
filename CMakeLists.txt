@@ -16,14 +16,17 @@ target_sources(nxtCore
     # =========================
     # Syscall Layer
     # =========================
-    # ${CMAKE_CURRENT_SOURCE_DIR}/kernel/syscall/nxt_syscall.c
-    # ${CMAKE_CURRENT_SOURCE_DIR}/kernel/syscall/nxt_syscall_handler.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/syscall/nxt_syscall.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/syscall/nxt_syscall_handler.c
     # ${CMAKE_CURRENT_SOURCE_DIR}/kernel/syscall/nxt_syscall_validate.c
 
     # =========================
     # Architecture / Port
     # =========================
     ${CMAKE_CURRENT_SOURCE_DIR}/port/nxt_port.c
+
+    # nxtCore public API ONLY
+    ${CMAKE_CURRENT_SOURCE_DIR}/api/nxt_api.c
 
     # Cortex-M context switch (enable later)
     # ${CMAKE_CURRENT_SOURCE_DIR}/arch/cortex_m/nxt_context.s
@@ -48,6 +51,9 @@ target_include_directories(nxtCore
     # CMSIS (STM32F4)
     ${STM32CUBE_F4_DIR}/Drivers/CMSIS/Core/Include
     ${STM32CUBE_F4_DIR}/Drivers/CMSIS/Device/ST/STM32F4xx/Include
+
+    # nxtCore public API ONLY
+    ${CMAKE_CURRENT_SOURCE_DIR}/api
 )
 
 # =========================

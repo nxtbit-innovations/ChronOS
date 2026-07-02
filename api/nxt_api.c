@@ -1,6 +1,7 @@
 #include "nxt_api.h"
+#include "nxt_syscall.h"
 
-/* SVC call */
+/* SVC wrapper */
 static inline int svc_call(nxt_syscall_req_t *req)
 {
     register void *r0 __asm("r0") = req;
@@ -13,36 +14,16 @@ static inline int svc_call(nxt_syscall_req_t *req)
     return (int)r0;
 }
 
-/* =========================
- * User APIs
- * ========================= */
-
-int nxt_delay(uint32_t ms)
+nxt_syscall_status_t nxt_test(void)
 {
-    nxt_syscall_req_t req = {
-        .id = SYS_DELAY,
-        .arg0 = ms
+    nxt_syscall_req_t req =
+    {
+        .id = SYS_TEST,
+        .arg0 = 0,
+        .arg1 = 0,
+        .arg2 = 0,
+        .arg3 = 0
     };
 
-    return svc_call(&req);
-}
-
-int nxt_task_suspend(uint32_t id)
-{
-    nxt_syscall_req_t req = {
-        .id = SYS_TASK_SUSPEND,
-        .arg0 = id
-    };
-
-    return svc_call(&req);
-}
-
-int nxt_task_resume(uint32_t id)
-{
-    nxt_syscall_req_t req = {
-        .id = SYS_TASK_RESUME,
-        .arg0 = id
-    };
-
-    return svc_call(&req);
+    return (nxt_syscall_status_t)svc_call(&req);
 }

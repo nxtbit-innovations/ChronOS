@@ -8,7 +8,9 @@
  * ========================= */
 typedef enum
 {
-    SYS_YIELD = 0,
+    SYS_TEST = 0,
+
+    SYS_YIELD ,
     SYS_DELAY,
 
     SYS_TASK_CREATE,
@@ -34,6 +36,8 @@ typedef struct
 /* =========================
  * Kernel Entry
  * ========================= */
+void nxt_svc_handler_c(uint32_t *stack_frame);
+
 int nxt_syscall_dispatch(nxt_syscall_req_t *req);
 
 /* Security hook (expand later) */

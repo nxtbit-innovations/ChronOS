@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include "nxt_tcb.h"
+#include "nxt_kernel_status.h"
 
 /* =========================================================
  * Kernel API
@@ -28,4 +29,7 @@ void nxt_task_resume(nxt_tcb_t *task);
 uint32_t nxt_enter_critical(void);
 void     nxt_exit_critical(uint32_t state);
 
+
+/* Syscall test */
+nxt_kernel_status_t  nxt_syscall_test(void);
 #endif
