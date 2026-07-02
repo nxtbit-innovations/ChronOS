@@ -46,6 +46,7 @@ typedef struct nxt_tcb
     nxt_list_node_t ready_node;
     nxt_list_node_t delay_node;
     nxt_list_node_t event_node;
+    nxt_list_node_t suspended_node;
     
     /* -----------------------------------------------------
      * Optional future extensions

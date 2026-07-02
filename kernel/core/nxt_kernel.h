@@ -21,6 +21,8 @@ nxt_tcb_t* nxt_kernel_get_current_task(void);
 /* SysTick hook */
 void nxt_kernel_tick(void);
 void nxt_kernel_delay(uint32_t ticks);
+void nxt_task_suspend(nxt_tcb_t *task);
+void nxt_task_resume(nxt_tcb_t *task);
 
 /* Critical section */
 uint32_t nxt_enter_critical(void);

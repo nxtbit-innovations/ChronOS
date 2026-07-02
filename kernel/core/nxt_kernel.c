@@ -85,13 +85,33 @@ void nxt_kernel_tick(void)
 }
 
 /* =========================================================
- * CRITICAL SECTION
+ * DELAY
  * ========================================================= */
 void nxt_kernel_delay(uint32_t ticks)
 {
     if (ticks == 0) return;
 
     nxt_scheduler_block_current_task(ticks + nxt_tick);
+}
+
+/* =========================================================
+ * TASK SUSPEND
+ * ========================================================= */
+void nxt_task_suspend(nxt_tcb_t *task)
+{
+    if (task == NULL){
+        task = nxt_scheduler_get_current();
+    }
+    
+    nxt_scheduler_suspend_task(task);
+}
+
+/* =========================================================
+ * TASK RESUME
+ * ========================================================= */
+void nxt_task_resume(nxt_tcb_t *task)
+{
+    nxt_scheduler_resume_task(task);
 }
 
 /* =========================================================

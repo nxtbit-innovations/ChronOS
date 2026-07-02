@@ -5,26 +5,54 @@ add_library(nxtCore STATIC)
 target_sources(nxtCore
     PRIVATE
 
-    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/nxt_kernel.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/nxt_task.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/nxt_scheduler.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/nxt_tick.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/nxt_list.c
+    # =========================
+    # Kernel Core
+    # =========================
+    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/core/nxt_kernel.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/task/nxt_task.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/scheduler/nxt_scheduler.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/utils/nxt_list.c
 
+    # =========================
+    # Syscall Layer
+    # =========================
+    # ${CMAKE_CURRENT_SOURCE_DIR}/kernel/syscall/nxt_syscall.c
+    # ${CMAKE_CURRENT_SOURCE_DIR}/kernel/syscall/nxt_syscall_handler.c
+    # ${CMAKE_CURRENT_SOURCE_DIR}/kernel/syscall/nxt_syscall_validate.c
+
+    # =========================
+    # Architecture / Port
+    # =========================
     ${CMAKE_CURRENT_SOURCE_DIR}/port/nxt_port.c
 
+    # Cortex-M context switch (enable later)
     # ${CMAKE_CURRENT_SOURCE_DIR}/arch/cortex_m/nxt_context.s
 )
 
 target_include_directories(nxtCore
     PUBLIC
-        ${CMAKE_CURRENT_SOURCE_DIR}/include
-        ${CMAKE_CURRENT_SOURCE_DIR}/port
-        ${STM32CUBE_F4_DIR}/Drivers/CMSIS/Core/Include
-        ${STM32CUBE_F4_DIR}/Drivers/CMSIS/Device/ST/STM32F4xx/Include
+
+    # Internal kernel headers (TCB, list, scheduler internal)
+    ${CMAKE_CURRENT_SOURCE_DIR}/kernel
+    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/core
+    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/scheduler
+    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/task
+    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/utils
+
+    # Syscall headers
+    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/syscall
+
+    # Port layer
+    ${CMAKE_CURRENT_SOURCE_DIR}/port
+
+    # CMSIS (STM32F4)
+    ${STM32CUBE_F4_DIR}/Drivers/CMSIS/Core/Include
+    ${STM32CUBE_F4_DIR}/Drivers/CMSIS/Device/ST/STM32F4xx/Include
 )
 
-# nxCore library size and post-build commands
+# =========================
+# Size report 
+# =========================
 add_custom_command(TARGET nxtCore POST_BUILD
     COMMAND ${CMAKE_SIZE} $<TARGET_FILE:nxtCore>
 )

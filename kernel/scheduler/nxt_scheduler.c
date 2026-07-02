@@ -10,6 +10,7 @@
 
 static nxt_list_t ready_list;
 static nxt_list_t delay_list;
+static nxt_list_t suspended_list;
 
 static nxt_tcb_t *current_tcb = NULL;
 static nxt_tcb_t *next_tcb    = NULL;
@@ -34,6 +35,8 @@ void nxt_scheduler_init(void)
 {
     nxt_list_init(&ready_list);
     nxt_list_init(&delay_list);
+    nxt_list_init(&suspended_list);
+
     current_tcb = NULL;
     next_tcb    = NULL;
 }
@@ -225,6 +228,66 @@ void nxt_scheduler_update_delays(uint32_t cur_tick)
 
         node = next;
     }
+}
+
+/* =========================================================
+ * SUSPEND TASK
+ * ========================================================= */
+
+void nxt_scheduler_suspend_task(nxt_tcb_t *tcb)
+{
+    if (tcb == NULL)
+        return;
+
+    switch (tcb->state)
+    {
+        case NXT_TASK_READY:
+
+            nxt_list_remove(&ready_list, &tcb->ready_node);
+            break;
+
+        case NXT_TASK_BLOCKED:
+
+            nxt_list_remove(&delay_list, &tcb->delay_node);
+            break;
+
+        default:
+            break;
+    }
+
+    tcb->state = NXT_TASK_SUSPENDED;
+
+    nxt_list_push_back(&suspended_list, &tcb->suspended_node);
+
+    if (tcb == current_tcb)
+    {
+        nxt_scheduler_schedule();
+    }
+}
+
+/* =========================================================
+ * RESUME TASK
+ * ========================================================= */
+void nxt_scheduler_resume_task(nxt_tcb_t *tcb)
+{
+    if (tcb == NULL)
+        return;
+
+    if (tcb->state != NXT_TASK_SUSPENDED)
+        return;
+
+    nxt_list_remove(&suspended_list, &tcb->suspended_node);
+
+    tcb->state = NXT_TASK_READY;
+
+    nxt_list_push_back(&ready_list, &tcb->ready_node);
+
+    nxt_scheduler_schedule();
+}
+
+void nxt_scheduler_delete_task(nxt_tcb_t *tcb)
+{
+
 }
 
 // /* =========================================================

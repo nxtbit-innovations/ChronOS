@@ -35,4 +35,9 @@ void nxt_trigger_context_switch(void);
 void nxt_scheduler_block_current_task(uint32_t wake_ticks);
 
 void nxt_scheduler_update_delays(uint32_t cur_tick);
+
+void nxt_scheduler_suspend_task(nxt_tcb_t *tcb);
+
+void nxt_scheduler_resume_task(nxt_tcb_t *tcb);
+
 #endif
