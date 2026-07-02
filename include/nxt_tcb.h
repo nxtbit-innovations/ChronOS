@@ -1,0 +1,64 @@
+#ifndef NXT_TCB_H
+#define NXT_TCB_H
+
+#include <stdint.h>
+#include <stddef.h>
+#include <stdbool.h>
+#include "nxt_list.h"
+
+/* =========================================================
+ * Task State
+ * ========================================================= */
+typedef enum
+{
+    NXT_TASK_READY = 0,
+    NXT_TASK_RUNNING,
+    NXT_TASK_BLOCKED,
+    NXT_TASK_SUSPENDED,
+    NXT_TASK_SLEEPING
+} nxt_task_state_t;
+
+/* Forward declaration */
+struct nxt_list_node;
+
+/* =========================================================
+ * Task Control Block (TCB)
+ * Intrusive design for RTOS lists
+ * ========================================================= */
+typedef struct nxt_tcb
+{
+    /* -----------------------------------------------------
+     * Stack management
+     * ----------------------------------------------------- */
+    uint32_t *sp;            // current stack pointer (PSP)
+    uint32_t *stack_base;    // bottom of stack (for overflow check)
+    uint32_t  stack_size;    // size in words or bytes (define consistently)
+
+    /* -----------------------------------------------------
+     * Scheduling state
+     * ----------------------------------------------------- */
+    nxt_task_state_t state;
+    uint8_t priority;
+
+    /* -----------------------------------------------------
+     * Intrusive list nodes (EMBEDDED - correct RTOS design)
+     * ----------------------------------------------------- */
+    nxt_list_node_t ready_node;
+    nxt_list_node_t delay_node;
+    nxt_list_node_t event_node;
+    
+    /* -----------------------------------------------------
+     * Optional future extensions
+     * ----------------------------------------------------- */
+    uint32_t time_slice;     // for RR / preemption tuning
+    uint32_t wake_tick;      // for delay/sleep
+    uint32_t flags;          // extensible control flags
+
+} nxt_tcb_t;
+
+/* =========================================================
+ * Stack initialization helper (implemented in kernel)
+ * ========================================================= */
+uint32_t* nxt_stack_init(uint32_t *stack_top, void (*task_entry)(void));
+
+#endif /* NXT_TCB_H */

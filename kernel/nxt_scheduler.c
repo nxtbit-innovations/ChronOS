@@ -1,85 +1,325 @@
 #include "nxt_scheduler.h"
-
-#include <stdbool.h>
+#include "nxt_list.h"
+#include "nxt_port.h"
+#include "nxt_tcb.h"
 #include <stddef.h>
 
-static nxt_tcb_t *task_list[NXT_MAX_TASKS];
-static uint32_t task_count = 0;
-volatile nxt_tcb_t *nxt_current_task = NULL;
-volatile nxt_tcb_t *nxt_next_task = NULL;
+/* =========================================================
+ * GLOBAL STATE
+ * ========================================================= */
 
-volatile uint32_t *nxt_current_sp = NULL;
-volatile uint32_t *nxt_next_sp = NULL;
+static nxt_list_t ready_list;
+static nxt_list_t delay_list;
+
+static nxt_tcb_t *current_tcb = NULL;
+static nxt_tcb_t *next_tcb    = NULL;
+
+/* exposed for PendSV */
+nxt_tcb_t *nxt_current_tcb = NULL;
+nxt_tcb_t *nxt_next_tcb    = NULL;
+
+
+/* =========================================================
+ * MACRO
+ * ========================================================= */
+
+#define NXT_CONTAINER_OF(ptr, type, member) \
+    ((type *)((uint8_t *)(ptr) - offsetof(type, member)))
+
+/* =========================================================
+ * INIT
+ * ========================================================= */
 
 void nxt_scheduler_init(void)
 {
-    task_count = 0;
-    nxt_current_task = NULL;
-    nxt_next_task = NULL;
-    nxt_current_sp = NULL;
-    nxt_next_sp = NULL;
+    nxt_list_init(&ready_list);
+    nxt_list_init(&delay_list);
+    current_tcb = NULL;
+    next_tcb    = NULL;
 }
+
+/* =========================================================
+ * ADD TASK
+ * ========================================================= */
 
 bool nxt_scheduler_add_task(nxt_tcb_t *tcb)
 {
-    if (task_count >= NXT_MAX_TASKS || tcb == NULL)
-    {
+    if (!tcb)
         return false;
-    }
 
-    task_list[task_count++] = tcb;
+    tcb->state = NXT_TASK_READY;
+
+    nxt_list_push_back(&ready_list, &tcb->ready_node);
+
+    /* first task becomes current candidate */
+    if (current_tcb == NULL)
+        current_tcb = tcb;
+
     return true;
 }
 
-void nxt_scheduler_start(void)
+/* =========================================================
+ * PICK NEXT TASK (ROUND ROBIN)
+ * ========================================================= */
+
+static nxt_tcb_t* pick_next_rr(void)
 {
-    if (task_count == 0)
-    {
-        return;
+    if (ready_list.head == NULL)
+        return current_tcb;
+
+    nxt_list_node_t *node;
+
+    if (current_tcb == NULL) {
+        node  = ready_list.head;
+    }
+    else {
+        node = current_tcb->ready_node.next;
     }
 
-    nxt_current_task = task_list[0];
-    nxt_current_sp = nxt_current_task->sp;
-    nxt_next_task = nxt_current_task;
-    nxt_next_sp = nxt_current_sp;
+    if (node == NULL)
+        node = ready_list.head;
+
+    return NXT_CONTAINER_OF(node, nxt_tcb_t, ready_node);;
 }
+
+/* =========================================================
+ * SCHEDULER CORE
+ * ========================================================= */
 
 void nxt_scheduler_schedule(void)
 {
-    if (task_count == 0)
-    {
+    if (ready_list.size <= 1)
         return;
-    }
 
-    if (nxt_current_task == NULL)
-    {
-        nxt_next_task = task_list[0];
-        nxt_next_sp = nxt_next_task->sp;
+    nxt_tcb_t *next = pick_next_rr();
+
+    if (!next || next == current_tcb)
         return;
-    }
 
-    uint32_t current_index = 0;
-    for (uint32_t i = 0; i < task_count; i++)
+    next_tcb = next;
+
+    nxt_current_tcb = current_tcb;
+    nxt_next_tcb = next_tcb;
+
+    current_tcb = next_tcb;
+
+    nxt_trigger_context_switch();
+}
+
+
+/* =========================================================
+ * UPDATE DELAYED
+ * ========================================================= */
+// void nxt_scheduler_update_delays(void)
+// {
+//     nxt_list_node_t *node = delay_list.head;
+
+//     while (node)
+//     {
+//         nxt_tcb_t *tcb = NXT_CONTAINER_OF(node, nxt_tcb_t, delay_node);
+//         node = node->next;
+
+//         if ((int32_t)(nxt_tick - tcb->wake_tick) >= 0)
+//         {
+//             nxt_list_remove(&delay_list, &tcb->delay_node);
+//             tcb->state = TASK_STATE_READY;
+//             nxt_list_insert_back(&ready_list, &tcb->ready_node);
+//         }
+//     }
+// }
+
+/* =========================================================
+ * START FIRST TASK
+ * ========================================================= */
+
+void nxt_scheduler_start(void)
+{
+    if (ready_list.size == 0)
+        return;
+
+    current_tcb = NXT_CONTAINER_OF(ready_list.head, nxt_tcb_t, ready_node);
+
+    nxt_current_tcb = current_tcb;
+    nxt_next_tcb = current_tcb;
+
+    // nxt_start_first_task();
+}
+
+/* =========================================================
+ * GET CURRENT TASK
+ * ========================================================= */
+
+nxt_tcb_t* nxt_scheduler_get_current(void)
+{
+    return current_tcb;
+}
+
+/* =========================================================
+ * REMOVE TASK
+ * ========================================================= */
+
+bool nxt_scheduler_remove_task(nxt_tcb_t *tcb)
+{
+    if (!tcb)
+        return false;
+
+    nxt_list_remove(&ready_list, &tcb->ready_node);
+
+    if (current_tcb == tcb)
+        current_tcb = NULL;
+
+    return true;
+}
+
+/* =========================================================
+ * BLOCK CURRENT TASK
+ * ========================================================= */
+
+void nxt_scheduler_block_current_task(uint32_t wake_ticks)
+{
+    nxt_tcb_t *t = current_tcb;
+
+    t->wake_tick = wake_ticks;       /* set wake time */
+    t->state = NXT_TASK_BLOCKED;     /* set task state */
+
+    nxt_list_remove(&ready_list, &t->ready_node);    /* remove from ready list */
+    nxt_list_push_back(&delay_list, &t->delay_node); /* add to delay list */
+
+    nxt_scheduler_schedule();
+}
+
+/* =========================================================
+ * UNBLOCK CURRENT TASK
+ * ========================================================= */
+
+void nxt_scheduler_unblock_current_task(nxt_tcb_t *tcb)
+{
+    
+    
+    nxt_list_remove(&delay_list, &tcb->delay_node);
+
+    tcb->state     = NXT_TASK_READY;
+    tcb->wake_tick = 0;
+
+    nxt_list_push_back(&ready_list, &tcb->ready_node);
+}
+
+/* =========================================================
+ * UPDATE DELAYS
+ * ========================================================= */
+
+void nxt_scheduler_update_delays(uint32_t cur_tick)
+{
+    nxt_list_node_t *node = delay_list.head;
+
+    while (node != NULL)
     {
-        if (task_list[i] == nxt_current_task)
+        nxt_list_node_t *next = node->next;
+
+        nxt_tcb_t *tcb = NXT_CONTAINER_OF(node, nxt_tcb_t, delay_node);
+
+        if ((int32_t)(cur_tick - tcb->wake_tick) >= 0)
         {
-            current_index = i;
-            break;
+            nxt_scheduler_unblock_current_task(tcb);
         }
+
+        node = next;
     }
-
-    uint32_t next_index = (current_index + 1U) % task_count;
-    nxt_next_task = task_list[next_index];
-    nxt_next_sp = nxt_next_task->sp;
-    nxt_current_task = nxt_next_task;
 }
 
-volatile uint32_t *nxt_scheduler_get_current_sp(void)
+// /* =========================================================
+//  * YIELD
+//  * ========================================================= */
+
+// void nxt_task_yield(void)
+// {
+//     nxt_scheduler_schedule();
+// }
+
+__attribute__((naked)) void SVC_Handler(void)
 {
-    return nxt_current_sp;
+    __asm volatile(
+        /* -----------------------------------------------------
+         * Load current TCB pointer
+         * ----------------------------------------------------- */
+        "ldr r0, =nxt_current_tcb\n"
+        "ldr r0, [r0]\n"
+
+        /* -----------------------------------------------------
+         * Load SP from TCB->sp (offset 0)
+         * ----------------------------------------------------- */
+        "ldr r1, [r0]\n"          /* r1 = tcb->sp */
+
+        /* -----------------------------------------------------
+         * Restore R4-R11 from task stack
+         * ----------------------------------------------------- */
+        "ldmia r1!, {r4-r11}\n"
+
+        /* -----------------------------------------------------
+         * Update PSP
+         * ----------------------------------------------------- */
+        "msr psp, r1\n"
+
+        /* -----------------------------------------------------
+         * Switch to PSP (thread mode)
+         * ----------------------------------------------------- */
+        "movs r2, #2\n"
+        "msr control, r2\n"
+        "isb\n"
+
+        /* -----------------------------------------------------
+         * Return to thread mode (EXC_RETURN)
+         * ----------------------------------------------------- */
+        "ldr lr, =0xFFFFFFFD\n"
+        "bx lr\n"
+    );
 }
 
-volatile uint32_t *nxt_scheduler_get_next_sp(void)
+__attribute__((naked)) void PendSV_Handler(void)
 {
-    return nxt_next_sp;
+    __asm volatile(
+        /* -----------------------------------------------------
+         * 1. Save context of CURRENT task
+         * ----------------------------------------------------- */
+
+        "mrs r0, psp                      \n" /* r0 = PSP */
+
+        "stmdb r0!, {r4-r11}             \n" /* save callee regs */
+
+        /* Save updated PSP into current TCB */
+        "ldr r1, =nxt_current_tcb        \n"
+        "ldr r2, [r1]                    \n" /* r2 = current_tcb */
+        "str r0, [r2]                    \n" /* tcb->sp = r0 */
+
+        /* -----------------------------------------------------
+         * 2. Load NEXT task context
+         * ----------------------------------------------------- */
+
+        "ldr r1, =nxt_next_tcb           \n"
+        "ldr r2, [r1]                    \n" /* r2 = next_tcb */
+
+        "ldr r0, [r2]                    \n" /* r0 = next_tcb->sp */
+
+        /* restore r4-r11 */
+        "ldmia r0!, {r4-r11}             \n"
+
+        /* update PSP */
+        "msr psp, r0                     \n"
+
+        /* -----------------------------------------------------
+         * 3. Switch current task pointer
+         * ----------------------------------------------------- */
+
+        "ldr r1, =nxt_current_tcb        \n"
+        "ldr r0, =nxt_next_tcb           \n"
+        "ldr r0, [r0]                    \n"
+        "str r0, [r1]                    \n"
+
+        /* -----------------------------------------------------
+         * 4. Return to thread mode using PSP
+         * ----------------------------------------------------- */
+
+        "mov lr, #0xFFFFFFFD             \n"
+        "bx lr                           \n"
+    );
 }

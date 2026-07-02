@@ -1,12 +1,6 @@
 #include <stdint.h>
-#include "nxt_scheduler.h"
-#include "nxt_port.h"
+#include "nxt_kernel.h"
+#include "stm32f401xe.h"
 
-volatile uint32_t nxt_tick = 0;
 
-void SysTick_Handler(void)
-{
-    nxt_tick++;
-    nxt_scheduler_schedule();
-    nxt_trigger_context_switch();
-}
+

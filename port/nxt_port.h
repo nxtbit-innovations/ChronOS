@@ -1,14 +1,13 @@
 #ifndef NXT_PORT_H
 #define NXT_PORT_H
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+#include <stdint.h>
+
+void nxt_port_init(void);
 
 void nxt_trigger_context_switch(void);
 
-#ifdef __cplusplus
-}
-#endif
+/* First task start (low-level context restore) */
+__attribute__((naked)) void nxt_start_first_task(void);
 
 #endif

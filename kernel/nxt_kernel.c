@@ -1,63 +1,118 @@
 #include "nxt_kernel.h"
 #include "nxt_scheduler.h"
 #include "nxt_port.h"
+#include "stm32f401xe.h"
 
-#include <stdint.h>
-#include <stddef.h>
+/* =========================================================
+ * INTERNAL STATE
+ * ========================================================= */
 
-#define SCB_SHPR3 (*(volatile uint32_t *)0xE000ED20UL)
-#define PENDSV_PRIO (0xFFUL)
+static volatile uint32_t critical_nesting = 0;
+static volatile uint32_t nxt_tick = 0;
 
-static inline void set_psp(uint32_t value)
-{
-    __asm volatile("msr psp, %0" : : "r" (value) :);
-}
-
-static inline void set_control(uint32_t value)
-{
-    __asm volatile("msr control, %0" : : "r" (value) : "memory");
-}
-
-static inline void isb(void)
-{
-    __asm volatile("isb" : : : "memory");
-}
+/* =========================================================
+ * INIT
+ * ========================================================= */
 
 void nxt_kernel_init(void)
 {
     nxt_scheduler_init();
-
-    SCB_SHPR3 = (SCB_SHPR3 & 0x00FFFFFFUL) | (PENDSV_PRIO << 16);
+    nxt_port_init();   // PendSV priority setup, etc.
 }
+
+/* =========================================================
+ * START KERNEL (FIRST TASK LAUNCH)
+ * ========================================================= */
 
 void nxt_kernel_start(void)
 {
     nxt_scheduler_start();
 
-    volatile uint32_t *initial_sp = nxt_scheduler_get_current_sp();
-    if (initial_sp == NULL)
+    if (nxt_scheduler_get_current() == NULL)
     {
         return;
     }
 
-    set_psp((uint32_t)initial_sp);
-    set_control(0x02);
-    isb();
+    // __disable_irq();
 
-    __asm volatile(
-        "mov lr, %0\n"
-        "bx lr\n"
-        :: "i"(0xFFFFFFFDUL)
-    );
+    __DSB();
+    __ISB();
+
+    __ASM volatile("svc 0");
+
+    while (1)
+    {
+    }
 }
+
+/* =========================================================
+ * TASK API
+ * ========================================================= */
 
 bool nxt_task_add(nxt_tcb_t *tcb)
 {
     return nxt_scheduler_add_task(tcb);
 }
 
+/* =========================================================
+ * YIELD
+ * ========================================================= */
+
 void nxt_task_yield(void)
 {
     nxt_scheduler_schedule();
-    nxt_trigger_context_switch();
+}
+
+/* =========================================================
+ * CURRENT TASK
+ * ========================================================= */
+
+nxt_tcb_t* nxt_kernel_get_current_task(void)
+{
+    return nxt_scheduler_get_current();
+}
+
+/* =========================================================
+ * TICK (SysTick)
+ * ========================================================= */
+
+void nxt_kernel_tick(void)
+{
+    nxt_tick++;
+
+    nxt_scheduler_update_delays(nxt_tick);
+    nxt_scheduler_schedule();
+}
+
+/* =========================================================
+ * CRITICAL SECTION
+ * ========================================================= */
+void nxt_kernel_delay(uint32_t ticks)
+{
+    if (ticks == 0) return;
+
+    nxt_scheduler_block_current_task(ticks + nxt_tick);
+}
+
+/* =========================================================
+ * CRITICAL SECTION
+ * ========================================================= */
+
+uint32_t nxt_enter_critical(void)
+{
+    uint32_t primask;
+
+    __asm volatile ("mrs %0, primask" : "=r"(primask));
+    __asm volatile ("cpsid i");
+
+    critical_nesting++;
+    return primask;
+}
+
+void nxt_exit_critical(uint32_t state)
+{
+    if (--critical_nesting == 0)
+    {
+        __asm volatile ("msr primask, %0" :: "r"(state));
+    }
 }

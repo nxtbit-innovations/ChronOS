@@ -3,22 +3,36 @@
 
 #include <stdint.h>
 #include <stdbool.h>
-#include "nxt_task.h"
+#include "nxt_tcb.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+/* =========================================================
+ * Scheduler API
+ * ========================================================= */
 
 void nxt_scheduler_init(void);
+
+/* Add task to ready queue */
 bool nxt_scheduler_add_task(nxt_tcb_t *tcb);
-void nxt_scheduler_start(void);
+
+/* Remove task from system */
+bool nxt_scheduler_remove_task(nxt_tcb_t *tcb);
+
+/* Core scheduler tick (RR decision) */
 void nxt_scheduler_schedule(void);
 
-volatile uint32_t *nxt_scheduler_get_current_sp(void);
-volatile uint32_t *nxt_scheduler_get_next_sp(void);
+/* Start first task (never returns) */
+void nxt_scheduler_start(void);
 
-#ifdef __cplusplus
-}
-#endif
+/* Get current running task */
+nxt_tcb_t* nxt_scheduler_get_current(void);
 
+/* Yield from task */
+void nxt_task_yield(void);
+
+/* Context switch trigger (PendSV) */
+void nxt_trigger_context_switch(void);
+
+void nxt_scheduler_block_current_task(uint32_t wake_ticks);
+
+void nxt_scheduler_update_delays(uint32_t cur_tick);
 #endif

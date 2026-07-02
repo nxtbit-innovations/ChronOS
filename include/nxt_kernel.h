@@ -3,20 +3,27 @@
 
 #include <stdint.h>
 #include <stdbool.h>
-#include "nxt_config.h"
-#include "nxt_task.h"
+#include "nxt_tcb.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+/* =========================================================
+ * Kernel API
+ * ========================================================= */
 
 void nxt_kernel_init(void);
 void nxt_kernel_start(void);
+
 bool nxt_task_add(nxt_tcb_t *tcb);
+
 void nxt_task_yield(void);
 
-#ifdef __cplusplus
-}
-#endif
+nxt_tcb_t* nxt_kernel_get_current_task(void);
+
+/* SysTick hook */
+void nxt_kernel_tick(void);
+void nxt_kernel_delay(uint32_t ticks);
+
+/* Critical section */
+uint32_t nxt_enter_critical(void);
+void     nxt_exit_critical(uint32_t state);
 
 #endif
