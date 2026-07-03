@@ -13,12 +13,12 @@ void nxt_svc_handler_c(uint32_t *stack_frame)
     switch (svc_number)
     {
         case NXT_SVC_START_BOOTSTRAP:
-            if(nxt_is_kernel_running()){
+            if(nxt_kernel_is_running()){
                 while(1){
                     /* Should never return */
                 }
             }
-            nxt_set_kernel_running();
+            nxt_kernel_set_running();
             nxt_start_first_task();
             break;
 

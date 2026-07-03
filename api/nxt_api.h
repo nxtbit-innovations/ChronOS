@@ -129,16 +129,22 @@ nxt_api_status_t nxt_delay(uint32_t ms);
  */
 
 /**
- * @brief Create a new task
+ * @brief Create a new RTOS task.
  *
- * @param tcb              Task control block pointer (allocated by user/kernel)
+ * This API creates and registers a task with the scheduler.
+ *
+ * NOTE:
+ * - TCB and stack memory may be allocated by user or kernel
+ * - Task is placed into READY state after creation
+ *
+ * @param tcb              Task control block pointer
  * @param entry            Task entry function
  * @param arg              Argument passed to task entry
- * @param stack            Pointer to task stack memory (allocated by user/kernel)
- * @param stack_size_words Size of task stack in words (4 bytes each)
- * @param priority         Task priority value
+ * @param stack            Pointer to stack memory
+ * @param stack_size_words Stack size in 32-bit words
+ * @param priority         Task priority (higher = more important)
  *
- * @return syscall status
+ * @return Syscall status result
  */
 nxt_api_status_t nxt_task_create(
     void     *tcb,

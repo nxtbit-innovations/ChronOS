@@ -1,40 +1,198 @@
 #ifndef NXT_KERNEL_H
 #define NXT_KERNEL_H
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #include <stdint.h>
 #include <stdbool.h>
+
 #include "nxt_tcb.h"
 #include "nxt_kernel_status.h"
 #include "nxt_syscall.h"
+/* =========================================================
+ * NXT CORE KERNEL INTERFACE
+ * =========================================================
+ *
+ * This header defines the INTERNAL KERNEL API for NxtCore RTOS.
+ *
+ * IMPORTANT DESIGN RULES:
+ * ---------------------------------------------------------
+ * 1. This API is NOT user-facing.
+ * 2. It is called only from:
+ *      - syscall dispatcher
+ *      - kernel core
+ *      - scheduler
+ * 3. It must NOT be called directly from application code.
+ *
+ * =========================================================
+ *
+ * LAYER MODEL:
+ *
+ *   User API (nxt_api)
+ *        ↓
+ *   Syscall Layer (nxt_syscall)
+ *        ↓
+ *   Kernel Dispatcher
+ *        ↓
+ *   THIS KERNEL INTERFACE
+ *        ↓
+ *   Subsystems (task, scheduler, memory, etc.)
+ *
+ * =========================================================
+ */
+
 
 /* =========================================================
- * Kernel API
+ * KERNEL LIFECYCLE
  * ========================================================= */
 
+/**
+ * @brief Initialize kernel subsystems
+ *
+ * Initializes:
+ * - task lists
+ * - scheduler state
+ * - system control flags
+ */
 void nxt_kernel_init(void);
+
+/**
+ * @brief Start kernel scheduler and first task
+ *
+ * This function:
+ * - selects first task
+ * - sets up CPU context
+ * - enters thread mode
+ *
+ * WARNING:
+ * This function does NOT return.
+ */
 void nxt_kernel_start(void);
 
+/* =========================================================
+ * TASK MANAGEMENT (KERNEL LEVEL)
+ * =========================================================
+ *
+ * These functions are called ONLY by syscall dispatcher.
+ * They operate on kernel internal data structures.
+ */
+
+/**
+ * @brief Handle task creation syscall
+ *
+ * Extracts parameters from syscall request and creates task.
+ *
+ * @param req Syscall request structure
+ * @return Kernel execution status
+ */
 nxt_kernel_status_t nxt_kernel_task_create(nxt_syscall_req_t *req);
 
-bool nxt_task_add(nxt_tcb_t *tcb);
+/**
+ * @brief Delete a suspended task
+ *
+ * Removes task from scheduler and frees resources.
+ */
+nxt_kernel_status_t nxt_kernel_task_delete(nxt_tcb_t *task);
 
-void nxt_task_yield(void);
+/**
+ * @brief Suspend a task (manual stop)
+ *
+ * Task is removed from scheduling until resumed.
+ */
+nxt_kernel_status_t nxt_kernel_task_suspend(nxt_tcb_t *task);
 
-nxt_tcb_t* nxt_kernel_get_current_task(void);
+/**
+ * @brief Resume a suspended task
+ *
+ * Moves task back to READY state.
+ */
+nxt_kernel_status_t nxt_kernel_task_resume(nxt_tcb_t *task);
 
-/* SysTick hook */
+/**
+ * @brief Yield current task execution
+ *
+ * Forces scheduler to switch to next ready task.
+ */
+nxt_kernel_status_t nxt_kernel_task_yield(void);
+
+/**
+ * @brief Block current task for given ticks
+ *
+ * Moves task from RUNNING → BLOCKED state.
+ * Scheduler will re-activate after timeout.
+ */
+nxt_kernel_status_t nxt_kernel_task_delay(uint32_t ticks);
+
+/* =========================================================
+ * SYSTEM TICK
+ * ========================================================= */
+
+/**
+ * @brief SysTick handler hook
+ *
+ * Called from interrupt handler.
+ * Used for:
+ * - time slicing
+ * - delay counters
+ * - scheduler tick updates
+ */
 void nxt_kernel_tick(void);
-// void nxt_kernel_delay(uint32_t ticks);
-// void nxt_task_suspend(nxt_tcb_t *task);
-// void nxt_task_resume(nxt_tcb_t *task);
 
 /* Critical section */
-// uint32_t nxt_enter_critical(void);
-// void     nxt_exit_critical(uint32_t state);
+// uint32_t nxt_kernel_enter_critical(void);
+// void     nxt_kernel_exit_critical(uint32_t state);
 
-void nxt_set_kernel_running(void);
-bool nxt_is_kernel_running(void);
+/* =========================================================
+ * CRITICAL SECTION CONTROL
+ * =========================================================
+ *
+ * Used to protect shared kernel structures from:
+ * - SysTick interrupt
+ * - SVC handler
+ * - concurrent task execution (future SMP)
+ *
+ * On Cortex-M:
+ * - disables/enables interrupts (BASEPRI or PRIMASK)
+ */
 
-/* Syscall test */
-// nxt_kernel_status_t  nxt_syscall_test(void);
+/**
+ * @brief Enter critical section
+ *
+ * Disables interrupts (or raises priority mask).
+ *
+ * @return previous interrupt state (restore value)
+ */
+uint32_t nxt_kernel_enter_critical(void);
+
+/**
+ * @brief Exit critical section
+ *
+ * Restores previous interrupt state.
+ *
+ * @param state value returned from enter_critical()
+ */
+void nxt_kernel_exit_critical(uint32_t state);
+
+/* =========================================================
+ * KERNEL STATE CONTROL
+ * ========================================================= */
+
+/**
+ * @brief Set kernel running flag
+ */
+void nxt_kernel_set_running(void);
+
+/**
+ * @brief Check if kernel is running
+ *
+ * @return true if kernel is active
+ */
+bool nxt_kernel_is_running(void);
+
+#ifdef __cplusplus
+}
 #endif
+
+#endif /* NXT_KERNEL_H */

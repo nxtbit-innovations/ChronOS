@@ -11,8 +11,16 @@ void nxt_os_init(void)
 }
 
 /* =========================================================
- * OS Start
- * ========================================================= */
+ * OS START
+ * =========================================================
+ *
+ * This function starts the RTOS scheduler.
+ *
+ * IMPORTANT:
+ * - This must transition into privileged execution
+ * - Uses SVC bootstrap syscall
+ * - NEVER returns
+ */
 void nxt_os_start(void)
 {
     /* start kernal */
@@ -25,27 +33,11 @@ void nxt_os_start(void)
 
 /* =========================================================
  * TEST SYSCALL
- * =========================================================
- *
- * Used for verifying syscall mechanism:
- * - SVC entry works
- * - dispatcher works
- * - kernel return path works
- */
-// nxt_syscall_status_t nxt_test(uint32_t a, uint32_t b)
-// {
-//     nxt_syscall_req_t req =
-//     {
-//         .id = NXT_SYSCALL_TEST,
-//         .args.a = a,
-//         .args.b = b,
-//         .magic = NXT_SYSCALL_MAGIC,
-//         .ret = 0
-//     };
-
-//     svc_call(&req);
-//     return (nxt_syscall_status_t)req.ret;
-// }
+ * ========================================================= */
+nxt_syscall_status_t nxt_test(uint32_t a, uint32_t b)
+{
+    return 0;
+}
 
 
 /* =========================================================
@@ -56,15 +48,6 @@ void nxt_os_start(void)
  */
 nxt_syscall_status_t nxt_yield(void)
 {
-    // nxt_syscall_req_t req =
-    // {
-    //     .id = NXT_SYSCALL_YIELD,
-    //     .magic = NXT_SYSCALL_MAGIC,
-    //     .ret = 0
-    // };
-
-    // svc_call(&req);
-    // return (nxt_syscall_status_t)req.ret;
     return 0;
 }
 
@@ -77,16 +60,6 @@ nxt_syscall_status_t nxt_yield(void)
  */
 nxt_syscall_status_t nxt_delay(uint32_t ms)
 {
-    // nxt_syscall_req_t req =
-    // {
-    //     .id = NXT_SYSCALL_DELAY,
-    //     .args.a = ms,
-    //     .magic = NXT_SYSCALL_MAGIC,
-    //     .ret = 0
-    // };
-
-    // svc_call(&req);
-    // return (nxt_syscall_status_t)req.ret;
     return 0;
 }
 
@@ -120,16 +93,6 @@ nxt_api_status_t nxt_task_create(
  */
 nxt_syscall_status_t nxt_task_delete(void *tcb)
 {
-    // nxt_syscall_req_t req =
-    // {
-    //     .id = NXT_SYSCALL_TASK_DELETE,
-    //     .args.a = (uint32_t)tcb,
-    //     .magic = NXT_SYSCALL_MAGIC,
-    //     .ret = 0
-    // };
-
-    // svc_call(&req);
-    // return (nxt_syscall_status_t)req.ret;
     return 0;
 }
 
@@ -140,16 +103,6 @@ nxt_syscall_status_t nxt_task_delete(void *tcb)
  */
 nxt_syscall_status_t nxt_task_suspend(void *tcb)
 {
-    // nxt_syscall_req_t req =
-    // {
-    //     .id = NXT_SYSCALL_TASK_SUSPEND,
-    //     .args.a = (uint32_t)tcb,
-    //     .magic = NXT_SYSCALL_MAGIC,
-    //     .ret = 0
-    // };
-
-    // svc_call(&req);
-    // return (nxt_syscall_status_t)req.ret;
     return 0;
 }
 
@@ -160,15 +113,5 @@ nxt_syscall_status_t nxt_task_suspend(void *tcb)
  */
 nxt_syscall_status_t nxt_task_resume(void *tcb)
 {
-    // nxt_syscall_req_t req =
-    // {
-    //     .id = NXT_SYSCALL_TASK_RESUME,
-    //     .args.a = (uint32_t)tcb,
-    //     .magic = NXT_SYSCALL_MAGIC,
-    //     .ret = 0
-    // };
-
-    // svc_call(&req);
-    // return (nxt_syscall_status_t)req.ret;
     return 0;
 }

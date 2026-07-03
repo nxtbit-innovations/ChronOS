@@ -6,7 +6,7 @@
 #include "nxt_task.h"
 
 /* =========================================================
- * INTERNAL STATE
+ * INTERNAL KERNEL STATE
  * ========================================================= */
 
 static volatile uint32_t critical_nesting = 0;
@@ -14,10 +14,10 @@ static volatile uint32_t nxt_tick = 0;
 
 static bool g_nxt_kernel_running = false;
 
-/* =========================================================
- * INIT
- * ========================================================= */
 
+/* =========================================================
+ * KERNEL INIT
+ * ========================================================= */
 void nxt_kernel_init(void)
 {
     nxt_scheduler_init();
@@ -26,19 +26,9 @@ void nxt_kernel_init(void)
     g_nxt_kernel_running = false;
 }
 
-void nxt_set_kernel_running(void){
-    g_nxt_kernel_running = true;
-}   
-
-bool nxt_is_kernel_running(void)
-{
-    return g_nxt_kernel_running;
-}
-
 /* =========================================================
  * START KERNEL (FIRST TASK LAUNCH)
  * ========================================================= */
-
 void nxt_kernel_start(void)
 {
     nxt_scheduler_start();
@@ -51,104 +41,13 @@ void nxt_kernel_start(void)
     }
 }
 
-/* =========================================================
- * TASK API
- * ========================================================= */
-
-bool nxt_task_add(nxt_tcb_t *tcb)
-{
-    return nxt_scheduler_add_task(tcb);
-}
 
 /* =========================================================
- * YIELD
+ * TASK MANAGEMENT
  * ========================================================= */
-
-void nxt_task_yield(void)
-{
-    nxt_scheduler_schedule();
-}
-
 /* =========================================================
- * CURRENT TASK
+ * TASK CREATE
  * ========================================================= */
-
-nxt_tcb_t* nxt_kernel_get_current_task(void)
-{
-    return nxt_scheduler_get_current();
-}
-
-/* =========================================================
- * TICK (SysTick)
- * ========================================================= */
-
-void nxt_kernel_tick(void)
-{
-    nxt_tick++;
-
-    nxt_scheduler_update_delays(nxt_tick);
-    nxt_scheduler_schedule();
-}
-
-/* =========================================================
- * DELAY
- * ========================================================= */
-void nxt_kernel_delay(uint32_t ticks)
-{
-    if (ticks == 0) return;
-
-    nxt_scheduler_block_current_task(ticks + nxt_tick);
-}
-
-/* =========================================================
- * TASK SUSPEND
- * ========================================================= */
-// void nxt_task_suspend(nxt_tcb_t *task)
-// {
-//     if (task == NULL){
-//         task = nxt_scheduler_get_current();
-//     }
-    
-//     nxt_scheduler_suspend_task(task);
-// }
-
-/* =========================================================
- * TASK RESUME
- * ========================================================= */
-// void nxt_task_resume(nxt_tcb_t *task)
-// {
-//     nxt_scheduler_resume_task(task);
-// }
-
-
-/* =========================================================
- * CRITICAL SECTION
- * ========================================================= */
-
-uint32_t nxt_enter_critical(void)
-{
-    uint32_t primask;
-
-    __asm volatile ("mrs %0, primask" : "=r"(primask));
-    __asm volatile ("cpsid i");
-
-    critical_nesting++;
-    return primask;
-}
-
-void nxt_exit_critical(uint32_t state)
-{
-    if (--critical_nesting == 0)
-    {
-        __asm volatile ("msr primask, %0" :: "r"(state));
-    }
-}
-
-/* Syscall test */
-// nxt_kernel_status_t  nxt_syscall_test(void){
-//     return NXT_KERNEL_UNSUPPORTED;
-// }
-
 nxt_kernel_status_t nxt_kernel_task_create(nxt_syscall_req_t *req)
 {
     if (req == NULL)
@@ -174,4 +73,102 @@ nxt_kernel_status_t nxt_kernel_task_create(nxt_syscall_req_t *req)
         params->stack_size_words,
         params->priority
     );
+}
+
+/* =========================================================
+ * TASK DELETE
+ * ========================================================= */
+nxt_kernel_status_t nxt_kernel_task_delete(nxt_tcb_t *task){
+    return NXT_KERNEL_UNSUPPORTED;
+}
+
+/* =========================================================
+ * TASK SUSPEND
+ * ========================================================= */
+nxt_kernel_status_t nxt_kernel_task_suspend(nxt_tcb_t *task){
+    return NXT_KERNEL_UNSUPPORTED;
+}
+
+/* =========================================================
+ * TASK RESUME
+ * ========================================================= */
+nxt_kernel_status_t nxt_kernel_task_resume(nxt_tcb_t *task){
+    return NXT_KERNEL_UNSUPPORTED;
+}
+
+/* =========================================================
+ * TASK YIELD
+ * ========================================================= */
+nxt_kernel_status_t nxt_kernel_task_yield(void){
+    return NXT_KERNEL_UNSUPPORTED;
+}
+
+/* =========================================================
+ * TASK DELAY
+ * ========================================================= */
+nxt_kernel_status_t nxt_kernel_task_delay(uint32_t ticks){
+    // if (ticks == 0) return;
+
+    // nxt_scheduler_block_current_task(ticks + nxt_tick);
+    return NXT_KERNEL_UNSUPPORTED;
+}
+
+/* =========================================================
+ * SYSTEM TICK
+ * ========================================================= */
+void nxt_kernel_tick(void)
+{
+    uint32_t state = nxt_kernel_enter_critical();
+
+    nxt_tick++;
+    nxt_scheduler_update_delays(nxt_tick);
+
+    nxt_kernel_exit_critical(state);
+    nxt_scheduler_schedule();
+}
+
+/* =========================================================
+ * CRITICAL SECTION
+ * ========================================================= */
+/* =========================================================
+ * CRITICAL SECTION ENTER
+ * ========================================================= */
+uint32_t nxt_kernel_enter_critical(void)
+{
+    uint32_t primask;
+
+    __asm volatile ("mrs %0, primask" : "=r"(primask));
+    __asm volatile ("cpsid i");
+
+    critical_nesting++;
+    return primask;
+}
+
+/* =========================================================
+ * CRITICAL SECTION EXIT
+ * ========================================================= */
+void nxt_kernel_exit_critical(uint32_t state)
+{
+    if (--critical_nesting == 0)
+    {
+        __asm volatile ("msr primask, %0" :: "r"(state));
+    }
+}
+
+/* =========================================================
+ * KERNEL STATE CONTROL
+ * ========================================================= */
+/* =========================================================
+ * KERNEL SET RUNNING
+ * ========================================================= */
+void nxt_kernel_set_running(void){
+    g_nxt_kernel_running = true;
+}   
+
+/* =========================================================
+ * KERNEL IS RUNNING
+ * ========================================================= */
+bool nxt_kernel_is_running(void)
+{
+    return g_nxt_kernel_running;
 }

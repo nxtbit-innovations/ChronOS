@@ -1,32 +1,80 @@
 #ifndef NXT_KERNEL_STATUS_H
 #define NXT_KERNEL_STATUS_H
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#include <stdint.h>
+
+/* =========================================================
+ * NXT KERNEL STATUS CODES
+ * =========================================================
+ *
+ * These status codes are used INTERNALLY inside the kernel.
+ *
+ * IMPORTANT DESIGN RULE:
+ * ---------------------------------------------------------
+ * - Kernel status = internal execution result
+ * - Syscall status = user-visible result (mapped from kernel)
+ *
+ * They may be identical in value, but conceptually separated.
+ *
+ * =========================================================
+ */
+
+/* =========================================================
+ * STATUS TYPE
+ * ========================================================= */
 typedef enum
 {
+    /* =====================================================
+     * SUCCESS
+     * ===================================================== */
     NXT_KERNEL_OK = 0,
-    /* Generic errors */
-    NXT_KERNEL_INVALID_PARAM,
-    NXT_KERNEL_NULL_PTR,
-    NXT_KERNEL_DENIED,
-    
-    /* Task errors */
-    NXT_KERNEL_ERR,
-    NXT_KERNEL_TASK_NOT_FOUND,
-    NXT_KERNEL_TASK_INVALID_STATE,
-    NXT_KERNEL_TASK_ALREADY_EXISTS,
 
-    /* Scheduler errors */
-    NXT_KERNEL_SCHED_EMPTY,
-    NXT_KERNEL_SCHED_FAIL,
 
-    /* Memory errors */
-    NXT_KERNEL_MEM_FAIL,
-    NXT_KERNEL_INVALID_PTR,
+    /* =====================================================
+     * GENERIC ERRORS
+     * ===================================================== */
+    NXT_KERNEL_INVALID_PARAM,      /* Invalid argument passed */
+    NXT_KERNEL_NULL_PTR,           /* Null pointer detected */
+    NXT_KERNEL_DENIED,            /* Permission or security failure */
+    NXT_KERNEL_FAIL,              /* Generic failure (unspecified) */
+    NXT_KERNEL_UNSUPPORTED,       /* Feature not implemented */
 
-    /* System errors */
-    NXT_KERNEL_UNSUPPORTED,
-    NXT_KERNEL_FAIL
+
+    /* =====================================================
+     * TASK MANAGEMENT ERRORS
+     * ===================================================== */
+    NXT_KERNEL_TASK_NOT_FOUND,         /* Task ID/TCB not found */
+    NXT_KERNEL_TASK_INVALID_STATE,     /* Illegal state transition */
+    NXT_KERNEL_TASK_ALREADY_EXISTS,    /* Duplicate task creation */
+
+
+    /* =====================================================
+     * SCHEDULER ERRORS
+     * ===================================================== */
+    NXT_KERNEL_SCHED_EMPTY,            /* No runnable tasks */
+    NXT_KERNEL_SCHED_FAIL,             /* Scheduler internal failure */
+
+
+    /* =====================================================
+     * MEMORY / POINTER ERRORS
+     * ===================================================== */
+    NXT_KERNEL_MEM_FAIL,               /* Memory allocation failure */
+    NXT_KERNEL_INVALID_PTR,            /* Pointer not valid for kernel */
+
+
+    /* =====================================================
+     * SYSTEM / INTERNAL ERRORS
+     * ===================================================== */
+    NXT_KERNEL_ERR                     /* Generic internal error (legacy fallback) */
 
 } nxt_kernel_status_t;
 
+#ifdef __cplusplus
+}
 #endif
+
+#endif /* NXT_KERNEL_STATUS_H */
