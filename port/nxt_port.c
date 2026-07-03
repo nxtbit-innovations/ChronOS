@@ -3,7 +3,18 @@
 
 #include "stm32f401xe.h"
 #include "core_cm4.h"
+#include "nxt_debug.h"
 
+
+
+
+static void nxt_debug_hw_init(void)
+{
+    /* Enable DWT cycle counter */
+    CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+    DWT->CYCCNT = 0;
+    DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+}
 
 /* =========================================================
  * PORT INIT (CMSIS way)
@@ -16,6 +27,9 @@ void nxt_port_init(void)
 
     /* Ensure SysTick lower than PendSV if used */
     NVIC_SetPriority(SysTick_IRQn, 0xFE);
+
+    nxt_debug_hw_init();
+    nxt_debug_init();
 }
 
 /* =========================================================

@@ -13,6 +13,8 @@ target_sources(nxtCore
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/scheduler/nxt_scheduler.c
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/scheduler/nxt_scheduler_policy.c
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/utils/nxt_list.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/debug/nxt_debug.c
+
 
     # =========================
     # Syscall Layer
@@ -42,6 +44,7 @@ target_include_directories(nxtCore
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/scheduler
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/task
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/utils
+    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/debug
 
     # Syscall headers
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/syscall

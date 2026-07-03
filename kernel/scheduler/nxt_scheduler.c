@@ -5,6 +5,7 @@
 #include "nxt_port.h"
 #include "nxt_tcb.h"
 #include "nxt_config.h"
+#include "nxt_debug.h"
 #include <stddef.h>
 
 /* =========================================================
@@ -177,7 +178,12 @@ void nxt_scheduler_schedule(void)
     nxt_next_tcb = next;
     nxt_current_tcb = current_tcb;
 
+    nxt_debug_event(NXT_EVT_TASK_SWITCH,
+                (uint32_t)current_tcb,
+                (uint32_t)next);
+
     current_tcb = next;
+
 
     nxt_trigger_context_switch();
 }

@@ -4,6 +4,7 @@
 #include "nxt_api.h"
 #include "stm32f401xe.h"
 #include "nxt_task.h"
+#include "nxt_debug.h"
 
 /* =========================================================
  * INTERNAL KERNEL STATE
@@ -154,9 +155,10 @@ void nxt_kernel_tick(void)
     uint32_t state = nxt_kernel_enter_critical();
 
     nxt_tick++;
+    nxt_debug_event(NXT_EVT_TICK, nxt_tick, 0);
     nxt_scheduler_update_delays(nxt_tick);
     nxt_scheduler_update_time_slice();
-    
+
     nxt_kernel_exit_critical(state);
 }
 
