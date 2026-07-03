@@ -9,8 +9,10 @@
 typedef enum
 {
     SYS_TEST = 0,
+    NXT_SVC_START_BOOTSTRAP,
+    NXT_SVC_SYSCALL,
 
-    SYS_YIELD ,
+    SYS_YIELD,
     SYS_DELAY,
 
     SYS_TASK_CREATE,
@@ -27,10 +29,21 @@ typedef enum
 typedef struct
 {
     uint32_t id;
-    uint32_t arg0;
-    uint32_t arg1;
-    uint32_t arg2;
-    uint32_t arg3;
+
+    union {
+        struct {
+            uint32_t a;
+            uint32_t b;
+            uint32_t c;
+            uint32_t d;
+        } args;
+
+        uint32_t raw[4];
+    };
+
+    int32_t ret;
+    uint32_t magic;
+
 } nxt_syscall_req_t;
 
 /* =========================

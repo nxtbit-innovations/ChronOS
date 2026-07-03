@@ -1,6 +1,7 @@
 #include "nxt_kernel.h"
 #include "nxt_scheduler.h"
 #include "nxt_port.h"
+#include "nxt_api.h"
 #include "stm32f401xe.h"
 
 /* =========================================================
@@ -37,10 +38,11 @@ void nxt_kernel_start(void)
     __DSB();
     __ISB();
 
-    nxt_start_first_task();
+    nxt_svc_start_bootstrap();
 
     while (1)
     {
+        /* Should never return */
     }
 }
 

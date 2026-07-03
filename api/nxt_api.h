@@ -7,4 +7,5 @@
 #include "nxt_syscall_status.h"
 
 nxt_syscall_status_t nxt_test(void);
+nxt_syscall_status_t nxt_svc_start_bootstrap(void);
 #endif

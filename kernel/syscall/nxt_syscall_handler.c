@@ -1,12 +1,30 @@
 #include "nxt_syscall.h"
+#include "nxt_port.h"
 
 /* Called from assembly SVC handler */
 void nxt_svc_handler_c(uint32_t *stack_frame)
 {
-    nxt_syscall_req_t *req = (nxt_syscall_req_t *)stack_frame[0];
+    uint16_t *pc = (uint16_t *)stack_frame[6];
 
-    int ret = nxt_syscall_dispatch(req);
+    uint8_t svc_number =
+        ((uint8_t *)pc)[-2];
 
-    /* return value goes back to R0 */
-    stack_frame[0] = ret;
+    switch (svc_number)
+    {
+        case NXT_SVC_START_BOOTSTRAP:
+
+            nxt_start_first_task();
+            break;
+
+        case NXT_SVC_SYSCALL:
+
+            nxt_syscall_dispatch((nxt_syscall_req_t *)stack_frame);
+            break;
+
+        default:
+
+            while (1)
+            {
+            }
+    }
 }
