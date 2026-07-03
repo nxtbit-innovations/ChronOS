@@ -11,6 +11,7 @@ target_sources(nxtCore
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/core/nxt_kernel.c
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/task/nxt_task.c
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/scheduler/nxt_scheduler.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/scheduler/nxt_scheduler_policy.c
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/utils/nxt_list.c
 
     # =========================
@@ -47,6 +48,9 @@ target_include_directories(nxtCore
 
     # Port layer
     ${CMAKE_CURRENT_SOURCE_DIR}/port
+
+    # Configuration headers
+    ${CMAKE_CURRENT_SOURCE_DIR}/config
 
     # CMSIS (STM32F4)
     ${STM32CUBE_F4_DIR}/Drivers/CMSIS/Core/Include

@@ -1,5 +1,7 @@
 #include "nxt_task.h"
 #include "nxt_scheduler.h"
+#include "nxt_priority.h"
+#include "nxt_config.h"
 #include <string.h>
 
 /* =========================================================
@@ -11,6 +13,7 @@
 
 #define STACK_FRAME_SIZE         8
 #define NXT_TASK_MIN_STACK_WORDS 16
+#define NXT_DEFAULT_TIME_SLICE   10
 
 /* =========================================================
  * STACK INITIALIZATION
@@ -76,8 +79,8 @@ nxt_kernel_status_t __nxt_internal_task_create(
     if (stack_size_words < NXT_TASK_MIN_STACK_WORDS)
         return NXT_KERNEL_INVALID_PARAM;
 
-    // if (priority >= NXT_MAX_PRIORITY)
-    //     return NXT_KERNEL_INVALID_PARAM;
+    if (priority >= NXT_CONFIG_MAX_PRIORITY)
+        return NXT_KERNEL_INVALID_PARAM;
 
     memset(tcb, 0, sizeof(nxt_tcb_t));
 
@@ -86,6 +89,9 @@ nxt_kernel_status_t __nxt_internal_task_create(
     tcb->stack_base = stack_mem;
     tcb->stack_size = stack_size_words;
     tcb->priority   = priority;
+
+    tcb->time_quota = NXT_DEFAULT_TIME_SLICE;
+    tcb->time_slice = tcb->time_quota;
 
     tcb->sp = nxt_task_init_stack(stack_top, entry, arg);
 

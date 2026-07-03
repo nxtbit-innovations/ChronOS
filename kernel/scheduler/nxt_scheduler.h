@@ -33,6 +33,8 @@ void nxt_task_yield(void);
 /* Context switch trigger (PendSV) */
 void nxt_trigger_context_switch(void);
 
+void nxt_scheduler_update_time_slice(void);
+
 void nxt_scheduler_block_current_task(uint32_t wake_ticks);
 
 void nxt_scheduler_update_delays(uint32_t cur_tick);
@@ -40,6 +42,15 @@ void nxt_scheduler_update_delays(uint32_t cur_tick);
 void nxt_scheduler_suspend_task(nxt_tcb_t *tcb);
 
 void nxt_scheduler_resume_task(nxt_tcb_t *tcb);
+
+nxt_tcb_t *nxt_scheduler_pick_round_robin(void);
+
+
+nxt_tcb_t *nxt_scheduler_pick_priority_rr(void);
+
+nxt_tcb_t *nxt_scheduler_pick_highest_ready(void);
+
+void nxt_scheduler_rotate_current_priority(void);
 
 bool nxt_scheduler_is_runing(void);
 #endif

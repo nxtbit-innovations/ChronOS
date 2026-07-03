@@ -78,39 +78,72 @@ nxt_kernel_status_t nxt_kernel_task_create(nxt_syscall_req_t *req)
 /* =========================================================
  * TASK DELETE
  * ========================================================= */
-nxt_kernel_status_t nxt_kernel_task_delete(nxt_tcb_t *task){
+nxt_kernel_status_t nxt_kernel_task_delete(nxt_syscall_req_t *req){
     return NXT_KERNEL_UNSUPPORTED;
 }
 
 /* =========================================================
  * TASK SUSPEND
  * ========================================================= */
-nxt_kernel_status_t nxt_kernel_task_suspend(nxt_tcb_t *task){
-    return NXT_KERNEL_UNSUPPORTED;
+nxt_kernel_status_t nxt_kernel_task_suspend(nxt_syscall_req_t *req){
+    if (req == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    nxt_tcb_t *tcb = (nxt_tcb_t *)req->args.a;
+
+    if (tcb == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    /*validate task state here later */
+    nxt_scheduler_suspend_task(tcb);
+
+    return NXT_KERNEL_OK;
 }
 
 /* =========================================================
  * TASK RESUME
  * ========================================================= */
-nxt_kernel_status_t nxt_kernel_task_resume(nxt_tcb_t *task){
-    return NXT_KERNEL_UNSUPPORTED;
+nxt_kernel_status_t nxt_kernel_task_resume(nxt_syscall_req_t *req){
+    if (req == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    nxt_tcb_t *tcb = (nxt_tcb_t *)req->args.a;
+
+    if (tcb == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    /*validate task state here later */
+    nxt_scheduler_resume_task(tcb);
+
+    return NXT_KERNEL_OK;
 }
 
 /* =========================================================
  * TASK YIELD
  * ========================================================= */
 nxt_kernel_status_t nxt_kernel_task_yield(void){
-    return NXT_KERNEL_UNSUPPORTED;
+
+    nxt_scheduler_schedule();
+    return NXT_KERNEL_OK;
 }
 
 /* =========================================================
  * TASK DELAY
  * ========================================================= */
-nxt_kernel_status_t nxt_kernel_task_delay(uint32_t ticks){
-    // if (ticks == 0) return;
+nxt_kernel_status_t nxt_kernel_task_delay(nxt_syscall_req_t *req){
+    if (req == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
 
-    // nxt_scheduler_block_current_task(ticks + nxt_tick);
-    return NXT_KERNEL_UNSUPPORTED;
+    uint32_t ticks = req->args.a;
+
+    if (ticks == 0)
+        return NXT_KERNEL_OK;
+
+    uint32_t wake_time = nxt_tick + ticks;
+
+    nxt_scheduler_block_current_task(wake_time);
+
+    return NXT_KERNEL_OK;
 }
 
 /* =========================================================
@@ -122,9 +155,9 @@ void nxt_kernel_tick(void)
 
     nxt_tick++;
     nxt_scheduler_update_delays(nxt_tick);
-
+    nxt_scheduler_update_time_slice();
+    
     nxt_kernel_exit_critical(state);
-    nxt_scheduler_schedule();
 }
 
 /* =========================================================

@@ -38,7 +38,18 @@ typedef struct nxt_tcb
      * Scheduling state
      * ----------------------------------------------------- */
     nxt_task_state_t state;
-    uint8_t priority;
+    uint32_t         priority;
+
+    /* -----------------------------------------------------
+     * TIME SLICING (RR + PREEMPTION)
+     * ----------------------------------------------------- */
+    uint32_t time_slice;         // remaining ticks
+    uint32_t time_quota;         // reload value
+
+    /* -----------------------------------------------------
+     * DELAY / SLEEP SUPPORT
+     * ----------------------------------------------------- */
+    uint32_t wake_tick;
 
     /* -----------------------------------------------------
      * Intrusive list nodes (EMBEDDED - correct RTOS design)
@@ -51,8 +62,6 @@ typedef struct nxt_tcb
     /* -----------------------------------------------------
      * Optional future extensions
      * ----------------------------------------------------- */
-    uint32_t time_slice;     // for RR / preemption tuning
-    uint32_t wake_tick;      // for delay/sleep
     uint32_t flags;          // extensible control flags
 
 } nxt_tcb_t;

@@ -94,21 +94,21 @@ nxt_kernel_status_t nxt_kernel_task_create(nxt_syscall_req_t *req);
  *
  * Removes task from scheduler and frees resources.
  */
-nxt_kernel_status_t nxt_kernel_task_delete(nxt_tcb_t *task);
+nxt_kernel_status_t nxt_kernel_task_delete(nxt_syscall_req_t *req);
 
 /**
  * @brief Suspend a task (manual stop)
  *
  * Task is removed from scheduling until resumed.
  */
-nxt_kernel_status_t nxt_kernel_task_suspend(nxt_tcb_t *task);
+nxt_kernel_status_t nxt_kernel_task_suspend(nxt_syscall_req_t *req);
 
 /**
  * @brief Resume a suspended task
  *
  * Moves task back to READY state.
  */
-nxt_kernel_status_t nxt_kernel_task_resume(nxt_tcb_t *task);
+nxt_kernel_status_t nxt_kernel_task_resume(nxt_syscall_req_t *req);
 
 /**
  * @brief Yield current task execution
@@ -123,7 +123,7 @@ nxt_kernel_status_t nxt_kernel_task_yield(void);
  * Moves task from RUNNING → BLOCKED state.
  * Scheduler will re-activate after timeout.
  */
-nxt_kernel_status_t nxt_kernel_task_delay(uint32_t ticks);
+nxt_kernel_status_t nxt_kernel_task_delay(nxt_syscall_req_t *req);
 
 /* =========================================================
  * SYSTEM TICK

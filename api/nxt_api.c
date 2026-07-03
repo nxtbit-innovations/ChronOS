@@ -48,7 +48,7 @@ nxt_syscall_status_t nxt_test(uint32_t a, uint32_t b)
  */
 nxt_syscall_status_t nxt_yield(void)
 {
-    return 0;
+    return nxt_syscall_yield();
 }
 
 
@@ -60,7 +60,7 @@ nxt_syscall_status_t nxt_yield(void)
  */
 nxt_syscall_status_t nxt_delay(uint32_t ms)
 {
-    return 0;
+    return nxt_syscall_delay(ms);
 }
 
 
@@ -103,7 +103,7 @@ nxt_syscall_status_t nxt_task_delete(void *tcb)
  */
 nxt_syscall_status_t nxt_task_suspend(void *tcb)
 {
-    return 0;
+    return nxt_syscall_task_suspend(tcb);
 }
 
 
@@ -113,5 +113,5 @@ nxt_syscall_status_t nxt_task_suspend(void *tcb)
  */
 nxt_syscall_status_t nxt_task_resume(void *tcb)
 {
-    return 0;
+    return nxt_syscall_task_resume(tcb);
 }
