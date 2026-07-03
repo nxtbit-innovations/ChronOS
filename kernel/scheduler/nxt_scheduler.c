@@ -15,6 +15,7 @@ static nxt_list_t suspended_list;
 static nxt_tcb_t *current_tcb = NULL;
 static nxt_tcb_t *next_tcb    = NULL;
 
+static bool g_nxt_scheduler_running = false;
 /* exposed for PendSV */
 nxt_tcb_t *nxt_current_tcb = NULL;
 nxt_tcb_t *nxt_next_tcb    = NULL;
@@ -45,12 +46,10 @@ void nxt_scheduler_init(void)
  * ADD TASK
  * ========================================================= */
 
-bool nxt_scheduler_add_task(nxt_tcb_t *tcb)
+nxt_kernel_status_t nxt_scheduler_add_task(nxt_tcb_t *tcb)
 {
     if (!tcb)
-        return false;
-
-    tcb->state = NXT_TASK_READY;
+        return NXT_KERNEL_INVALID_PARAM;
 
     nxt_list_push_back(&ready_list, &tcb->ready_node);
 
@@ -58,7 +57,7 @@ bool nxt_scheduler_add_task(nxt_tcb_t *tcb)
     if (current_tcb == NULL)
         current_tcb = tcb;
 
-    return true;
+    return NXT_KERNEL_OK;
 }
 
 /* =========================================================
@@ -145,7 +144,7 @@ void nxt_scheduler_start(void)
     nxt_current_tcb = current_tcb;
     nxt_next_tcb = current_tcb;
 
-    // nxt_start_first_task();
+    g_nxt_scheduler_running = true;
 }
 
 /* =========================================================
@@ -290,58 +289,9 @@ void nxt_scheduler_delete_task(nxt_tcb_t *tcb)
 
 }
 
-// /* =========================================================
-//  * YIELD
-//  * ========================================================= */
-
-// void nxt_task_yield(void)
-// {
-//     nxt_scheduler_schedule();
-// }
-
-// __attribute__((naked)) void SVC_Handler(void)
-// {
-//     __asm volatile(
-//         /* -----------------------------------------------------
-//          * Load current TCB pointer
-//          * ----------------------------------------------------- */
-//         "ldr r0, =nxt_current_tcb\n"
-//         "ldr r0, [r0]\n"
-
-//         /* -----------------------------------------------------
-//          * Load SP from TCB->sp (offset 0)
-//          * ----------------------------------------------------- */
-//         "ldr r1, [r0]\n"          /* r1 = tcb->sp */
-
-//         /* -----------------------------------------------------
-//          * Restore R4-R11 from task stack
-//          * ----------------------------------------------------- */
-//         "ldmia r1!, {r4-r11}\n"
-
-//         /* -----------------------------------------------------
-//          * Update PSP
-//          * ----------------------------------------------------- */
-//         "msr psp, r1\n"
-
-//         /* -----------------------------------------------------
-//          * Switch to PSP (thread mode)
-//          * ----------------------------------------------------- */
-//         "movs r2, #2\n"
-//         "msr control, r2\n"
-//         "isb\n"
-
-//         /* -----------------------------------------------------
-//          * Return to thread mode (EXC_RETURN)
-//          * ----------------------------------------------------- */
-//         "ldr lr, =0xFFFFFFFD\n"
-//         "bx lr\n"
-//     );
-// }
-
-
-/* Forward declaration */
-// void nxt_svc_handler_c(uint32_t *stack);
-
+bool nxt_scheduler_is_runing(void){
+    return g_nxt_scheduler_running;
+}
 
 __attribute__((naked)) void SVC_Handler(void)
 {

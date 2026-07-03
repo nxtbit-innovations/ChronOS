@@ -1,4 +1,5 @@
 #include "nxt_task.h"
+#include "nxt_scheduler.h"
 #include <string.h>
 
 /* =========================================================
@@ -8,13 +9,14 @@
  * R0, R1, R2, R3, R12, LR, PC, xPSR
  * ========================================================= */
 
-#define STACK_FRAME_SIZE 8
+#define STACK_FRAME_SIZE         8
+#define NXT_TASK_MIN_STACK_WORDS 16
 
 /* =========================================================
  * STACK INITIALIZATION
  * ========================================================= */
 
-uint32_t* nxt_task_init_stack(
+static uint32_t* nxt_task_init_stack(
     uint32_t *stack_top,
     void (*entry)(void *),
     void *arg
@@ -56,25 +58,46 @@ uint32_t* nxt_task_init_stack(
  * TASK CREATE
  * ========================================================= */
 
-bool nxt_task_create(
+nxt_kernel_status_t __nxt_internal_task_create(
     nxt_tcb_t *tcb,
-    void (*entry)(void *),
-    void *arg,
-    uint32_t *stack_mem,
-    uint32_t stack_size_words
+    void     (*entry)(void *),
+    void      *arg,
+    uint32_t  *stack_mem,
+    uint32_t   stack_size_words,
+    uint32_t   priority
 )
 {
-    if (!tcb || !stack_mem)
-        return false;
+    if (tcb == NULL || stack_mem == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    if (entry == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    if (stack_size_words < NXT_TASK_MIN_STACK_WORDS)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    // if (priority >= NXT_MAX_PRIORITY)
+    //     return NXT_KERNEL_INVALID_PARAM;
+
+    memset(tcb, 0, sizeof(nxt_tcb_t));
 
     uint32_t *stack_top = stack_mem + stack_size_words;
 
     tcb->stack_base = stack_mem;
     tcb->stack_size = stack_size_words;
+    tcb->priority   = priority;
 
     tcb->sp = nxt_task_init_stack(stack_top, entry, arg);
 
+    tcb->state = NXT_TASK_SUSPENDED;
+
+    nxt_kernel_status_t sch =
+        nxt_scheduler_add_task(tcb);
+
+    if (sch != NXT_KERNEL_OK)
+        return sch;
+
     tcb->state = NXT_TASK_READY;
 
-    return true;
+    return NXT_KERNEL_OK;
 }

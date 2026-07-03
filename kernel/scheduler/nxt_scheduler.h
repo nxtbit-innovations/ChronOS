@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include "nxt_tcb.h"
+#include "nxt_kernel_status.h"
 
 /* =========================================================
  * Scheduler API
@@ -12,7 +13,7 @@
 void nxt_scheduler_init(void);
 
 /* Add task to ready queue */
-bool nxt_scheduler_add_task(nxt_tcb_t *tcb);
+nxt_kernel_status_t nxt_scheduler_add_task(nxt_tcb_t *tcb);
 
 /* Remove task from system */
 bool nxt_scheduler_remove_task(nxt_tcb_t *tcb);
@@ -40,4 +41,5 @@ void nxt_scheduler_suspend_task(nxt_tcb_t *tcb);
 
 void nxt_scheduler_resume_task(nxt_tcb_t *tcb);
 
+bool nxt_scheduler_is_runing(void);
 #endif

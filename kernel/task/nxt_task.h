@@ -4,25 +4,22 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include "nxt_tcb.h"
+#include "nxt_syscall.h"
+#include "nxt_kernel_status.h"
 
 /* =========================================================
  * Task API
  * ========================================================= */
 
 /* Create a task stack + initialize context */
-bool nxt_task_create(
+nxt_kernel_status_t __nxt_internal_task_create(
     nxt_tcb_t *tcb,
-    void (*entry)(void *),
-    void *arg,
-    uint32_t *stack_mem,
-    uint32_t stack_size_words
+    void     (*entry)(void *),
+    void      *arg,
+    uint32_t  *stack_mem,
+    uint32_t   stack_size_words,
+    uint32_t   priority
 );
 
-/* Initialize stack frame (architecture specific hook) */
-uint32_t* nxt_task_init_stack(
-    uint32_t *stack_top,
-    void (*entry)(void *),
-    void *arg
-);
 
 #endif
