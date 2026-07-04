@@ -159,7 +159,7 @@ void nxt_kernel_tick(void)
     uint32_t state = nxt_kernel_enter_critical();
 
     nxt_tick++;
-    // nxt_debug_event(NXT_EVT_TICK, nxt_tick, 0);
+    nxt_debug_event(NXT_EVT_TICK, nxt_tick, 0);
     nxt_scheduler_update_delays(nxt_tick);
     nxt_scheduler_update_time_slice();
 

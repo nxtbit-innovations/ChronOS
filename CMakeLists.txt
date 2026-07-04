@@ -18,7 +18,6 @@ target_sources(nxtCore
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/panic/nxt_panic.c
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/stats/nxt_cpu_stats.c
 
-
     # =========================
     # Syscall Layer
     # =========================

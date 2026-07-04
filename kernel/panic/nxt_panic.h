@@ -154,7 +154,7 @@ typedef struct
 void nxt_kernel_panic(
     nxt_panic_reason_t reason,
     const char *file,
-    uint32_t line,
+    uint32_t    line,
     const char *message);
 
 const nxt_panic_info_t *nxt_panic_get_info(void);
