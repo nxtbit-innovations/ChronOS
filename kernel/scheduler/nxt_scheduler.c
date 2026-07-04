@@ -170,20 +170,21 @@ void nxt_scheduler_schedule(void)
     if (!next || next == current_tcb)
         return;
 
-    if (current_tcb)
+    if (current_tcb){
         current_tcb->state = NXT_TASK_READY;
+        nxt_cpu_stats_task_switch_out(current_tcb);
+    }
     
     next->state = NXT_TASK_RUNNING;
-
-    nxt_next_tcb = next;
-    nxt_current_tcb = current_tcb;
+    nxt_cpu_stats_task_switch_in(next);
 
     nxt_debug_event(NXT_EVT_TASK_SWITCH,
                 (uint32_t)current_tcb,
                 (uint32_t)next);
 
+    nxt_next_tcb = next;
+    nxt_current_tcb = current_tcb;
     current_tcb = next;
-
 
     nxt_trigger_context_switch();
 }
@@ -251,28 +252,38 @@ nxt_tcb_t* nxt_scheduler_pick_highest_ready(void){
 
 void nxt_scheduler_start(void)
 {
+    nxt_tcb_t *selected = NULL;
+
     if (!has_ready_tasks())
         return;
-
-    current_tcb = NXT_CONTAINER_OF(ready_list[NXT_MAX_PRIORITY - 1].head, nxt_tcb_t, ready_node);
 
     for (int p = NXT_MAX_PRIORITY - 1; p >= 0; p--)
     {
         if (ready_list[p].head != NULL)
         {
-            current_tcb =
+            selected =
                 NXT_CONTAINER_OF(ready_list[p].head, nxt_tcb_t, ready_node);
 
             break;
         }
     }
 
-    current_tcb->state = NXT_TASK_RUNNING;
+    if (selected == NULL)
+        return;
 
-    nxt_current_tcb = current_tcb;
-    nxt_next_tcb = current_tcb;
+    selected->state    = NXT_TASK_RUNNING;
+    current_tcb        = selected;
+    nxt_current_tcb    = selected;
+    nxt_next_tcb       = selected;
 
+    nxt_cpu_stats_task_switch_in(selected);
     g_nxt_scheduler_running = true;
+    
+    nxt_debug_event(
+        NXT_EVT_SCHEDULER_START,
+        (uint32_t)selected,
+        0
+    );
 }
 
 /* =========================================================

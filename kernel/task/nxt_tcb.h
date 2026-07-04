@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include <stdbool.h>
 #include "nxt_list.h"
+#include "nxt_cpu_stats.h"
 
 /* =========================================================
  * Task State
@@ -58,7 +59,12 @@ typedef struct nxt_tcb
     nxt_list_node_t delay_node;
     nxt_list_node_t event_node;
     nxt_list_node_t suspended_node;
-    
+
+    /* -----------------------------------------------------
+     * CPU statistics
+     * ----------------------------------------------------- */
+    nxt_task_cpu_stats_t cpu_stats;
+
     /* -----------------------------------------------------
      * Optional future extensions
      * ----------------------------------------------------- */

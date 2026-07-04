@@ -1,7 +1,8 @@
 #include "nxt_debug.h"
 #include "stm32f401xe.h"
 #include "core_cm4.h"   // CMSIS
-
+#include <stdio.h>
+#include "nxt_kernel.h"
 /* =========================================================
  * INIT ITM (SWO)
  * ========================================================= */
@@ -34,10 +35,30 @@ void nxt_debug_event(nxt_debug_event_t evt, uint32_t a, uint32_t b)
     uint32_t ts = DWT->CYCCNT;
 
     /* stimulus port 0 */
-    ITM->PORT[0].u32 = evt;
-    ITM->PORT[0].u32 = a;
-    ITM->PORT[0].u32 = b;
-    ITM->PORT[0].u32 = ts;
+
+    __disable_irq();
+
+    char buffer[96];
+
+
+    int len = snprintf(buffer, sizeof(buffer),
+                       "[%d] A:%ul B:%d\r\n",
+                       (uint32_t)evt,
+                       (uint32_t)a,
+                       (uint32_t)b);
+
+    while (ITM->PORT[0].u32 == 0U)
+    {
+        /* wait until port ready */
+    }
+    if (len <= 0)
+        return;
+
+    for (int i = 0; i < len; i++)
+    {
+        ITM->PORT[0].u8 = buffer[i];
+    }
+    __enable_irq();
 #else
     (void)evt; (void)a; (void)b;
 #endif

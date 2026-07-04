@@ -191,6 +191,13 @@ void nxt_kernel_set_running(void);
  */
 bool nxt_kernel_is_running(void);
 
+/**
+ * @brief Get kernal tick
+ *
+ * @return current kernel tick
+ */
+uint32_t nxt_kernal_get_tick(void);
+
 #ifdef __cplusplus
 }
 #endif

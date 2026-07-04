@@ -9,6 +9,7 @@
 #define NXT_DEBUG_USE_ITM      1
 
 /* Event IDs (like TraceX) */
+/* NxtTrace */
 typedef enum
 {
     NXT_EVT_TASK_CREATE = 1,
@@ -16,7 +17,10 @@ typedef enum
     NXT_EVT_TASK_BLOCK,
     NXT_EVT_TASK_UNBLOCK,
     NXT_EVT_TICK,
-    NXT_EVT_SCHEDULER_RUN,
+    NXT_EVT_SCHEDULER_START,
+    NXT_EVT_DEBUG_EVENT_PANIC,
+    NXT_EVT_DEBUG_MEM_ADDR,
+    NXT_EVT_DEBUG_MEM_DATA,
     NXT_EVT_SVC_CALL,
 } nxt_debug_event_t;
 

@@ -4,6 +4,7 @@
 #include "stm32f401xe.h"
 #include "core_cm4.h"
 #include "nxt_debug.h"
+#include "nxt_panic.h"
 
 
 
@@ -50,6 +51,18 @@ void nxt_port_init(void)
 void nxt_trigger_context_switch(void)
 {
     SCB->ICSR = SCB_ICSR_PENDSVSET_Msk;
+}
+
+__attribute__((naked)) void HardFault_Handler(void)
+{
+    __asm volatile
+    (
+        "tst lr, #4        \n"   // check EXC_RETURN bit 2
+        "ite eq            \n"
+        "mrseq r0, msp     \n"   // if 0 -> MSP
+        "mrsne r0, psp     \n"   // if 1 -> PSP
+        "b nxt_panic_hardfault_handler_c \n"
+    );
 }
 
 /* =========================================================

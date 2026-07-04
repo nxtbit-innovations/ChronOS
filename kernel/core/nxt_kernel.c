@@ -5,6 +5,8 @@
 #include "stm32f401xe.h"
 #include "nxt_task.h"
 #include "nxt_debug.h"
+#include "nxt_cpu_stats.h"
+#include "nxt_idle_task.h"
 
 /* =========================================================
  * INTERNAL KERNEL STATE
@@ -22,8 +24,10 @@ static bool g_nxt_kernel_running = false;
 void nxt_kernel_init(void)
 {
     nxt_scheduler_init();
+    nxt_cpu_stats_init();
     nxt_port_init();   // PendSV priority setup, etc.
 
+    nxt_idle_task_create();
     g_nxt_kernel_running = false;
 }
 
@@ -155,7 +159,7 @@ void nxt_kernel_tick(void)
     uint32_t state = nxt_kernel_enter_critical();
 
     nxt_tick++;
-    nxt_debug_event(NXT_EVT_TICK, nxt_tick, 0);
+    // nxt_debug_event(NXT_EVT_TICK, nxt_tick, 0);
     nxt_scheduler_update_delays(nxt_tick);
     nxt_scheduler_update_time_slice();
 
@@ -206,4 +210,8 @@ void nxt_kernel_set_running(void){
 bool nxt_kernel_is_running(void)
 {
     return g_nxt_kernel_running;
+}
+
+uint32_t nxt_kernal_get_tick(void){
+    return nxt_tick;
 }
