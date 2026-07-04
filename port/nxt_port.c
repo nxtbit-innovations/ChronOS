@@ -12,8 +12,19 @@ static void nxt_debug_hw_init(void)
 {
     /* Enable DWT cycle counter */
     CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+
+    /* Enable DWT cycle counter */
     DWT->CYCCNT = 0;
     DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+
+    /* Configure SW0 (NRZ/Async Mode) */
+    TPI->SPPR = 2u;
+
+    /* SW0 = 2 MHz */
+    TPI->ACPR = (SystemCoreClock/ 2000000U) - 1u;
+
+    /* Disable formatter */
+    TPI->FFCR = 0x00000100U;
 }
 
 /* =========================================================

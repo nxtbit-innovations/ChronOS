@@ -8,16 +8,18 @@
 void nxt_debug_init(void)
 {
 #if NXT_DEBUG_USE_ITM
-    /* Enable trace */
-    CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+#ifdef ITM_LAR
+    ITM->LAR = 0xC5ACCE55;
+#endif
+
+    /* Enable stimulus port 0 */
+    ITM->TER = 1U;
 
     /* Enable ITM */
-    ITM->LAR = 0xC5ACCE55;
-    ITM->TCR = ITM_TCR_ITMENA_Msk |
-               ITM_TCR_TSENA_Msk  |
-               ITM_TCR_SYNCENA_Msk;
-
-    ITM->TER = 1; // enable stimulus port 0
+    ITM->TCR =
+        ITM_TCR_ITMENA_Msk |
+        ITM_TCR_SYNCENA_Msk |
+        ITM_TCR_TSENA_Msk;
 #endif
 }
 
