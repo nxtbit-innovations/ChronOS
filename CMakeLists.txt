@@ -12,6 +12,7 @@ target_sources(nxtCore
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/core/nxt_object.c
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/task/nxt_task.c
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/task/nxt_idle_task.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/task/nxt_stack.c
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/scheduler/nxt_scheduler.c
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/scheduler/nxt_scheduler_policy.c
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/utils/nxt_list.c

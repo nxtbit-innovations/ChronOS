@@ -36,6 +36,11 @@ typedef struct nxt_tcb
     uint32_t *stack_base;    // bottom of stack (for overflow check)
     uint32_t  stack_size;    // size in words or bytes (define consistently)
 
+    /* Stack Protection */
+    uint32_t stack_watermark;     // lowest SP seen
+    // uint32_t stack_magic_top;     // canary (optional)
+    // uint32_t stack_magic_bottom;  // canary (optional)
+
     /* -----------------------------------------------------
      * Scheduling state
      * ----------------------------------------------------- */

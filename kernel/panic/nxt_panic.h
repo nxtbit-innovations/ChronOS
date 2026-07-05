@@ -193,6 +193,17 @@ void nxt_panic_hardfault_handler_c(uint32_t *stack_frame);
         }                                        \
     } while (0)
 
+
+#define NXT_KERNEL_PANIC(reason, message)        \
+    do                                           \
+    {                                            \
+        nxt_kernel_panic(                        \
+            reason,                              \
+            __FILE__,                            \
+            __LINE__,                            \
+            message);                            \
+    } while(0)      
+
 #ifdef __cplusplus
 }
 #endif

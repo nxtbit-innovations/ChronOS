@@ -6,6 +6,8 @@
 #include "nxt_tcb.h"
 #include "nxt_config.h"
 #include "nxt_debug.h"
+#include "nxt_stack.h"
+#include "nxt_panic.h"
 #include <stddef.h>
 
 /* =========================================================
@@ -23,6 +25,7 @@ static nxt_tcb_t *current_tcb = NULL;
 static nxt_tcb_t *next_tcb    = NULL;
 
 static bool g_nxt_scheduler_running = false;
+
 /* exposed for PendSV */
 nxt_tcb_t *nxt_current_tcb = NULL;
 nxt_tcb_t *nxt_next_tcb    = NULL;
@@ -165,14 +168,27 @@ nxt_kernel_status_t nxt_scheduler_add_task(nxt_tcb_t *tcb)
 
 void nxt_scheduler_schedule(void)
 {
+    uint32_t irq_state = nxt_kernel_enter_critical();
+
+    nxt_tcb_t *prev = current_tcb;
     nxt_tcb_t *next = nxt_scheduler_policy_select_next();
 
-    if (!next || next == current_tcb)
+    if (!next || next == prev){
+        nxt_kernel_exit_critical(irq_state);
         return;
+    }
 
-    if (current_tcb){
-        current_tcb->state = NXT_TASK_READY;
-        nxt_cpu_stats_task_switch_out(current_tcb);
+    if (prev){
+        nxt_stack_update_usage(prev);
+        uint32_t used;
+        used = nxt_stack_get_usage(prev); // testing
+
+        if (nxt_stack_check_overflow(prev) != NXT_KERNEL_OK)
+            NXT_KERNEL_PANIC(NXT_PANIC_STACK_OVERFLOW, "Stack Overflow");
+
+        nxt_cpu_stats_task_switch_out(prev);
+
+        prev->state = NXT_TASK_READY;
     }
     
     next->state = NXT_TASK_RUNNING;
@@ -182,9 +198,11 @@ void nxt_scheduler_schedule(void)
                 (uint32_t)current_tcb,
                 (uint32_t)next);
 
-    nxt_next_tcb = next;
+    nxt_next_tcb    = next;
     nxt_current_tcb = current_tcb;
-    current_tcb = next;
+    current_tcb     = next;
+
+    nxt_kernel_exit_critical(irq_state);
 
     nxt_trigger_context_switch();
 }

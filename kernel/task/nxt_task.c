@@ -3,6 +3,7 @@
 #include "nxt_priority.h"
 #include "nxt_config.h"
 #include "nxt_object.h"
+#include "nxt_stack.h"
 #include <string.h>
 
 /* =========================================================
@@ -95,10 +96,12 @@ nxt_kernel_status_t __nxt_internal_task_create(
         NXT_OBJECT_FLAG_KERNEL | NXT_OBJECT_FLAG_STATIC);
     if (status != NXT_KERNEL_OK)
         return status;
-        
+
     tcb->stack_base = stack_mem;
     tcb->stack_size = stack_size_words;
     tcb->priority   = priority;
+
+    nxt_stack_init_pattern(stack_mem, stack_size_words);
 
     tcb->time_quota = NXT_DEFAULT_TIME_SLICE;
     tcb->time_slice = tcb->time_quota;

@@ -54,6 +54,7 @@ typedef enum
     NXT_KERNEL_TASK_NOT_FOUND,         /* Task ID/TCB not found */
     NXT_KERNEL_TASK_INVALID_STATE,     /* Illegal state transition */
     NXT_KERNEL_TASK_ALREADY_EXISTS,    /* Duplicate task creation */
+    NXT_KERNEL_TASK_STACK_OVERFLOW,    /* Task stack over flow */
 
 
     /* =====================================================
