@@ -69,6 +69,8 @@ typedef enum
     NXT_SYSCALL_TASK_SUSPEND,
     NXT_SYSCALL_TASK_RESUME,
 
+    NXT_SYSCALL_MAX,
+
 } nxt_syscall_id_t;
 
 
@@ -228,23 +230,6 @@ nxt_syscall_status_t nxt_syscall_task_resume(void *tcb);
  * WARNING: This function never returns.
  */
 void nxt_syscall_start_bootstrap(void);
-
-/* =========================================================
- * KERNEL DISPATCHER (INTERNAL ONLY)
- * =========================================================
- *
- * Executes inside SVC handler.
- * Routes syscall requests to kernel services.
- */
-/**
- * @brief Main syscall dispatcher (kernel side)
- *
- * Routes syscall requests to kernel services.
- *
- * @param req Syscall request structure
- * @return kernel execution result
- */
-int nxt_syscall_dispatch(nxt_syscall_req_t *req);
 
 #ifdef __cplusplus
 }

@@ -64,52 +64,6 @@ void nxt_syscall_start_bootstrap(void){
 }
 
 /* =========================================================
- * MAIN SYSCALL DISPATCHER (KERNEL SIDE)
- * =========================================================
- *
- * Runs inside SVC handler.
- * Routes syscall ID → kernel subsystem.
- */
-int nxt_syscall_dispatch(nxt_syscall_req_t *req)
-{
-    // if (nxt_syscall_validate(req) != 0)
-    //     return -1;
-
-    switch (req->id)
-    {
-        case NXT_SYSCALL_TEST:
-            // req->ret = nxt_syscall_test();
-            // return req->ret;
-            return 0;
-        case NXT_SYSCALL_YIELD:
-            nxt_kernel_task_yield();
-            return NXT_KERNEL_OK;
-
-        case NXT_SYSCALL_DELAY:
-            req->ret = nxt_kernel_task_delay(req);
-            return req->ret;
-
-        case NXT_SYSCALL_TASK_CREATE:
-            req->ret = nxt_kernel_task_create(req);
-            return req->ret;
-
-        // case SYS_TASK_DELETE:
-        //     return nxt_task_delete(req->arg0);
-
-        case NXT_SYSCALL_TASK_SUSPEND:
-            req->ret = nxt_kernel_task_suspend(req);
-            return req->ret;
-
-        case NXT_SYSCALL_TASK_RESUME:
-            req->ret = nxt_kernel_task_resume(req);
-            return req->ret;
-
-        default:
-            return -2;
-    }
-}
-
-/* =========================================================
  * TASK CREATE SYSCALL (USER SIDE)
  * ========================================================= */
 nxt_syscall_status_t nxt_syscall_task_create(

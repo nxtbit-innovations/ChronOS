@@ -131,8 +131,9 @@ nxt_kernel_status_t nxt_kernel_task_resume(nxt_syscall_req_t *req){
 /* =========================================================
  * TASK YIELD
  * ========================================================= */
-nxt_kernel_status_t nxt_kernel_task_yield(void){
+nxt_kernel_status_t nxt_kernel_task_yield(nxt_syscall_req_t *req){
 
+    (void)req;
     nxt_scheduler_schedule();
     return NXT_KERNEL_OK;
 }
@@ -154,6 +155,13 @@ nxt_kernel_status_t nxt_kernel_task_delay(nxt_syscall_req_t *req){
     nxt_scheduler_block_current_task(wake_time);
 
     return NXT_KERNEL_OK;
+}
+
+/* =========================================================
+ * DEFAULT
+ * ========================================================= */
+nxt_kernel_status_t nxt_kernel_default(nxt_syscall_req_t *req){
+    return NXT_KERNEL_UNSUPPORTED;
 }
 
 /* =========================================================

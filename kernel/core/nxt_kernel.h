@@ -115,7 +115,7 @@ nxt_kernel_status_t nxt_kernel_task_resume(nxt_syscall_req_t *req);
  *
  * Forces scheduler to switch to next ready task.
  */
-nxt_kernel_status_t nxt_kernel_task_yield(void);
+nxt_kernel_status_t nxt_kernel_task_yield(nxt_syscall_req_t *req);
 
 /**
  * @brief Block current task for given ticks
@@ -124,6 +124,17 @@ nxt_kernel_status_t nxt_kernel_task_yield(void);
  * Scheduler will re-activate after timeout.
  */
 nxt_kernel_status_t nxt_kernel_task_delay(nxt_syscall_req_t *req);
+
+/* =========================================================
+ * DEFAULT CALL
+ * ========================================================= */
+/**
+ * @brief Kernel default function
+ *
+ * @return kernel not implemented
+ */
+nxt_kernel_status_t nxt_kernel_default(nxt_syscall_req_t *req);
+
 
 /* =========================================================
  * SYSTEM TICK
