@@ -4,6 +4,7 @@
 #include "nxt_task.h"
 #include "nxt_scheduler.h"
 #include "nxt_kernel.h"
+#include "nxt_api_section.h"
 
 /* =========================================================
  * INTERNAL MACROS
@@ -32,6 +33,7 @@
  * - SVC number selects entry path only
  * - Actual syscall is selected by req->id
  */
+NXT_SECTION_SYSCALL
 static inline nxt_syscall_status_t nxt_syscall_invoke(nxt_syscall_req_t *req)
 {
     register nxt_syscall_req_t *r0 __asm("r0") = req;
@@ -55,6 +57,7 @@ static inline nxt_syscall_status_t nxt_syscall_invoke(nxt_syscall_req_t *req)
  * This switches execution from:
  *   startup code → kernel scheduler → first task
  */
+NXT_SECTION_SYSCALL
 void nxt_syscall_start_bootstrap(void){
     __asm volatile(
         "svc %0\n"
@@ -66,6 +69,7 @@ void nxt_syscall_start_bootstrap(void){
 /* =========================================================
  * TASK CREATE SYSCALL (USER SIDE)
  * ========================================================= */
+NXT_SECTION_SYSCALL
 nxt_syscall_status_t nxt_syscall_task_create(
     void     *tcb,
     void    (*entry)(void *),
@@ -94,6 +98,7 @@ nxt_syscall_status_t nxt_syscall_task_create(
     return (nxt_syscall_status_t)req.ret;
 }
 
+NXT_SECTION_SYSCALL
 nxt_syscall_status_t nxt_syscall_task_suspend(void *tcb){
     nxt_syscall_req_t req;
 
@@ -105,7 +110,7 @@ nxt_syscall_status_t nxt_syscall_task_suspend(void *tcb){
     return (nxt_syscall_status_t)req.ret;
 }
 
-
+NXT_SECTION_SYSCALL
 nxt_syscall_status_t nxt_syscall_task_resume(void *tcb){
     nxt_syscall_req_t req;
 
@@ -117,6 +122,7 @@ nxt_syscall_status_t nxt_syscall_task_resume(void *tcb){
     return (nxt_syscall_status_t)req.ret;
 }
 
+NXT_SECTION_SYSCALL
 nxt_syscall_status_t nxt_syscall_delay(uint32_t ms){
     nxt_syscall_req_t req;
 
@@ -128,6 +134,7 @@ nxt_syscall_status_t nxt_syscall_delay(uint32_t ms){
     return (nxt_syscall_status_t)req.ret;
 }
 
+NXT_SECTION_SYSCALL
 nxt_syscall_status_t nxt_syscall_yield(void){
     nxt_syscall_req_t req;
 

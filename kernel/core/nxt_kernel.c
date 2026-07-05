@@ -7,6 +7,7 @@
 #include "nxt_debug.h"
 #include "nxt_cpu_stats.h"
 #include "nxt_idle_task.h"
+#include "nxt_api_section.h"
 
 /* =========================================================
  * INTERNAL KERNEL STATE
@@ -21,6 +22,7 @@ static bool g_nxt_kernel_running = false;
 /* =========================================================
  * KERNEL INIT
  * ========================================================= */
+NXT_SECTION_KERNEL
 void nxt_kernel_init(void)
 {
     nxt_scheduler_init();
@@ -34,6 +36,7 @@ void nxt_kernel_init(void)
 /* =========================================================
  * START KERNEL (FIRST TASK LAUNCH)
  * ========================================================= */
+NXT_SECTION_KERNEL
 void nxt_kernel_start(void)
 {
     nxt_scheduler_start();
@@ -53,6 +56,7 @@ void nxt_kernel_start(void)
 /* =========================================================
  * TASK CREATE
  * ========================================================= */
+NXT_SECTION_KERNEL
 nxt_kernel_status_t nxt_kernel_task_create(nxt_syscall_req_t *req)
 {
     if (req == NULL)
@@ -83,6 +87,7 @@ nxt_kernel_status_t nxt_kernel_task_create(nxt_syscall_req_t *req)
 /* =========================================================
  * TASK DELETE
  * ========================================================= */
+NXT_SECTION_KERNEL
 nxt_kernel_status_t nxt_kernel_task_delete(nxt_syscall_req_t *req){
     return NXT_KERNEL_UNSUPPORTED;
 }
@@ -90,6 +95,7 @@ nxt_kernel_status_t nxt_kernel_task_delete(nxt_syscall_req_t *req){
 /* =========================================================
  * TASK SUSPEND
  * ========================================================= */
+NXT_SECTION_KERNEL
 nxt_kernel_status_t nxt_kernel_task_suspend(nxt_syscall_req_t *req){
     nxt_kernel_status_t status;
 
@@ -111,6 +117,7 @@ nxt_kernel_status_t nxt_kernel_task_suspend(nxt_syscall_req_t *req){
 /* =========================================================
  * TASK RESUME
  * ========================================================= */
+NXT_SECTION_KERNEL
 nxt_kernel_status_t nxt_kernel_task_resume(nxt_syscall_req_t *req){
     nxt_kernel_status_t status;
     if (req == NULL)
@@ -131,6 +138,7 @@ nxt_kernel_status_t nxt_kernel_task_resume(nxt_syscall_req_t *req){
 /* =========================================================
  * TASK YIELD
  * ========================================================= */
+NXT_SECTION_KERNEL
 nxt_kernel_status_t nxt_kernel_task_yield(nxt_syscall_req_t *req){
 
     (void)req;
@@ -141,6 +149,7 @@ nxt_kernel_status_t nxt_kernel_task_yield(nxt_syscall_req_t *req){
 /* =========================================================
  * TASK DELAY
  * ========================================================= */
+NXT_SECTION_KERNEL
 nxt_kernel_status_t nxt_kernel_task_delay(nxt_syscall_req_t *req){
     if (req == NULL)
         return NXT_KERNEL_INVALID_PARAM;
@@ -160,6 +169,7 @@ nxt_kernel_status_t nxt_kernel_task_delay(nxt_syscall_req_t *req){
 /* =========================================================
  * DEFAULT
  * ========================================================= */
+NXT_SECTION_KERNEL
 nxt_kernel_status_t nxt_kernel_default(nxt_syscall_req_t *req){
     return NXT_KERNEL_UNSUPPORTED;
 }
@@ -167,6 +177,7 @@ nxt_kernel_status_t nxt_kernel_default(nxt_syscall_req_t *req){
 /* =========================================================
  * SYSTEM TICK
  * ========================================================= */
+NXT_SECTION_KERNEL
 void nxt_kernel_tick(void)
 {
     uint32_t state = nxt_kernel_enter_critical();
@@ -185,6 +196,7 @@ void nxt_kernel_tick(void)
 /* =========================================================
  * CRITICAL SECTION ENTER
  * ========================================================= */
+NXT_SECTION_KERNEL
 uint32_t nxt_kernel_enter_critical(void)
 {
     uint32_t primask;
@@ -199,6 +211,7 @@ uint32_t nxt_kernel_enter_critical(void)
 /* =========================================================
  * CRITICAL SECTION EXIT
  * ========================================================= */
+NXT_SECTION_KERNEL
 void nxt_kernel_exit_critical(uint32_t state)
 {
     if (--critical_nesting == 0)
@@ -213,6 +226,7 @@ void nxt_kernel_exit_critical(uint32_t state)
 /* =========================================================
  * KERNEL SET RUNNING
  * ========================================================= */
+NXT_SECTION_KERNEL
 void nxt_kernel_set_running(void){
     g_nxt_kernel_running = true;
 }   
@@ -220,11 +234,13 @@ void nxt_kernel_set_running(void){
 /* =========================================================
  * KERNEL IS RUNNING
  * ========================================================= */
+NXT_SECTION_KERNEL
 bool nxt_kernel_is_running(void)
 {
     return g_nxt_kernel_running;
 }
 
+NXT_SECTION_KERNEL
 uint32_t nxt_kernal_get_tick(void){
     return nxt_tick;
 }

@@ -1,5 +1,6 @@
 #include "nxt_port.h"
 #include "nxt_kernel.h"
+#include "nxt_api_section.h"
 
 
 /* =========================================================
@@ -18,6 +19,7 @@ typedef nxt_kernel_status_t (*nxt_syscall_fn_t)(nxt_syscall_req_t *req);
  * - Index MUST match nxt_syscall_id_t enum values
  * - No runtime initialization required
  */
+NXT_SECTION_SYSCALL_TABLE
 static nxt_syscall_fn_t syscall_table[NXT_SYSCALL_MAX] =
 {
     [NXT_SYSCALL_TEST]         = nxt_kernel_default,
@@ -45,6 +47,7 @@ static nxt_syscall_fn_t syscall_table[NXT_SYSCALL_MAX] =
  * @param req Syscall request structure
  * @return kernel execution result
  */
+NXT_SECTION_SYSCALL
 static int nxt_syscall_dispatch(nxt_syscall_req_t *req)
 {
     if (req == NULL)
@@ -75,6 +78,7 @@ static int nxt_syscall_dispatch(nxt_syscall_req_t *req)
 }
 
 /* Called from assembly SVC handler */
+NXT_SECTION_SYSCALL
 void nxt_svc_handler_c(uint32_t *stack_frame)
 {
     /* Extract return address (PC) */

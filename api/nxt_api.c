@@ -1,10 +1,12 @@
 #include "nxt_api.h"
 #include "nxt_kernel.h"
 #include "nxt_syscall.h"
+#include "nxt_api_section.h"
 
 /* =========================================================
  * OS Init
  * ========================================================= */
+NXT_SECTION_USER_API
 void nxt_os_init(void)
 {
     nxt_kernel_init();
@@ -21,6 +23,7 @@ void nxt_os_init(void)
  * - Uses SVC bootstrap syscall
  * - NEVER returns
  */
+NXT_SECTION_USER_API
 void nxt_os_start(void)
 {
     /* start kernal */
@@ -34,6 +37,7 @@ void nxt_os_start(void)
 /* =========================================================
  * TEST SYSCALL
  * ========================================================= */
+NXT_SECTION_USER_API
 nxt_syscall_status_t nxt_test(uint32_t a, uint32_t b)
 {
     return 0;
@@ -46,6 +50,7 @@ nxt_syscall_status_t nxt_test(uint32_t a, uint32_t b)
  *
  * Forces scheduler to switch to next ready task.
  */
+NXT_SECTION_USER_API
 nxt_syscall_status_t nxt_yield(void)
 {
     return nxt_syscall_yield();
@@ -58,6 +63,7 @@ nxt_syscall_status_t nxt_yield(void)
  *
  * Blocks current task for given milliseconds.
  */
+NXT_SECTION_USER_API
 nxt_syscall_status_t nxt_delay(uint32_t ms)
 {
     return nxt_syscall_delay(ms);
@@ -68,6 +74,7 @@ nxt_syscall_status_t nxt_delay(uint32_t ms)
  * TASK CREATE SYSCALL
  * =========================================================
  */
+NXT_SECTION_USER_API
 nxt_api_status_t nxt_task_create(
     void     *tcb,
     void    (*entry)(void *),
@@ -91,6 +98,7 @@ nxt_api_status_t nxt_task_create(
  * TASK DELETE SYSCALL
  * =========================================================
  */
+NXT_SECTION_USER_API
 nxt_syscall_status_t nxt_task_delete(void *tcb)
 {
     return 0;
@@ -101,6 +109,7 @@ nxt_syscall_status_t nxt_task_delete(void *tcb)
  * TASK SUSPEND SYSCALL
  * =========================================================
  */
+NXT_SECTION_USER_API
 nxt_syscall_status_t nxt_task_suspend(void *tcb)
 {
     return nxt_syscall_task_suspend(tcb);
@@ -111,6 +120,7 @@ nxt_syscall_status_t nxt_task_suspend(void *tcb)
  * TASK RESUME SYSCALL
  * =========================================================
  */
+NXT_SECTION_USER_API
 nxt_syscall_status_t nxt_task_resume(void *tcb)
 {
     return nxt_syscall_task_resume(tcb);
