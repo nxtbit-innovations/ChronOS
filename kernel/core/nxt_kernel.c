@@ -91,13 +91,16 @@ nxt_kernel_status_t nxt_kernel_task_delete(nxt_syscall_req_t *req){
  * TASK SUSPEND
  * ========================================================= */
 nxt_kernel_status_t nxt_kernel_task_suspend(nxt_syscall_req_t *req){
+    nxt_kernel_status_t status;
+
     if (req == NULL)
         return NXT_KERNEL_INVALID_PARAM;
 
     nxt_tcb_t *tcb = (nxt_tcb_t *)req->args.a;
 
-    if (tcb == NULL)
-        return NXT_KERNEL_INVALID_PARAM;
+    status = nxt_object_is_valid(&tcb->obj_header, NXT_OBJECT_TASK);
+    if (status != NXT_KERNEL_OK)
+        return status;
 
     /*validate task state here later */
     nxt_scheduler_suspend_task(tcb);
@@ -109,13 +112,15 @@ nxt_kernel_status_t nxt_kernel_task_suspend(nxt_syscall_req_t *req){
  * TASK RESUME
  * ========================================================= */
 nxt_kernel_status_t nxt_kernel_task_resume(nxt_syscall_req_t *req){
+    nxt_kernel_status_t status;
     if (req == NULL)
         return NXT_KERNEL_INVALID_PARAM;
 
     nxt_tcb_t *tcb = (nxt_tcb_t *)req->args.a;
 
-    if (tcb == NULL)
-        return NXT_KERNEL_INVALID_PARAM;
+    status = nxt_object_is_valid(&tcb->obj_header, NXT_OBJECT_TASK);
+    if (status != NXT_KERNEL_OK)
+        return status;
 
     /*validate task state here later */
     nxt_scheduler_resume_task(tcb);

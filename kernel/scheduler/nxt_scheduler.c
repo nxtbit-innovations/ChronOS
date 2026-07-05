@@ -278,7 +278,7 @@ void nxt_scheduler_start(void)
 
     nxt_cpu_stats_task_switch_in(selected);
     g_nxt_scheduler_running = true;
-    
+
     nxt_debug_event(
         NXT_EVT_SCHEDULER_START,
         (uint32_t)selected,
@@ -307,7 +307,7 @@ bool nxt_scheduler_remove_task(nxt_tcb_t *tcb)
     nxt_list_remove(&ready_list[tcb->priority], &tcb->ready_node);
 
 
-    if(ready_list[tcb->priority].head = NULL)
+    if(ready_list[tcb->priority].head == NULL)
         READY_CLR(tcb->priority);
 
     if (current_tcb == tcb)

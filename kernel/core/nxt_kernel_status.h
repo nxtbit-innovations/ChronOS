@@ -39,9 +39,13 @@ typedef enum
      * ===================================================== */
     NXT_KERNEL_INVALID_PARAM,      /* Invalid argument passed */
     NXT_KERNEL_NULL_PTR,           /* Null pointer detected */
-    NXT_KERNEL_DENIED,            /* Permission or security failure */
-    NXT_KERNEL_FAIL,              /* Generic failure (unspecified) */
-    NXT_KERNEL_UNSUPPORTED,       /* Feature not implemented */
+    NXT_KERNEL_DENIED,             /* Permission or security failure */
+    NXT_KERNEL_FAIL,               /* Generic failure (unspecified) */
+    NXT_KERNEL_UNSUPPORTED,        /* Feature not implemented */
+    NXT_KERNEL_BAD_MAGIC,          /* Bad magic value */
+    NXT_KERNEL_INVALID_OBJECT,     /* Invalid object */
+    NXT_KERNEL_UNSUPPORTED_OP,     /* Unsupported object */
+    NXT_KERNEL_INVALID_TYPE,       /* Invalid type */
 
 
     /* =====================================================

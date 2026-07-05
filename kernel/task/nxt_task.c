@@ -2,6 +2,7 @@
 #include "nxt_scheduler.h"
 #include "nxt_priority.h"
 #include "nxt_config.h"
+#include "nxt_object.h"
 #include <string.h>
 
 /* =========================================================
@@ -70,6 +71,8 @@ nxt_kernel_status_t __nxt_internal_task_create(
     uint32_t   priority
 )
 {
+    nxt_kernel_status_t status;
+
     if (tcb == NULL || stack_mem == NULL)
         return NXT_KERNEL_INVALID_PARAM;
 
@@ -86,6 +89,13 @@ nxt_kernel_status_t __nxt_internal_task_create(
 
     uint32_t *stack_top = stack_mem + stack_size_words;
 
+    status = nxt_object_init(
+        (nxt_object_header_t*)&tcb->obj_header, 
+        NXT_OBJECT_TASK, 
+        NXT_OBJECT_FLAG_KERNEL | NXT_OBJECT_FLAG_STATIC);
+    if (status != NXT_KERNEL_OK)
+        return status;
+        
     tcb->stack_base = stack_mem;
     tcb->stack_size = stack_size_words;
     tcb->priority   = priority;
@@ -97,11 +107,9 @@ nxt_kernel_status_t __nxt_internal_task_create(
 
     tcb->state = NXT_TASK_SUSPENDED;
 
-    nxt_kernel_status_t sch =
-        nxt_scheduler_add_task(tcb);
-
-    if (sch != NXT_KERNEL_OK)
-        return sch;
+    status = nxt_scheduler_add_task(tcb);
+    if (status != NXT_KERNEL_OK)
+        return status;
 
     tcb->state = NXT_TASK_READY;
 

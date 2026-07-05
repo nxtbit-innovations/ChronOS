@@ -6,6 +6,7 @@
 #include <stdbool.h>
 #include "nxt_list.h"
 #include "nxt_cpu_stats.h"
+#include "nxt_object.h"
 
 /* =========================================================
  * Task State
@@ -66,10 +67,9 @@ typedef struct nxt_tcb
     nxt_task_cpu_stats_t cpu_stats;
 
     /* -----------------------------------------------------
-     * Optional future extensions
+     * Object Info
      * ----------------------------------------------------- */
-    uint32_t flags;          // extensible control flags
-
+    nxt_object_header_t  obj_header;
 } nxt_tcb_t;
 
 /* =========================================================

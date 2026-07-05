@@ -24,7 +24,7 @@
 | ✅      | Kernel start               |
 | ✅      | Critical section API       |
 | ✅      | Tick handler               |
-| 🚧     | Idle task                  |
+| ✅      | Idle task                  |
 | ❌      | Kernel version information |
 | ❌      | Runtime statistics         |
 
@@ -42,7 +42,7 @@
 | ✅      | Task delay                |
 | ✅     | Task suspend              |
 | ✅     | Task resume               |
-| 🚧     | Task delete               |
+| ❌     | Task delete               |
 | ❌      | Task exit hook            |
 | ❌      | Dynamic task creation     |
 | ❌      | Dynamic task deletion     |
@@ -59,13 +59,13 @@
 | ✅      | Round Robin scheduler |
 | ✅      | Ready list            |
 | ✅      | Delay list            |
-| 🚧     | Suspended list        |
-| 🚧     | Deleted task list     |
+| ✅     | Suspended list        |
+| ❌     | Deleted task list     |
 | ✅      | Context switch        |
 | ✅      | First task launch     |
 | ✅      | SysTick integration   |
-| ❌      | Priority scheduler    |
-| ❌      | Time slicing          |
+| ✅      | Priority scheduler    |
+| ✅      | Time slicing          |
 | ❌      | Scheduler lock        |
 | ❌      | Tickless idle         |
 
@@ -199,10 +199,10 @@
 
 | Status | Feature                     |
 | ------ | --------------------------- |
-| ❌      | Fixed priority scheduling   |
-| ❌      | Round Robin within priority |
-| ❌      | Time slice configuration    |
-| ❌      | Idle task                   |
+| ✅      | Fixed priority scheduling   |
+| ✅      | Round Robin within priority |
+| ✅      | Time slice configuration    |
+| ✅      | Idle task                   |
 | ❌      | CPU utilization             |
 | ❌      | Tickless idle               |
 
@@ -279,8 +279,9 @@
 ## 🚧 Current Work
 
 * Task Delete
-* Idle Task
 * Deleted Task Cleanup
+* Scheduler lock
+* Syscall validation
 
 ---
 

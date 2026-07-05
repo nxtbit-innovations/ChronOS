@@ -9,6 +9,7 @@ target_sources(nxtCore
     # Kernel Core
     # =========================
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/core/nxt_kernel.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/core/nxt_object.c
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/task/nxt_task.c
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/task/nxt_idle_task.c
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/scheduler/nxt_scheduler.c

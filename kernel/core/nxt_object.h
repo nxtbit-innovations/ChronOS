@@ -1,0 +1,157 @@
+/**
+ * ============================================================================
+ * @file    nxt_object.h
+ * @brief   NxtCore-SRT Kernel Object Infrastructure
+ * ============================================================================
+ *
+ * Every kernel object begins with an object header.
+ *
+ * This provides:
+ *
+ *  - Runtime object validation
+ *  - Object type identification
+ *  - Unique object IDs
+ *  - Future security ownership
+ *  - Future capability permissions
+ *  - Future kernel object enumeration
+ *
+ * All kernel objects shall embed this header as their FIRST member.
+ *
+ * Example:
+ *
+ * typedef struct
+ * {
+ *     nxt_object_header_t object;
+ *
+ *     ...
+ * } nxt_mutex_t;
+ *
+ * ============================================================================
+ */
+
+#ifndef NXT_OBJECT_H
+#define NXT_OBJECT_H
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#include <stdint.h>
+#include <stdbool.h>
+#include "nxt_kernel_status.h"
+
+/* ============================================================================
+ * CONFIGURATION
+ * ============================================================================
+ */
+
+#define NXT_OBJECT_MAGIC        (0x4E58544FUL)     /* "NXTO" */
+
+/* ============================================================================
+ * OBJECT TYPES
+ * ============================================================================
+ */
+
+typedef enum
+{
+    NXT_OBJECT_NONE = 0,
+
+    /* Kernel */
+    NXT_OBJECT_TASK,
+    NXT_OBJECT_MUTEX,
+    NXT_OBJECT_SEMAPHORE,
+    NXT_OBJECT_EVENT_FLAGS,
+    NXT_OBJECT_QUEUE,
+    NXT_OBJECT_TIMER,
+    NXT_OBJECT_MEMORY_POOL,
+
+    /* Future */
+    NXT_OBJECT_MESSAGE_QUEUE,
+    NXT_OBJECT_STREAM_BUFFER,
+    NXT_OBJECT_DEVICE,
+
+} nxt_object_type_t;
+
+/* ============================================================================
+ * OBJECT FLAGS
+ * ============================================================================
+ */
+
+typedef enum
+{
+    NXT_OBJECT_FLAG_NONE       = 0,
+
+    NXT_OBJECT_FLAG_STATIC     = (1u << 0),
+    NXT_OBJECT_FLAG_DYNAMIC    = (1u << 1),
+
+    NXT_OBJECT_FLAG_KERNEL     = (1u << 2),
+
+    NXT_OBJECT_FLAG_DELETED    = (1u << 3),
+
+} nxt_object_flags_t;
+
+/* ============================================================================
+ * OBJECT HEADER
+ * ============================================================================
+ */
+
+typedef struct
+{
+    /* Runtime validation */
+    uint32_t magic;
+
+    /* Object type */
+    uint16_t type;
+
+    /* Object flags */
+    uint16_t flags;
+
+    /* Unique kernel object ID */
+    uint32_t id;
+
+    /* Future owner (task/process) */
+    void *owner;
+
+    /* Future capability/permission mask */
+    uint32_t permissions;
+
+} nxt_object_header_t;
+
+/* ============================================================================
+ * API
+ * ============================================================================
+ */
+
+/**
+ * Initialize an object header.
+ */
+nxt_kernel_status_t  nxt_object_init(
+    nxt_object_header_t *object,
+    nxt_object_type_t type,
+    uint16_t flags);
+
+/**
+ * Validate object.
+ */
+nxt_kernel_status_t nxt_object_is_valid(
+    const nxt_object_header_t *object,
+          nxt_object_type_t type);
+
+/**
+ * Destroy object.
+ */
+nxt_kernel_status_t  nxt_object_destroy(
+    nxt_object_header_t *object);
+
+/**
+ * Returns object ID.
+ */
+nxt_kernel_status_t nxt_object_get_id(
+    const nxt_object_header_t *object,
+    uint32_t *id_out);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif
