@@ -17,7 +17,8 @@ typedef enum
     NXT_TASK_RUNNING,
     NXT_TASK_BLOCKED,
     NXT_TASK_SUSPENDED,
-    NXT_TASK_SLEEPING
+    NXT_TASK_SLEEPING,
+    NXT_TASK_DELETED,
 } nxt_task_state_t;
 
 /* Forward declaration */
