@@ -22,7 +22,7 @@
  * Priority Scheduler
  * ========================================================= */
 
-static nxt_tcb_t *priority_scheduler(void)
+static inline nxt_tcb_t *priority_scheduler(void)
 {
     return nxt_scheduler_pick_highest_ready();
 }
@@ -32,7 +32,7 @@ static nxt_tcb_t *priority_scheduler(void)
  * Round Robin Scheduler
  * ========================================================= */
 
-static nxt_tcb_t *round_robin_scheduler(void)
+static inline nxt_tcb_t *round_robin_scheduler(void)
 {
     return nxt_scheduler_pick_round_robin();
 }
@@ -42,7 +42,7 @@ static nxt_tcb_t *round_robin_scheduler(void)
  * Priority + Round Robin Scheduler
  * ========================================================= */
 
-static nxt_tcb_t *priority_rr_scheduler(void)
+static inline nxt_tcb_t *priority_rr_scheduler(void)
 {
     return nxt_scheduler_pick_priority_rr();
 }

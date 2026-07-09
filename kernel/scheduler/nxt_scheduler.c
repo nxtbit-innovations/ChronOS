@@ -67,39 +67,34 @@ nxt_tcb_t volatile *nxt_next_tcb    = NULL;
 #define READY_CLR(p)      (g_scheduler.ready_bitmap &= ~(1U << (p)))
 #define READY_CHECK(p)    (g_scheduler.ready_bitmap &   (1U << (p)))
 
+
 /* ============================================================================
- * Internal Helpers
+ * Internal Function Prototypes
  * ============================================================================
  */
+static bool nxt_scheduler_has_ready_tasks(void);
+
+/* ============================================================================
+ * Scheduler Initialization
+ * ============================================================================ */
 /**
- * @brief Check if any task is ready.
+ * @brief Initialize scheduler.
  *
- * Searches all priority queues.
+ * Initializes:
  *
- * @return true if a runnable task exists.
+ *  • Scheduler control block
+ *  • Ready queues
+ *  • Delayed list
+ *  • Suspended list
+ *  • Scheduler state
  */
-static bool scheduler_has_ready_task(void)
-{
-    for(uint32_t i = 0; i < NXT_MAX_PRIORITY; i++)
-    {
-        if(g_scheduler.ready_list[i].head != NULL)
-        {
-            return true;
-        }
-    }
-
-    return false;
-}
-
-/* =========================================================
- * Scheduler Init
- * ========================================================= */
 void nxt_scheduler_init(void)
 {
     memset(&g_scheduler,0,sizeof(g_scheduler));
 
-    for (int i = 0; i < NXT_MAX_PRIORITY; i++)
+    for (int i = 0; i < NXT_MAX_PRIORITY; i++) {
         nxt_list_init(&g_scheduler.ready_list[i]);
+    }
 
     nxt_list_init(&g_scheduler.delayed_list);
     nxt_list_init(&g_scheduler.suspended_list);
@@ -113,8 +108,58 @@ void nxt_scheduler_init(void)
 
     nxt_current_tcb = NULL;
     nxt_next_tcb    = NULL;
-    
 }
+
+/* ============================================================================
+ * Scheduler Start
+ * ============================================================================ */
+/**
+ * @brief Start scheduler.
+ *
+ * Starts the scheduler
+ */
+void nxt_scheduler_start(void)
+{
+    nxt_tcb_t *selected = NULL;
+
+    if (!nxt_scheduler_has_ready_tasks())
+        return;
+
+    for (int p = NXT_MAX_PRIORITY - 1; p >= 0; p--) {
+        if (g_scheduler.ready_list[p].head != NULL) {
+            selected =
+                NXT_CONTAINER_OF(g_scheduler.ready_list[p].head, nxt_tcb_t, ready_node);
+            break;
+        }
+    }
+
+    if (selected == NULL)
+        return;
+
+    selected->state         = NXT_TASK_RUNNING;
+    g_scheduler.current_tcb = selected;
+    g_scheduler.state       = NXT_SCHEDULER_RUNNING;
+
+    nxt_current_tcb = selected;
+    nxt_next_tcb    = selected;
+
+    nxt_cpu_stats_task_switch_in(selected);
+    
+    nxt_debug_event(
+        NXT_EVT_SCHEDULER_START,
+        (uint32_t)selected,
+        0
+    );
+}
+
+/* =========================================================
+ * GET CURRENT TASK
+ * ========================================================= */
+nxt_tcb_t* nxt_scheduler_get_current(void)
+{
+    return g_scheduler.current_tcb;
+}
+
 
 /* ============================================================================
  * Scheduler State
@@ -154,83 +199,7 @@ void nxt_scheduler_update_time_slice(void)
     }
 }
 
-/* =========================================================
- * ADD TASK
- * ========================================================= */
-nxt_kernel_status_t nxt_scheduler_add_task(nxt_tcb_t *tcb)
-{
-    if (tcb == NULL)
-        return NXT_KERNEL_INVALID_PARAM;
 
-    tcb->state = NXT_TASK_READY;
-
-    nxt_list_push_back(&g_scheduler.ready_list[tcb->priority], &tcb->ready_node);
-
-    READY_SET(tcb->priority);
-
-    tcb->time_slice = tcb->time_quota;   // init RR
-
-    /* first task becomes current candidate */
-    if (nxt_current_tcb == NULL)
-        nxt_current_tcb = tcb;
-
-    return NXT_KERNEL_OK;
-}
-
-/* =========================================================
- * PICK NEXT TASK (ROUND ROBIN)
- * ========================================================= */
-
-// static nxt_tcb_t* pick_next_rr(void)
-// {
-//     if (ready_list.head == NULL)
-//         return current_tcb;
-
-//     nxt_list_node_t *node;
-
-//     if (current_tcb == NULL) {
-//         node  = ready_list.head;
-//     }
-//     else {
-//         node = current_tcb->ready_node.next;
-//     }
-
-//     if (node == NULL)
-//         node = ready_list.head;
-
-//     return NXT_CONTAINER_OF(node, nxt_tcb_t, ready_node);;
-// }
-
-/* =========================================================
- * PICK NEXT TASK 
- * ========================================================= */
-// static nxt_tcb_t* pick_next_task(void)
-// {
-//     /* highest priority first */
-//     for (int p = NXT_MAX_PRIORITY - 1; p >= 0; p--)
-//     {
-//         if (ready_list[p].head != NULL)
-//         {
-//             nxt_list_node_t *node;
-
-//             if (current_tcb && current_tcb->priority == p)
-//             {
-//                 node = current_tcb->ready_node.next;
-
-//                 if (node == NULL)
-//                     node = ready_list[p].head;
-//             }
-//             else
-//             {
-//                 node = ready_list[p].head;
-//             }
-
-//             return NXT_CONTAINER_OF(node, nxt_tcb_t, ready_node);
-//         }
-//     }
-
-//     return current_tcb;
-// }
 
 /* =========================================================
  * SCHEDULER CORE
@@ -286,33 +255,19 @@ void nxt_scheduler_schedule(void)
     nxt_trigger_context_switch();
 }
 
-
 /* =========================================================
- * UPDATE DELAYED
+ * Internal Helper Functions
  * ========================================================= */
-// void nxt_scheduler_update_delays(void)
-// {
-//     nxt_list_node_t *node = delay_list.head;
-
-//     while (node)
-//     {
-//         nxt_tcb_t *tcb = NXT_CONTAINER_OF(node, nxt_tcb_t, delay_node);
-//         node = node->next;
-
-//         if ((int32_t)(nxt_tick - tcb->wake_tick) >= 0)
-//         {
-//             nxt_list_remove(&delay_list, &tcb->delay_node);
-//             tcb->state = TASK_STATE_READY;
-//             nxt_list_insert_back(&ready_list, &tcb->ready_node);
-//         }
-//     }
-// }
-
-/* =========================================================
- * START FIRST TASK
- * ========================================================= */
-
- static bool has_ready_tasks(void)
+/**
+ * @brief Determine whether any READY task exists.
+ *
+ * @retval true
+ *     At least one ready queue contains a task.
+ *
+ * @retval false
+ *     No runnable task exists.
+ */
+static bool nxt_scheduler_has_ready_tasks(void)
 {
     for (int p = 0; p < NXT_MAX_PRIORITY; p++)
     {
@@ -322,7 +277,17 @@ void nxt_scheduler_schedule(void)
     return false;
 }
 
-static inline int highest_priority_ready(void)
+/**
+ * @brief Return the highest READY priority.
+ *
+ * Uses the scheduler ready bitmap.
+ *
+ * @return Priority number.
+ *
+ * @retval -1
+ *     No READY task.
+ */
+static int32_t  nxt_scheduler_highest_ready_priority(void)
 {
     for (int p = NXT_MAX_PRIORITY - 1; p >= 0; p--)
     {
@@ -332,8 +297,18 @@ static inline int highest_priority_ready(void)
     return -1;
 }
 
+/**
+ * @brief Return the highest hightest ready task
+ *
+ * Uses the scheduler ready list.
+ *
+ * @return highest ready task.
+ *
+ * @retval NULL
+ *     No READY task.
+ */
 nxt_tcb_t* nxt_scheduler_pick_highest_ready(void){
-    nxt_priority_t p = highest_priority_ready();
+    nxt_priority_t p = nxt_scheduler_highest_ready_priority();
 
     if (p < 0)
         return NULL;
@@ -347,49 +322,110 @@ nxt_tcb_t* nxt_scheduler_pick_highest_ready(void){
 
 }
 
-void nxt_scheduler_start(void)
+
+/* ============================================================================
+ * Ready Queue Helpers
+ * ============================================================================ */
+/**
+ * @brief Insert a task into its READY queue.
+ *
+ * The task is appended to the end of the priority queue
+ * to preserve Round Robin ordering.
+ */
+static inline void nxt_scheduler_ready_insert(nxt_tcb_t *tcb)
 {
-    nxt_tcb_t *selected = NULL;
-
-    if (!has_ready_tasks())
-        return;
-
-    for (int p = NXT_MAX_PRIORITY - 1; p >= 0; p--)
-    {
-        if (g_scheduler.ready_list[p].head != NULL)
-        {
-            selected =
-                NXT_CONTAINER_OF(g_scheduler.ready_list[p].head, nxt_tcb_t, ready_node);
-
-            break;
-        }
-    }
-
-    if (selected == NULL)
-        return;
-
-    selected->state         = NXT_TASK_RUNNING;
-    g_scheduler.current_tcb = selected;
-    g_scheduler.state       = NXT_SCHEDULER_RUNNING;
-
-    nxt_current_tcb    = selected;
-    nxt_next_tcb       = selected;
-
-    nxt_cpu_stats_task_switch_in(selected);
     
-    nxt_debug_event(
-        NXT_EVT_SCHEDULER_START,
-        (uint32_t)selected,
-        0
-    );
+    nxt_list_push_back(
+        &g_scheduler.ready_list[tcb->priority],
+        &tcb->ready_node);
+
+    READY_SET(tcb->priority);
+
+    tcb->state = NXT_TASK_READY;
 }
 
-/* =========================================================
- * GET CURRENT TASK
- * ========================================================= */
-nxt_tcb_t* nxt_scheduler_get_current(void)
+
+/**
+ * @brief Remove a task from its READY queue.
+ *
+ * If the queue becomes empty, the corresponding bitmap
+ * bit is cleared.
+ */
+static inline void nxt_scheduler_ready_remove(nxt_tcb_t *tcb)
 {
-    return g_scheduler.current_tcb;
+    nxt_list_remove(
+        &g_scheduler.ready_list[tcb->priority],
+        &tcb->ready_node);
+
+    if (g_scheduler.ready_list[tcb->priority].head == NULL)
+    {
+        READY_CLR(tcb->priority);
+    }
+}
+
+/**
+ * @brief Insert task into delayed list.
+ */
+static inline void nxt_scheduler_delay_insert(nxt_tcb_t *tcb)
+{
+    nxt_list_push_back(
+        &g_scheduler.delayed_list,
+        &tcb->delay_node);
+
+    tcb->state = NXT_TASK_BLOCKED;
+}
+
+/**
+ * @brief Remove task from delayed list.
+ */
+static inline void nxt_scheduler_delay_remove(nxt_tcb_t *tcb)
+{
+    nxt_list_remove(
+        &g_scheduler.delayed_list,
+        &tcb->delay_node);
+}
+
+
+/**
+ * @brief Insert task into suspended list.
+ */
+static inline void nxt_scheduler_suspend_insert(nxt_tcb_t *tcb)
+{
+    nxt_list_push_back(
+        &g_scheduler.suspended_list,
+        &tcb->suspended_node);
+
+    tcb->state = NXT_TASK_SUSPENDED;
+}
+
+
+/**
+ * @brief Remove task from suspended list.
+ */
+static inline void nxt_scheduler_suspend_remove(nxt_tcb_t *tcb)
+{
+    nxt_list_remove(
+        &g_scheduler.suspended_list,
+        &tcb->suspended_node);
+}
+
+/* ============================================================================
+ * Task Management
+ * ============================================================================ */
+/* =========================================================
+ * ADD TASK
+ * ========================================================= */
+nxt_kernel_status_t nxt_scheduler_add_task(nxt_tcb_t *tcb)
+{
+    if (tcb == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    nxt_scheduler_ready_insert(tcb);
+
+    /* Initialize Round Robin time slice. */
+    tcb->time_slice = tcb->time_quota;  
+
+    return NXT_KERNEL_OK;
 }
 
 /* =========================================================
@@ -403,44 +439,34 @@ nxt_kernel_status_t nxt_scheduler_remove_task(nxt_tcb_t *tcb)
     switch(tcb->state) {
         case NXT_TASK_READY:
         case NXT_TASK_RUNNING:
-            nxt_list_remove(
-                &g_scheduler.ready_list[tcb->priority],
-                &tcb->ready_node);
 
-            if(g_scheduler.ready_list[tcb->priority].head == NULL)
-                READY_CLR(tcb->priority);
-
+            nxt_scheduler_ready_remove(tcb);
             break;
         case NXT_TASK_BLOCKED:
 
-            nxt_list_remove(
-                &g_scheduler.delayed_list,
-                &tcb->delay_node);
-
+            nxt_scheduler_delay_remove(tcb);
             break;
 
         case NXT_TASK_SUSPENDED:
 
-            nxt_list_remove(
-                &g_scheduler.suspended_list,
-                &tcb->suspended_node);
-
+            nxt_scheduler_suspend_remove(tcb);
             break;
 
         default:
             break;
     }
 
-
-    if(g_scheduler.ready_list[tcb->priority].head == NULL)
-        READY_CLR(tcb->priority);
-
     if (g_scheduler.current_tcb == tcb)
         g_scheduler.current_tcb = NULL;
 
+    if (tcb->state == NXT_TASK_RUNNING){
+        tcb->state = NXT_TASK_DELETED;
+        nxt_scheduler_schedule();
+    }
+
     tcb->state = NXT_TASK_DELETED;
 
-    return true;
+    return NXT_KERNEL_OK;
 }
 
 /* =========================================================
@@ -453,18 +479,15 @@ void nxt_scheduler_block_current_task(uint32_t wake_ticks)
     if (current == NULL) 
         return;
 
-    if (current->state != NXT_TASK_RUNNING && current->state != NXT_TASK_READY)
+    if (current->state != NXT_TASK_RUNNING)
         return;
 
     current->wake_tick = wake_ticks;           /* set wake time */
     current->state     = NXT_TASK_BLOCKED;     /* set task state */
 
-    nxt_list_remove(&g_scheduler.ready_list[current->priority], &current->ready_node);
-    
-    if(g_scheduler.ready_list[current->priority].head == NULL)
-        READY_CLR(current->priority);    /* remove from ready list */
+    nxt_scheduler_ready_remove(current);
 
-    nxt_list_push_back(&g_scheduler.delayed_list, &current->delay_node); /* add to delay list */
+    nxt_scheduler_delay_insert(current);
 
     /*  Request new task selection */
     nxt_scheduler_schedule();
@@ -472,21 +495,31 @@ void nxt_scheduler_block_current_task(uint32_t wake_ticks)
 }
 
 /* =========================================================
- * UNBLOCK CURRENT TASK
+ * UNBLOCK TASK
  * ========================================================= */
-void nxt_scheduler_unblock_current_task(nxt_tcb_t *tcb)
+void nxt_scheduler_unblock_task(nxt_tcb_t *tcb)
 {
-    if (tcb == NULL || tcb->state != NXT_TASK_BLOCKED) 
+    if (tcb == NULL) 
+        return;
+
+    if (tcb->state != NXT_TASK_BLOCKED)
         return;
     
-    nxt_list_remove(&g_scheduler.delayed_list, &tcb->delay_node);
+    nxt_scheduler_delay_remove(tcb);
 
-    tcb->state     = NXT_TASK_READY;
     tcb->wake_tick = 0;
 
-    nxt_list_push_back(&g_scheduler.ready_list[tcb->priority], &tcb->ready_node);
-    
-    READY_SET(tcb->priority);
+    nxt_scheduler_ready_insert(tcb);
+
+    /*
+     * Preempt immediately if a higher priority task
+     * has become ready.
+     */
+    if ((g_scheduler.current_tcb != NULL) &&
+        (tcb->priority > g_scheduler.current_tcb->priority))
+    {
+        nxt_scheduler_schedule();
+    }
 }
 
 /* =========================================================
@@ -504,7 +537,7 @@ void nxt_scheduler_update_delays(uint32_t cur_tick)
 
         if ((int32_t)(cur_tick - tcb->wake_tick) >= 0)
         {
-            nxt_scheduler_unblock_current_task(tcb);
+            nxt_scheduler_unblock_task(tcb);
         }
 
         node = next;
@@ -523,31 +556,21 @@ void nxt_scheduler_suspend_task(nxt_tcb_t *tcb)
     {
         case NXT_TASK_READY:
         case NXT_TASK_RUNNING:
-            nxt_list_remove(&g_scheduler.ready_list[tcb->priority], &tcb->ready_node);
-            
-            if(g_scheduler.ready_list[tcb->priority].head == NULL)
-                READY_CLR(tcb->priority);
-          
-            break;
 
+            nxt_scheduler_ready_remove(tcb);
+            break;
         case NXT_TASK_BLOCKED:
 
-            nxt_list_remove(&g_scheduler.delayed_list, &tcb->delay_node);
+            nxt_scheduler_delay_remove(tcb);
             break;
-
         default:
             break;
     }
 
-    tcb->state = NXT_TASK_SUSPENDED;
-
-    nxt_list_push_back(&g_scheduler.suspended_list, &tcb->suspended_node);
+    nxt_scheduler_suspend_insert(tcb);
 
     if (tcb == g_scheduler.current_tcb)
-    {
-
         nxt_scheduler_schedule();
-    }
 }
 
 /* =========================================================
@@ -561,20 +584,37 @@ void nxt_scheduler_resume_task(nxt_tcb_t *tcb)
     if (tcb->state != NXT_TASK_SUSPENDED)
         return;
 
-    nxt_list_remove(&g_scheduler.suspended_list, &tcb->suspended_node);
+    nxt_scheduler_suspend_remove(tcb);
 
-    tcb->state = NXT_TASK_READY;
+    nxt_scheduler_ready_insert(tcb);
 
-    nxt_list_push_back(&g_scheduler.ready_list[tcb->priority], &tcb->ready_node);
+    /*
+     * Immediately preempt lower priority tasks.
+     */
+    if ((g_scheduler.current_tcb != NULL) &&
+        (tcb->priority > g_scheduler.current_tcb->priority)){
+        nxt_scheduler_schedule();
+    }
 
-    READY_SET(tcb->priority);
 }
 
+/* =========================================================
+ * DELETE TASK
+ * ========================================================= */
 void nxt_scheduler_delete_task(nxt_tcb_t *tcb)
 {
+    if (tcb == NULL)
+    {
+        return;
+    }
 
+    (void)nxt_scheduler_remove_task(tcb);
+
+    /*
+     * Memory cleanup will be implemented when
+     * dynamic allocation is added.
+     */
 }
-
 
 /* =========================================================
  * PICK ROUND ROBIN TASK
