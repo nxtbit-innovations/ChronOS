@@ -68,6 +68,13 @@ typedef struct nxt_tcb
     nxt_list_node_t suspended_node;
 
     /* -----------------------------------------------------
+     * Kernel object wait support
+     * ----------------------------------------------------- */
+    nxt_list_node_t wait_node;       /* List node inserted into object wait queue */
+    void *wait_object;               /* Object currently blocking this task */
+    uint32_t wait_timeout;           /* Timeout info */
+    nxt_kernel_status_t wait_result; /* Result returned after wakeup. */
+    /* -----------------------------------------------------
      * CPU statistics
      * ----------------------------------------------------- */
     nxt_task_cpu_stats_t cpu_stats;

@@ -58,9 +58,6 @@ nxt_tcb_t volatile *nxt_next_tcb    = NULL;
  * Internal Macros
  * ============================================================================
  */
-/* Convert list node pointer to parent structure */
-#define NXT_CONTAINER_OF(ptr, type, member) \
-    ((type *)((uint8_t *)(ptr) - offsetof(type, member)))
 
 /* Ready bitmap operations */
 #define READY_SET(p)      (g_scheduler.ready_bitmap |=  (1U << (p)))
@@ -492,6 +489,42 @@ void nxt_scheduler_block_current_task(uint32_t wake_ticks)
     /*  Request new task selection */
     nxt_scheduler_schedule();
 
+}
+
+/* using in mutex and other sync objects */
+void nxt_scheduler_block_current(void)
+{
+    nxt_tcb_t *current;
+
+    current = g_scheduler.current_tcb;
+    if(current == NULL) {
+        return;
+    }
+
+    if(current->state != NXT_TASK_RUNNING)  {
+        return;
+    }
+
+    /* Remove from ready queue */
+    nxt_scheduler_ready_remove(current);
+
+    /* Mark blocked */
+    current->state = NXT_TASK_BLOCKED;
+
+    /* Select next task */
+    nxt_scheduler_schedule();
+}
+
+/* using in mutex and other sync objects */
+void nxt_scheduler_ready_task( nxt_tcb_t *task)
+{
+    if (task == NULL) {
+        return;
+    }
+
+    task->state = NXT_TASK_READY;
+
+    nxt_scheduler_ready_insert(task);
 }
 
 /* =========================================================

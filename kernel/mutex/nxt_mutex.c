@@ -86,8 +86,7 @@ nxt_kernel_status_t __nxt_internal_mutex_lock(nxt_mutex_t *mutex, uint32_t timeo
     }
 
     /* Mutex is free */
-    if (mutex->owner == NULL)
-    {
+    if (mutex->owner == NULL) {
         mutex->owner = current;
         mutex->state = NXT_MUTEX_LOCKED;
         mutex->lock_count = 1;
@@ -96,20 +95,33 @@ nxt_kernel_status_t __nxt_internal_mutex_lock(nxt_mutex_t *mutex, uint32_t timeo
     }
 
     /* Recursive lock */
-    if (mutex->owner == current)
-    {
+    if (mutex->owner == current) {
         mutex->lock_count++;
-
         return NXT_KERNEL_OK;
     }
 
     /*
-     * Mutex already owned.
-     *
-     * Phase 1:
-     * Blocking not implemented yet.
+     * Mutex owned by another task
+     * Non blocking request
      */
-    return NXT_KERNEL_BUSY;
+    if(timeout == NXT_NO_WAIT) {
+        return NXT_KERNEL_BUSY;
+    }
+
+    /* Add task into mutex wait queue */
+    nxt_list_push_back(
+            &mutex->wait_list,
+            &current->wait_node);
+
+    /* Store wait information  */
+    current->wait_object  = mutex;
+    current->wait_timeout = timeout;
+    current->wait_result  = NXT_KERNEL_BUSY;
+
+    /* Block current task */
+    nxt_scheduler_block_current();
+
+    return current->wait_result;
 }
 
 /*=============================================================================
@@ -118,6 +130,7 @@ nxt_kernel_status_t __nxt_internal_mutex_lock(nxt_mutex_t *mutex, uint32_t timeo
 NXT_SECTION_KERNEL
 nxt_kernel_status_t __nxt_internal_mutex_unlock( nxt_mutex_t *mutex) {
     nxt_tcb_t *current;
+    nxt_tcb_t *next;
 
     if (mutex == NULL) {
         return NXT_KERNEL_NULL_PTR;
@@ -142,6 +155,34 @@ nxt_kernel_status_t __nxt_internal_mutex_unlock( nxt_mutex_t *mutex) {
     /* Recursive unlock */
     if (mutex->lock_count > 1) {
         mutex->lock_count--;
+
+        return NXT_KERNEL_OK;
+    }
+
+    /* Wake waiting task :Direct ownership transfer */
+    if(!nxt_list_is_empty(&mutex->wait_list)) {
+
+        next = NXT_CONTAINER_OF(
+                    mutex->wait_list.head,
+                    nxt_tcb_t,
+                    wait_node);
+
+        /* Remove from wait list */
+        nxt_list_remove(
+                &mutex->wait_list,
+                &next->wait_node);
+
+        /* Transfer ownership */
+        mutex->owner = next;
+        mutex->lock_count = 1;
+        mutex->state = NXT_MUTEX_LOCKED;
+
+        /* Notify task */
+        next->wait_result = NXT_KERNEL_OK;
+        next->wait_object = NULL;
+
+        /* Move BLOCKED -> READY */
+        nxt_scheduler_ready_task(next);
 
         return NXT_KERNEL_OK;
     }

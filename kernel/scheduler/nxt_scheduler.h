@@ -56,6 +56,10 @@ extern "C" {
 
 #define NXT_MAX_PRIORITY           NXT_CONFIG_MAX_PRIORITY
 
+/* Convert list node pointer to parent structure */
+#define NXT_CONTAINER_OF(ptr, type, member) \
+    ((type *)((uint8_t *)(ptr) - offsetof(type, member)))
+
 /* ============================================================================
  * Scheduler State
  * ============================================================================ */
@@ -95,6 +99,9 @@ typedef struct
 
     /* Suspended task list */
     nxt_list_t suspended_list;
+
+    /* Kernel object wait timeout list */
+    nxt_list_t timeout_list;
 
 } nxt_scheduler_control_t;
 
@@ -275,6 +282,19 @@ void nxt_task_yield(void);
  */
 void nxt_scheduler_rotate_current_priority(void);
 
+/**
+ * @brief Block current task
+ *
+ * Using in mutex and other sync objects
+ */
+void nxt_scheduler_block_current(void);
+
+/**
+ * @brief Ready a task
+ *
+ * Using in mutex and other sync objects
+ */
+void nxt_scheduler_ready_task( nxt_tcb_t *task);
 
 
 #ifdef __cplusplus
