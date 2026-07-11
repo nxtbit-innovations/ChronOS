@@ -25,6 +25,46 @@ extern "C" {
  * =========================================================
  */
 
+#define NXT_SYSCALL_FLAG_NONE             (0U)
+#define NXT_SYSCALL_FLAG_BOOTSTRAP        (1U << 0)
+#define NXT_SYSCALL_FLAG_USER_CALLABLE    (1U << 1)
+#define NXT_SYSCALL_FLAG_KERNEL_ONLY      (1U << 2)
+
+/* =========================================================
+ * SYSCALL PERMISSION FLAGS
+ * =========================================================
+ *
+ * Each task can have a permission bitmap.
+ *
+ * The syscall entry defines the required permission.
+ *
+ * =========================================================
+ */
+#define NXT_PERM_NONE          (0U)
+
+#define NXT_PERM_TASK_DELAY    (1U << 0)
+#define NXT_PERM_TASK_CREATE   (1U << 1)
+#define NXT_PERM_TASK_DELETE   (1U << 2)
+#define NXT_PERM_TASK_CONTROL  (1U << 3)
+#define NXT_PERM_SYSTEM        (1U << 4)
+#define NXT_PERM_TASK_SUSPEND  (1U << 5)
+#define NXT_PERM_TASK_RESUME   (1U << 6)
+
+#define NXT_PERM_ALL           \
+    (NXT_PERM_TASK_DELAY   |   \
+     NXT_PERM_TASK_CREATE  |   \
+     NXT_PERM_TASK_DELETE  |   \
+     NXT_PERM_TASK_CONTROL |   \
+     NXT_PERM_SYSTEM       |   \
+     NXT_PERM_TASK_SUSPEND |   \
+     NXT_PERM_TASK_RESUME)
+
+#define NXT_PERM_USER_TASK     \
+    (NXT_PERM_TASK_DELAY   |   \
+     NXT_PERM_TASK_DELETE  |   \
+     NXT_PERM_TASK_SUSPEND |   \
+     NXT_PERM_TASK_RESUME)
+
 /* =========================================================
  * SVC NUMBERS (HARDWARE EXCEPTION LEVEL)
  * =========================================================
@@ -73,6 +113,20 @@ typedef enum
 
 } nxt_syscall_id_t;
 
+/* =========================================================
+ * SYSCALL PRIVILEGE LEVEL
+ * =========================================================
+ * Lower value = less privilege
+ *
+ * USER:    Normal application/task context.
+ * KERNEL:  Kernel-only operation.
+ * =========================================================
+ */
+typedef enum
+{
+    NXT_PRIV_USER   = 0,
+    NXT_PRIV_KERNEL = 1
+} nxt_syscall_privilege_t;
 
 /* =========================================================
  * SYSCALL REQUEST ABI STRUCTURE
@@ -99,9 +153,10 @@ typedef struct
         uint32_t raw[4];
     };
 
-    int32_t  ret;
-    uint32_t magic;
-
+    uint32_t  ret;
+    uint16_t  version;
+    uint16_t  size;
+    uint32_t  magic;
 } nxt_syscall_req_t;
 
 /* =========================================================
@@ -118,12 +173,15 @@ typedef struct
     void     *stack;
     uint32_t  stack_size_words;
     uint32_t  priority;
+    uint32_t  privilege;
+    uint32_t  permission;
 } nxt_task_create_params_t;
 
 /* =========================================================
  * ABI VALIDATION MAGIC
  * ========================================================= */
-#define NXT_SYSCALL_MAGIC  (0x4E585443) /* "NXTC" */
+#define NXT_SYSCALL_MAGIC   (0x4E585443) /* "NXTC" */
+#define NXT_SYSCALL_VERSION 1
 
 /* =========================================================
  * USER SPACE SYSCALL API
@@ -190,6 +248,8 @@ nxt_syscall_status_t nxt_syscall_task_create(
     void     *stack,
     uint32_t  stack_size_words,
     uint32_t  priority
+    // uint32_t  privilege,
+    // uint32_t  permission
 );
 
 /**

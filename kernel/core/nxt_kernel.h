@@ -43,6 +43,16 @@ extern "C" {
  * =========================================================
  */
 
+/* ============================================================================
+ * KERNEL STATE
+ * ============================================================================ */
+typedef enum
+{
+    NXT_KERNEL_INITIALIZED = 0,
+    NXT_KERNEL_STARTED,
+    NXT_KERNEL_RUNNING,
+    NXT_KERNEL_STOPPED,
+} nxt_kernel_state_t;
 
 /* =========================================================
  * KERNEL LIFECYCLE
@@ -196,18 +206,20 @@ void nxt_kernel_exit_critical(uint32_t state);
 void nxt_kernel_set_running(void);
 
 /**
- * @brief Check if kernel is running
+ * @brief Get kernel state
  *
- * @return true if kernel is active
+ * @return Current kernel state
  */
-bool nxt_kernel_is_running(void);
+
+nxt_kernel_state_t nxt_kernel_get_state(void);
 
 /**
  * @brief Get kernal tick
  *
  * @return current kernel tick
  */
-uint32_t nxt_kernal_get_tick(void);
+uint32_t nxt_kernel_get_tick(void);
+
 
 #ifdef __cplusplus
 }

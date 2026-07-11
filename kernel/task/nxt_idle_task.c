@@ -75,13 +75,16 @@ static void nxt_idle_task(void *arg)
 
 void nxt_idle_task_create(void)
 {
-    nxt_task_create(
+    __nxt_internal_task_create(
         &g_idle_tcb,
         nxt_idle_task,
         NULL,
         g_idle_stack,
         NXT_IDLE_STACK_SIZE,
-        NXT_IDLE_PRIORITY);
+        NXT_IDLE_PRIORITY,
+        NXT_PRIV_KERNEL,
+        NXT_PERM_ALL
+    );
 }
 
 /*----------------------------------------------------------------------------

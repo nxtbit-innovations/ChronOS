@@ -25,12 +25,14 @@ target_sources(nxtCore
     # =========================
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/syscall/nxt_syscall.c
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/syscall/nxt_syscall_handler.c
-    # ${CMAKE_CURRENT_SOURCE_DIR}/kernel/syscall/nxt_syscall_validate.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/syscall/nxt_syscall_table.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/syscall/nxt_syscall_validate.c
 
     # =========================
     # Architecture / Port
     # =========================
     ${CMAKE_CURRENT_SOURCE_DIR}/port/nxt_port.c
+    # ${CMAKE_CURRENT_SOURCE_DIR}/port/nxt_port_asm.s
 
     # nxtCore public API ONLY
     ${CMAKE_CURRENT_SOURCE_DIR}/api/nxt_api.c

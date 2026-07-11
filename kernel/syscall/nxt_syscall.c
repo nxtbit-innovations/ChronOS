@@ -3,17 +3,19 @@
 /* Kernel includes */
 #include "nxt_task.h"
 #include "nxt_scheduler.h"
-#include "nxt_kernel.h"
-#include "nxt_api_section.h"
+#include "nxt_syscall_priv.h"
+#include <stdint.h>
 
 /* =========================================================
  * INTERNAL MACROS
  * ========================================================= */
 #define NXT_SYSCALL_REQ_INIT(req_ptr, syscall_id)   \
-                                do {                                       \
-                                    (req_ptr)->id = (syscall_id);          \
-                                    (req_ptr)->magic = NXT_SYSCALL_MAGIC;  \
-                                    (req_ptr)->ret = 0;                    \
+                                do {                                          \
+                                    (req_ptr)->id = (syscall_id);             \
+                                    (req_ptr)->magic = NXT_SYSCALL_MAGIC;     \
+                                    (req_ptr)->version = NXT_SYSCALL_VERSION; \
+                                    (req_ptr)->size = sizeof(*req_ptr);       \
+                                    (req_ptr)->ret = 0;                       \
                                 } while (0)
  
 /* =========================================================
@@ -87,11 +89,14 @@ nxt_syscall_status_t nxt_syscall_task_create(
         .arg              = arg,
         .stack            = stack,
         .stack_size_words = stack_size_words,
-        .priority         = priority
+        .priority         = priority,
+        .privilege        = NXT_PRIV_USER,
+        .permission       = NXT_PERM_USER_TASK
     };
 
     NXT_SYSCALL_REQ_INIT(&req, NXT_SYSCALL_TASK_CREATE);
     req.args.a = (uint32_t)&params;
+    
 
     nxt_syscall_invoke(&req);
 

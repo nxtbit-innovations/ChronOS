@@ -16,8 +16,50 @@
 static volatile uint32_t critical_nesting = 0;
 static volatile uint32_t nxt_tick = 0;
 
-static bool g_nxt_kernel_running = false;
+static nxt_kernel_state_t g_nxt_kernel_state = NXT_KERNEL_STOPPED;
 
+/* =========================================================
+ * INTERNAL FUNCTIONS
+ * ========================================================= */
+static bool nxt_kernel_validate_task_create(
+        const nxt_task_create_params_t *params)
+{
+
+    if(params == NULL) {
+        return false;
+    }
+
+    /* Bootstrap phase */
+    if(g_nxt_kernel_state == NXT_KERNEL_INITIALIZED) { 
+        return true;
+    }
+
+    /* Normal runtime */
+    if(g_nxt_kernel_state == NXT_KERNEL_RUNNING)
+    {
+        /* Creating user tasks: Allowed according to policy */
+        if(params->privilege == NXT_PRIV_USER){
+            return true;
+        }
+
+        /* Creating kernel tasks: Only kernel task can create them. */
+        if(params->privilege == NXT_PRIV_KERNEL) {
+            nxt_tcb_t *current_tcb = nxt_scheduler_get_current();
+
+            if(current_tcb == NULL) {
+                return false;
+            }
+
+            if(current_tcb->obj_header.privilege != NXT_PRIV_KERNEL) {
+                return false;
+            }
+
+            return true;
+        }
+    }
+
+    return false;
+}
 
 /* =========================================================
  * KERNEL INIT
@@ -28,9 +70,9 @@ void nxt_kernel_init(void)
     nxt_scheduler_init();
     nxt_cpu_stats_init();
     nxt_port_init();   // PendSV priority setup, etc.
-
+    
+    g_nxt_kernel_state = NXT_KERNEL_INITIALIZED;
     nxt_idle_task_create();
-    g_nxt_kernel_running = false;
 }
 
 /* =========================================================
@@ -41,6 +83,7 @@ void nxt_kernel_start(void)
 {
     nxt_scheduler_start();
 
+    g_nxt_kernel_state = NXT_KERNEL_STARTED;
     if (nxt_scheduler_get_current() == NULL){
         while(1)
         {
@@ -71,8 +114,15 @@ nxt_kernel_status_t nxt_kernel_task_create(nxt_syscall_req_t *req)
     if (params == NULL)
         return NXT_KERNEL_INVALID_PARAM;
 
-    if (params->entry == NULL || params->stack == NULL)
+    if (params->entry == NULL || 
+        params->stack == NULL ||
+        params->tcb   == NULL)
         return NXT_KERNEL_INVALID_PARAM;
+
+    /* Security check */
+    // if (nxt_kernel_validate_task_create(params) == false){
+    //     return NXT_KERNEL_PERMISSION_DENIED;
+    // }
 
     return __nxt_internal_task_create(
         params->tcb,
@@ -80,7 +130,9 @@ nxt_kernel_status_t nxt_kernel_task_create(nxt_syscall_req_t *req)
         params->arg,
         params->stack,
         params->stack_size_words,
-        params->priority
+        params->priority,
+        params->privilege,
+        params->permission
     );
 }
 
@@ -228,19 +280,19 @@ void nxt_kernel_exit_critical(uint32_t state)
  * ========================================================= */
 NXT_SECTION_KERNEL
 void nxt_kernel_set_running(void){
-    g_nxt_kernel_running = true;
+    g_nxt_kernel_state = NXT_KERNEL_RUNNING;
 }   
 
 /* =========================================================
  * KERNEL IS RUNNING
  * ========================================================= */
 NXT_SECTION_KERNEL
-bool nxt_kernel_is_running(void)
+nxt_kernel_state_t nxt_kernel_get_state(void)
 {
-    return g_nxt_kernel_running;
+    return g_nxt_kernel_state;
 }
 
 NXT_SECTION_KERNEL
-uint32_t nxt_kernal_get_tick(void){
+uint32_t nxt_kernel_get_tick(void){
     return nxt_tick;
 }

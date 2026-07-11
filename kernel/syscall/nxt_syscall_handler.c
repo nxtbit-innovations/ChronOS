@@ -1,36 +1,6 @@
 #include "nxt_port.h"
-#include "nxt_kernel.h"
-#include "nxt_api_section.h"
+#include "nxt_syscall_priv.h"
 
-
-/* =========================================================
- * SYSCALL FUNCTION TYPE
- * =========================================================
- * All syscalls follow this unified signature.
- * They receive a request pointer and return a status/value.
- */
-typedef nxt_kernel_status_t (*nxt_syscall_fn_t)(nxt_syscall_req_t *req);
-
-/* =========================================================
- * STATIC SYSCALL TABLE (FAST O(1) DISPATCH)
- * =========================================================
- *
- * IMPORTANT:
- * - Index MUST match nxt_syscall_id_t enum values
- * - No runtime initialization required
- */
-NXT_SECTION_SYSCALL_TABLE
-static nxt_syscall_fn_t syscall_table[NXT_SYSCALL_MAX] =
-{
-    [NXT_SYSCALL_TEST]         = nxt_kernel_default,
-    [NXT_SYSCALL_DELAY]        = nxt_kernel_task_delay,
-    [NXT_SYSCALL_YIELD]        = nxt_kernel_task_yield,
-    [NXT_SYSCALL_GET_TICK]     = nxt_kernel_default,
-    [NXT_SYSCALL_TASK_CREATE]  = nxt_kernel_task_create,
-    [NXT_SYSCALL_TASK_DELETE]  = nxt_kernel_task_delete,
-    [NXT_SYSCALL_TASK_SUSPEND] = nxt_kernel_task_suspend,
-    [NXT_SYSCALL_TASK_RESUME]  = nxt_kernel_task_resume
-};
 
 /* =========================================================
  * KERNEL DISPATCHER (INTERNAL ONLY)
@@ -48,38 +18,58 @@ static nxt_syscall_fn_t syscall_table[NXT_SYSCALL_MAX] =
  * @return kernel execution result
  */
 NXT_SECTION_SYSCALL
-static int nxt_syscall_dispatch(nxt_syscall_req_t *req)
+static int nxt_syscall_dispatch(nxt_syscall_req_t *req, uint32_t exec_return)
 {
+    nxt_kernel_status_t status;
+
     if (req == NULL)
         return NXT_KERNEL_INVALID_PARAM;
 
     uint32_t id = req->id;
 
-    /* Validate syscall range */
-    if (id >= NXT_SYSCALL_MAX)
-        return NXT_KERNEL_UNSUPPORTED;
-
     /* Fetch handler */
-    nxt_syscall_fn_t fn = syscall_table[id];
+    const nxt_syscall_entry_t* sys_entry = nxt_syscall_get_entry(id);
 
+    /*  Security gate: Nothing enters kernel services  before validation succeeds */
+    status = nxt_syscall_validate( req, sys_entry, exec_return);
+    if(status != NXT_KERNEL_OK) {
+        req->ret = status;
+        return status;
+    }
+    
     /* Safety check */
-    if (fn == NULL)
+    if (sys_entry == NULL)
         return NXT_KERNEL_UNSUPPORTED;
 
     /* =====================================================
      * FAST EXECUTION PATH
      * ===================================================== */
-    int ret = fn(req);
+    status = sys_entry->handler(req);
 
     /* Store result in request (ABI contract) */
-    req->ret = ret;
+    req->ret = status;
 
-    return ret;
+    return status;
 }
 
-/* Called from assembly SVC handler */
+/* =========================================================
+ * KERNEL DISPATCHER
+ * =========================================================
+ *
+ * Executes inside SVC handler.
+ * Routes syscall requests to kernel services.
+ */
+/**
+ * @brief Main svc handler
+ *
+ * Routes syscall requests to kernel services from SVC.
+ *
+ * @param stack_frame stack frame
+ * @param exec_return  exec_return value
+ * @return kernel execution result
+ */
 NXT_SECTION_SYSCALL
-void nxt_svc_handler_c(uint32_t *stack_frame)
+void nxt_svc_handler_c(uint32_t *stack_frame, uint32_t exec_return)
 {
     /* Extract return address (PC) */
     uint32_t ret_pc = stack_frame[6];
@@ -90,7 +80,7 @@ void nxt_svc_handler_c(uint32_t *stack_frame)
     switch (svc_number)
     {
         case NXT_SVC_START_BOOTSTRAP:
-            if(nxt_kernel_is_running()){
+            if(nxt_kernel_get_state() == NXT_KERNEL_RUNNING){
                 while(1){
                    /* Kernel panic: double bootstrap */
                 }
@@ -101,7 +91,7 @@ void nxt_svc_handler_c(uint32_t *stack_frame)
 
         case NXT_SVC_SYSCALL:
 
-            nxt_syscall_dispatch((nxt_syscall_req_t *)stack_frame[0]);
+            nxt_syscall_dispatch((nxt_syscall_req_t *)stack_frame[0], exec_return);
             break;
 
         default:

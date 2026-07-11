@@ -18,7 +18,9 @@ nxt_kernel_status_t __nxt_internal_task_create(
     void      *arg,
     uint32_t  *stack_mem,
     uint32_t   stack_size_words,
-    uint32_t   priority
+    uint32_t   priority,
+    uint32_t   privilege,
+    uint32_t   permission
 );
 
 

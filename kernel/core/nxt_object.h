@@ -112,6 +112,9 @@ typedef struct
     /* Future owner (task/process) */
     void *owner;
 
+    /* Privilege */
+    uint32_t privilege;
+
     /* Future capability/permission mask */
     uint32_t permissions;
 
@@ -128,6 +131,8 @@ typedef struct
 nxt_kernel_status_t  nxt_object_init(
     nxt_object_header_t *object,
     nxt_object_type_t type,
+    uint32_t privilege,
+    uint32_t permission,
     uint16_t flags);
 
 /**

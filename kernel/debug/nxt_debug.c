@@ -9,12 +9,16 @@
 void nxt_debug_init(void)
 {
 #if NXT_DEBUG_USE_ITM
-#ifdef ITM_LAR
+// #ifdef ITM_LAR
     ITM->LAR = 0xC5ACCE55;
-#endif
+// #endif
 
-    /* Enable stimulus port 0 */
-    ITM->TER = 1U;
+    /* Disable all stimulus ports */
+    ITM->TER = 0;
+
+
+    /* Enable only port 0 */
+    ITM->TER = (1 << 0);
 
     /* Enable ITM */
     ITM->TCR =
@@ -47,10 +51,10 @@ void nxt_debug_event(nxt_debug_event_t evt, uint32_t a, uint32_t b)
                        (uint32_t)a,
                        (uint32_t)b);
 
-    while (ITM->PORT[0].u32 == 0U)
-    {
-        /* wait until port ready */
-    }
+    // while (ITM->PORT[0].u32 == 0U)
+    // {
+    //     /* wait until port ready */
+    // }
     if (len <= 0)
         return;
 

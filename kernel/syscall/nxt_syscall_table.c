@@ -1,0 +1,124 @@
+#include "nxt_syscall_priv.h"
+
+
+/* =========================================================
+ * STATIC SYSCALL TABLE
+ * =========================================================
+ *
+ * Stored in dedicated linker section:
+ *
+ *      .nxt_syscall_table
+ *
+ *
+ * IMPORTANT:
+ *
+ * - Index MUST match nxt_syscall_id_t enum.
+ * - Table is const because runtime modification
+ *   must not be possible.
+ * - O(1) lookup:
+ *
+ *       syscall_table[id]
+ */
+NXT_SECTION_SYSCALL_TABLE
+static const nxt_syscall_entry_t syscall_table[NXT_SYSCALL_MAX] =
+{
+    [NXT_SYSCALL_TEST] = {
+        .id = NXT_SYSCALL_TEST,
+        .handler =  nxt_kernel_default,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_NONE,
+        .arg_count = 0,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE,
+    },
+    [NXT_SYSCALL_DELAY] = { 
+        .id = NXT_SYSCALL_DELAY,
+        .handler =  nxt_kernel_task_delay,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_TASK_DELAY,
+        .arg_count = 1,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE,
+    },
+    [NXT_SYSCALL_YIELD] = { 
+        .id = NXT_SYSCALL_YIELD,
+        .handler =  nxt_kernel_task_yield,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_NONE,
+        .arg_count = 0,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE,
+    },
+    [NXT_SYSCALL_GET_TICK] = { 
+        .id = NXT_SYSCALL_GET_TICK,
+        .handler =  nxt_kernel_default,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_NONE,
+        .arg_count = 0,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE,
+    },
+    [NXT_SYSCALL_TASK_CREATE] = { 
+        .id = NXT_SYSCALL_TASK_CREATE,
+        .handler =  nxt_kernel_task_create,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_TASK_CREATE,
+        .arg_count = 6,
+        .flags = NXT_SYSCALL_FLAG_BOOTSTRAP     |
+                 NXT_SYSCALL_FLAG_USER_CALLABLE
+    },
+    [NXT_SYSCALL_TASK_DELETE] = { 
+        .id = NXT_SYSCALL_TASK_DELETE,
+        .handler =  nxt_kernel_task_delete,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_TASK_DELETE,
+        .arg_count = 1,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE,
+    },
+    [NXT_SYSCALL_TASK_SUSPEND] = { 
+        .id = NXT_SYSCALL_TASK_SUSPEND,
+        .handler =  nxt_kernel_task_suspend,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_TASK_SUSPEND,
+        .arg_count = 1,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE,
+    },
+    [NXT_SYSCALL_TASK_RESUME] = { 
+        .id = NXT_SYSCALL_TASK_RESUME,
+        .handler =  nxt_kernel_task_resume,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_TASK_RESUME,
+        .arg_count = 1,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE,
+    }
+};
+
+/*
+ * =========================================================
+ * Get syscall entry by ID
+ *
+ * Returns:
+ *
+ *     Valid entry pointer
+ *
+ * or
+ *
+ *     NULL if invalid
+ *
+ * =========================================================
+ */
+NXT_SECTION_KERNEL
+const nxt_syscall_entry_t *nxt_syscall_get_entry(uint32_t id)
+{
+    /* validate syscall identifier */
+    if(id >= NXT_SYSCALL_MAX){
+        return NULL;
+    }
+
+    /* get syscall descriptor  */
+    const nxt_syscall_entry_t *entry = &syscall_table[id];
+
+    /* check whether syscall exists */
+    if (entry->handler == NULL) {
+        return NULL;
+    }
+
+    /* return read only descriptor */
+    return entry;
+}

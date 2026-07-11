@@ -85,7 +85,7 @@ void nxt_kernel_panic(
     g_panic.line    = line;
     g_panic.message = message;
 
-    g_panic.tick = nxt_kernal_get_tick();
+    g_panic.tick = nxt_kernel_get_tick();
     g_panic.task = nxt_scheduler_get_current();
 
     capture_fault_registers((nxt_fault_regs_t *)&g_panic.fault);

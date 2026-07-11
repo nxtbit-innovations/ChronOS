@@ -1,5 +1,6 @@
 #include "nxt_object.h"
 #include <stddef.h>
+#include <stdint.h>
 
 /* ============================================================================
  * INTERNAL OBJECT ID COUNTER
@@ -17,6 +18,8 @@ static uint32_t nxt_object_id_counter = 1;
 nxt_kernel_status_t nxt_object_init(
     nxt_object_header_t *object,
     nxt_object_type_t type,
+    uint32_t privilege,
+    uint32_t permission,
     uint16_t flags)
 {
     if (!object)
@@ -29,7 +32,8 @@ nxt_kernel_status_t nxt_object_init(
     object->id = nxt_object_id_counter++;
 
     object->owner = NULL;
-    object->permissions = 0;
+    object->privilege   = privilege;
+    object->permissions = permission;
 
     return NXT_KERNEL_OK;
 }

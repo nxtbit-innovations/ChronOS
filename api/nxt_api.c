@@ -1,6 +1,5 @@
 #include "nxt_api.h"
 #include "nxt_kernel.h"
-#include "nxt_syscall.h"
 #include "nxt_api_section.h"
 
 /* =========================================================

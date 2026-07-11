@@ -43,10 +43,15 @@ typedef enum
     NXT_KERNEL_FAIL,               /* Generic failure (unspecified) */
     NXT_KERNEL_UNSUPPORTED,        /* Feature not implemented */
     NXT_KERNEL_BAD_MAGIC,          /* Bad magic value */
+    NXT_KERNEL_BAD_VERSION,        /* Bad syscall version */
+    NXT_KERNEL_INVALID_SIZE,       /* Invalid size */
     NXT_KERNEL_INVALID_OBJECT,     /* Invalid object */
+    NXT_KERNEL_UNSUPPORTED_SYSCALL,/* unsupported syscall */
     NXT_KERNEL_UNSUPPORTED_OP,     /* Unsupported object */
     NXT_KERNEL_INVALID_TYPE,       /* Invalid type */
-
+    NXT_KERNEL_INVALID_CONTEXT,    /* Invalid context */
+    NXT_KERNEL_PRIVILEGE_DENIED,   /* Privilege denied */
+    NXT_KERNEL_PERMISSION_DENIED,  /* Permission denied */
 
     /* =====================================================
      * TASK MANAGEMENT ERRORS

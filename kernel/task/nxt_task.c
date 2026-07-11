@@ -4,6 +4,7 @@
 #include "nxt_config.h"
 #include "nxt_object.h"
 #include "nxt_stack.h"
+#include <stdint.h>
 #include <string.h>
 
 /* =========================================================
@@ -69,7 +70,9 @@ nxt_kernel_status_t __nxt_internal_task_create(
     void      *arg,
     uint32_t  *stack_mem,
     uint32_t   stack_size_words,
-    uint32_t   priority
+    uint32_t   priority,
+    uint32_t   privilege,
+    uint32_t   permission
 )
 {
     nxt_kernel_status_t status;
@@ -93,7 +96,10 @@ nxt_kernel_status_t __nxt_internal_task_create(
     status = nxt_object_init(
         (nxt_object_header_t*)&tcb->obj_header, 
         NXT_OBJECT_TASK, 
-        NXT_OBJECT_FLAG_KERNEL | NXT_OBJECT_FLAG_STATIC);
+        privilege,
+        permission,
+        NXT_OBJECT_FLAG_KERNEL | NXT_OBJECT_FLAG_STATIC
+    );
     if (status != NXT_KERNEL_OK)
         return status;
 
