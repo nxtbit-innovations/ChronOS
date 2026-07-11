@@ -100,6 +100,7 @@ nxt_kernel_status_t __nxt_internal_task_create(
         permission,
         NXT_OBJECT_FLAG_KERNEL | NXT_OBJECT_FLAG_STATIC
     );
+    
     if (status != NXT_KERNEL_OK)
         return status;
 

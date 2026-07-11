@@ -1,5 +1,6 @@
 #include "nxt_port.h"
 #include "nxt_syscall_priv.h"
+#include "nxt_scheduler.h"
 
 
 /* =========================================================
@@ -86,6 +87,15 @@ void nxt_svc_handler_c(uint32_t *stack_frame, uint32_t exec_return)
                 }
             }
             nxt_kernel_set_running();
+
+            /* Start scheduler */
+            nxt_scheduler_start();
+
+            if (nxt_scheduler_get_current() == NULL){
+                  while(1){
+                   /* Kernel panic: no current task seected */
+                }
+            }
             nxt_start_first_task();
             break;
 

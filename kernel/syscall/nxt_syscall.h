@@ -49,6 +49,9 @@ extern "C" {
 #define NXT_PERM_SYSTEM        (1U << 4)
 #define NXT_PERM_TASK_SUSPEND  (1U << 5)
 #define NXT_PERM_TASK_RESUME   (1U << 6)
+#define NXT_PERM_MUTEX_CREATE  (1U << 7)
+#define NXT_PERM_MUTEX_LOCK    (1U << 8)
+#define NXT_PERM_MUTEX_UNLOCK  (1U << 9)
 
 #define NXT_PERM_ALL           \
     (NXT_PERM_TASK_DELAY   |   \
@@ -57,13 +60,19 @@ extern "C" {
      NXT_PERM_TASK_CONTROL |   \
      NXT_PERM_SYSTEM       |   \
      NXT_PERM_TASK_SUSPEND |   \
-     NXT_PERM_TASK_RESUME)
+     NXT_PERM_TASK_RESUME  |   \
+     NXT_PERM_MUTEX_CREATE |   \
+     NXT_PERM_MUTEX_LOCK   |   \
+     NXT_PERM_MUTEX_UNLOCK)
 
 #define NXT_PERM_USER_TASK     \
     (NXT_PERM_TASK_DELAY   |   \
      NXT_PERM_TASK_DELETE  |   \
      NXT_PERM_TASK_SUSPEND |   \
-     NXT_PERM_TASK_RESUME)
+     NXT_PERM_TASK_RESUME  |   \
+     NXT_PERM_MUTEX_CREATE |   \
+     NXT_PERM_MUTEX_LOCK   |   \
+     NXT_PERM_MUTEX_UNLOCK)
 
 /* =========================================================
  * SVC NUMBERS (HARDWARE EXCEPTION LEVEL)
@@ -108,6 +117,13 @@ typedef enum
     NXT_SYSCALL_TASK_DELETE,
     NXT_SYSCALL_TASK_SUSPEND,
     NXT_SYSCALL_TASK_RESUME,
+
+    /* -------------------------
+     * Mutex
+     * ------------------------- */
+    NXT_SYSCALL_MUTEX_CREATE,
+    NXT_SYSCALL_MUTEX_LOCK,
+    NXT_SYSCALL_MUTEX_UNLOCK,
 
     NXT_SYSCALL_MAX,
 
@@ -275,6 +291,41 @@ nxt_syscall_status_t nxt_syscall_task_suspend(void *tcb);
  * @return syscall status
  */
 nxt_syscall_status_t nxt_syscall_task_resume(void *tcb);
+
+/* -------------------------
+ * Mutex Syscalls
+ * ------------------------- */
+/**
+ * @brief Create and initialize a mutex object.
+ *
+ * The mutex is initialized in the unlocked state and has no owner.
+ *
+ * @param  mutex Pointer to the mutex control block.
+ * @return syscall status
+ */
+nxt_syscall_status_t nxt_syscall_mutex_create(void *mutex);
+
+/**
+ * @brief Acquire a mutex.
+ *
+ * Attempts to acquire ownership of the specified mutex.
+ *
+ * @param  mutex    Pointer to the mutex control block.
+ * @param  timeout Maximum number of scheduler ticks to wait.
+ * @return syscall status
+ */
+nxt_syscall_status_t nxt_syscall_mutex_lock(void *mutex, uint32_t timeout);
+
+/**
+ * @brief Release a mutex.
+ *
+ * Releases ownership of the specified mutex.
+ * 
+ * @param  mutex Pointer to the mutex control block.
+ *
+ * @return syscall status
+ */
+nxt_syscall_status_t nxt_syscall_mutex_unlock(void *mutex);
 
 /* =========================================================
  * KERNEL BOOTSTRAP (SPECIAL SVC ENTRY ONLY)

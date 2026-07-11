@@ -86,6 +86,31 @@ static const nxt_syscall_entry_t syscall_table[NXT_SYSCALL_MAX] =
         .permissions = NXT_PERM_TASK_RESUME,
         .arg_count = 1,
         .flags = NXT_SYSCALL_FLAG_USER_CALLABLE,
+    },
+    [NXT_SYSCALL_MUTEX_CREATE] = {
+        .id = NXT_SYSCALL_MUTEX_CREATE,
+        .handler = nxt_kernel_mutex_create,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_MUTEX_CREATE,
+        .arg_count = 1,
+        .flags = NXT_SYSCALL_FLAG_BOOTSTRAP | 
+                 NXT_SYSCALL_FLAG_USER_CALLABLE
+    },
+    [NXT_SYSCALL_MUTEX_LOCK] = {
+        .id = NXT_SYSCALL_MUTEX_LOCK,
+        .handler = nxt_kernel_mutex_lock,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_MUTEX_LOCK,
+        .arg_count = 2,
+        .flags =  NXT_SYSCALL_FLAG_USER_CALLABLE
+    },
+    [NXT_SYSCALL_MUTEX_UNLOCK] = {
+        .id = NXT_SYSCALL_MUTEX_UNLOCK,
+        .handler = nxt_kernel_mutex_unlock,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_MUTEX_UNLOCK,
+        .arg_count = 1,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE
     }
 };
 

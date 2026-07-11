@@ -33,7 +33,6 @@ typedef enum
      * ===================================================== */
     NXT_KERNEL_OK = 0,
 
-
     /* =====================================================
      * GENERIC ERRORS
      * ===================================================== */
@@ -52,6 +51,8 @@ typedef enum
     NXT_KERNEL_INVALID_CONTEXT,    /* Invalid context */
     NXT_KERNEL_PRIVILEGE_DENIED,   /* Privilege denied */
     NXT_KERNEL_PERMISSION_DENIED,  /* Permission denied */
+    NXT_KERNEL_TIMEOUT,            /* Timeout */
+    NXT_KERNEL_BUSY,               /* Busy */
 
     /* =====================================================
      * TASK MANAGEMENT ERRORS
@@ -61,20 +62,17 @@ typedef enum
     NXT_KERNEL_TASK_ALREADY_EXISTS,    /* Duplicate task creation */
     NXT_KERNEL_TASK_STACK_OVERFLOW,    /* Task stack over flow */
 
-
     /* =====================================================
      * SCHEDULER ERRORS
      * ===================================================== */
     NXT_KERNEL_SCHED_EMPTY,            /* No runnable tasks */
     NXT_KERNEL_SCHED_FAIL,             /* Scheduler internal failure */
 
-
     /* =====================================================
      * MEMORY / POINTER ERRORS
      * ===================================================== */
     NXT_KERNEL_MEM_FAIL,               /* Memory allocation failure */
     NXT_KERNEL_INVALID_PTR,            /* Pointer not valid for kernel */
-
 
     /* =====================================================
      * SYSTEM / INTERNAL ERRORS

@@ -1,4 +1,5 @@
 #include "nxt_kernel.h"
+#include "nxt_panic.h"
 #include "nxt_scheduler.h"
 #include "nxt_port.h"
 #include "nxt_api.h"
@@ -8,6 +9,7 @@
 #include "nxt_cpu_stats.h"
 #include "nxt_idle_task.h"
 #include "nxt_api_section.h"
+#include "nxt_mutex.h"
 
 /* =========================================================
  * INTERNAL KERNEL STATE
@@ -81,15 +83,21 @@ void nxt_kernel_init(void)
 NXT_SECTION_KERNEL
 void nxt_kernel_start(void)
 {
-    nxt_scheduler_start();
-
-    g_nxt_kernel_state = NXT_KERNEL_STARTED;
-    if (nxt_scheduler_get_current() == NULL){
-        while(1)
-        {
-            /* Should never return */
-        }
+    /* Check current kernel state */
+    if (g_nxt_kernel_state != NXT_KERNEL_INITIALIZED){
+        NXT_KERNEL_PANIC(NXT_PANIC_OS_INIT, "");
     }
+    
+    /* Update kernel state */
+    g_nxt_kernel_state = NXT_KERNEL_STARTED;
+
+    /* start first task: This function should not return */
+    nxt_syscall_start_bootstrap();
+
+    /* Safety: should never execute */
+    NXT_KERNEL_PANIC(
+        NXT_PANIC_SCHEDULER_ERROR,
+        "");
 }
 
 
@@ -216,6 +224,80 @@ nxt_kernel_status_t nxt_kernel_task_delay(nxt_syscall_req_t *req){
     nxt_scheduler_block_current_task(wake_time);
 
     return NXT_KERNEL_OK;
+}
+
+/* =========================================================
+ * MUTEX CREATE
+ * ========================================================= */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_mutex_create(nxt_syscall_req_t *req) {
+    nxt_mutex_t *mutex;
+
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+    if (req->magic != NXT_SYSCALL_MAGIC) {
+        return NXT_KERNEL_BAD_MAGIC;
+    }
+
+    mutex = (nxt_mutex_t *)req->args.a;
+
+    if (mutex == NULL) {
+        return NXT_KERNEL_INVALID_PARAM;
+    }
+
+    return __nxt_internal_mutex_init(mutex);
+}
+
+/* =========================================================
+ * MUTEX LOCK
+ * ========================================================= */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_mutex_lock(nxt_syscall_req_t *req) {
+    nxt_mutex_t *mutex;
+    uint32_t     timeout;
+
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+    if (req->magic != NXT_SYSCALL_MAGIC) {
+        return NXT_KERNEL_BAD_MAGIC;
+    }
+
+    mutex = (nxt_mutex_t *)req->args.a;
+    timeout = req->args.b;
+
+    if (mutex == NULL) {
+        return NXT_KERNEL_INVALID_PARAM;
+    }
+
+    return __nxt_internal_mutex_lock(mutex, timeout);
+}
+
+/* =========================================================
+ * MUTEX UNLOCK
+ * ========================================================= */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_mutex_unlock(nxt_syscall_req_t *req) {
+    nxt_mutex_t *mutex;
+
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+    if (req->magic != NXT_SYSCALL_MAGIC) {
+        return NXT_KERNEL_BAD_MAGIC;
+    }
+
+    mutex = (nxt_mutex_t *)req->args.a;
+
+    if (mutex == NULL) {
+        return NXT_KERNEL_INVALID_PARAM;
+    }
+
+    return __nxt_internal_mutex_unlock(mutex);
 }
 
 /* =========================================================

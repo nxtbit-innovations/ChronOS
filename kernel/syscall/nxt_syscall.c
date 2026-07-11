@@ -149,3 +149,39 @@ nxt_syscall_status_t nxt_syscall_yield(void){
 
     return (nxt_syscall_status_t)req.ret;
 }
+
+NXT_SECTION_SYSCALL
+nxt_syscall_status_t nxt_syscall_mutex_create(void *mutex) {
+    nxt_syscall_req_t req;
+
+    NXT_SYSCALL_REQ_INIT(&req, NXT_SYSCALL_MUTEX_CREATE);
+    req.args.a = (uint32_t)mutex;
+
+    nxt_syscall_invoke(&req);
+     
+    return (nxt_syscall_status_t)req.ret;
+}
+
+NXT_SECTION_SYSCALL
+nxt_syscall_status_t nxt_syscall_mutex_lock(void *mutex, uint32_t timeout) {
+    nxt_syscall_req_t req;
+
+    NXT_SYSCALL_REQ_INIT(&req, NXT_SYSCALL_MUTEX_LOCK);
+    req.args.a = (uint32_t)mutex;
+    req.args.b = timeout;
+
+    nxt_syscall_invoke(&req);
+
+    return (nxt_syscall_status_t)req.ret;
+}
+
+NXT_SECTION_SYSCALL
+nxt_syscall_status_t nxt_syscall_mutex_unlock(void *mutex) {
+    nxt_syscall_req_t req;
+
+    NXT_SYSCALL_REQ_INIT(&req, NXT_SYSCALL_MUTEX_UNLOCK);
+    req.args.a = (uint32_t)mutex;
+
+    nxt_syscall_invoke(&req);
+    return (nxt_syscall_status_t)req.ret;
+}

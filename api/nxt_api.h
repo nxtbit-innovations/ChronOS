@@ -179,6 +179,36 @@ nxt_api_status_t nxt_task_suspend(void *tcb);
  */
 nxt_api_status_t nxt_task_resume(void *tcb);
 
+/* =========================================================
+ * MUTEX APIs
+ * ========================================================= */
+/**
+ * @brief Create and initialize a mutex object.
+ *
+ * The mutex is initialized in the unlocked state and has no owner.
+ *
+ * @param  mutex Pointer to the mutex control block.
+ */
+nxt_api_status_t nxt_mutex_create(void *mutex);
+
+/**
+ * @brief Acquire a mutex.
+ *
+ * Attempts to acquire ownership of the specified mutex.
+ *
+ * @param  mutex    Pointer to the mutex control block.
+ * @param  timeout Maximum number of scheduler ticks to wait.
+ */
+nxt_api_status_t nxt_mutex_lock(void *mutex, uint32_t timeout);
+
+/**
+ * @brief Release a mutex.
+ *
+ * Releases ownership of the specified mutex.
+ * 
+ * @param  mutex Pointer to the mutex control block.
+ */
+nxt_api_status_t nxt_mutex_unlock(void *mutex);
 
 /* =========================================================
  * FUTURE EXTENSIONS (placeholders)

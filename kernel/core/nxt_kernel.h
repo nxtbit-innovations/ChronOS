@@ -136,6 +136,33 @@ nxt_kernel_status_t nxt_kernel_task_yield(nxt_syscall_req_t *req);
 nxt_kernel_status_t nxt_kernel_task_delay(nxt_syscall_req_t *req);
 
 /* =========================================================
+ * Mutex
+ * ========================================================= */
+/**
+ * @brief Create and initialize a mutex object.
+ *
+ * Initializes the supplied mutex object 
+ * and prepares it for use.
+ */
+nxt_kernel_status_t nxt_kernel_mutex_create(nxt_syscall_req_t *req);
+
+/**
+ * @brief Acquire ownership of a mutex.
+ *
+ * If the mutex is unlocked, ownership 
+ * is assigned to the calling task.
+ */
+nxt_kernel_status_t nxt_kernel_mutex_lock(nxt_syscall_req_t *req);
+
+/**
+ * @brief Release a mutex.
+ *
+ * Releases ownership of the specified mutex. 
+ * If other tasks are waiting,
+ */
+nxt_kernel_status_t nxt_kernel_mutex_unlock(nxt_syscall_req_t *req);
+
+/* =========================================================
  * DEFAULT CALL
  * ========================================================= */
 /**
