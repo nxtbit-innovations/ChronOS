@@ -7,6 +7,7 @@
 #include "nxt_list.h"
 #include "nxt_cpu_stats.h"
 #include "nxt_object.h"
+#include "nxt_syscall.h"
 
 /* =========================================================
  * Task State
@@ -16,6 +17,7 @@ typedef enum
     NXT_TASK_READY = 0,
     NXT_TASK_RUNNING,
     NXT_TASK_BLOCKED,
+    NXT_TASK_DELAYED,
     NXT_TASK_SUSPENDED,
     NXT_TASK_SLEEPING,
     NXT_TASK_DELETED,
@@ -23,6 +25,12 @@ typedef enum
 
 /* Forward declaration */
 struct nxt_list_node;
+
+
+/* =========================================================
+ * Task Control Timeout Callback
+ * ========================================================= */
+typedef void (*nxt_wait_timeout_cb_t)(struct nxt_tcb *tcb);
 
 /* =========================================================
  * Task Control Block (TCB)
@@ -66,14 +74,18 @@ typedef struct nxt_tcb
     nxt_list_node_t delay_node;
     nxt_list_node_t event_node;
     nxt_list_node_t suspended_node;
+    nxt_list_node_t timeout_node;
 
     /* -----------------------------------------------------
      * Kernel object wait support
      * ----------------------------------------------------- */
-    nxt_list_node_t wait_node;       /* List node inserted into object wait queue */
-    void *wait_object;               /* Object currently blocking this task */
-    uint32_t wait_timeout;           /* Timeout info */
-    nxt_kernel_status_t wait_result; /* Result returned after wakeup. */
+    nxt_list_node_t       wait_node;         /* List node inserted into object wait queue */
+    void                 *wait_object;       /* Object currently blocking this task */
+    uint32_t              wait_timeout_tick; /* Timeout info */
+    nxt_kernel_status_t   wait_result;       /* can remove this - Result returned after wakeup. */
+    nxt_syscall_req_t    *pending_syscall;   /* Pending syscall? */
+    nxt_wait_timeout_cb_t timeout_cb;        /* Timeout callback */
+
     /* -----------------------------------------------------
      * CPU statistics
      * ----------------------------------------------------- */

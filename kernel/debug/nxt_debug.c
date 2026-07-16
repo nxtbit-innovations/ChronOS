@@ -35,12 +35,12 @@ void nxt_debug_init(void)
  * ========================================================= */
 void nxt_debug_event(nxt_debug_event_t evt, uint32_t a, uint32_t b)
 {
-#if NXT_DEBUG_ENABLE && NXT_DEBUG_USE_ITM
+#if NXT_DEBUG_ENABLE && NXT_DEBUG_USE_ITM && 0
     uint32_t ts = DWT->CYCCNT;
 
     /* stimulus port 0 */
 
-    __disable_irq();
+    // __disable_irq();
 
     char buffer[96];
 
@@ -62,7 +62,7 @@ void nxt_debug_event(nxt_debug_event_t evt, uint32_t a, uint32_t b)
     {
         ITM->PORT[0].u8 = buffer[i];
     }
-    __enable_irq();
+    // __enable_irq();
 #else
     (void)evt; (void)a; (void)b;
 #endif

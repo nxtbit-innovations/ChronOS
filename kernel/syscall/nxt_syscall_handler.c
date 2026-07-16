@@ -19,13 +19,16 @@
  * @return kernel execution result
  */
 NXT_SECTION_SYSCALL
-static int nxt_syscall_dispatch(nxt_syscall_req_t *req, uint32_t exec_return)
+static void nxt_syscall_dispatch(nxt_syscall_req_t *req, uint32_t exec_return)
 {
     nxt_kernel_status_t status;
 
-    if (req == NULL)
-        return NXT_KERNEL_INVALID_PARAM;
-
+    if (req == NULL){
+        req->ret = NXT_KERNEL_INVALID_PARAM;
+        return;
+    }
+    
+    /* Get syscall ID */
     uint32_t id = req->id;
 
     /* Fetch handler */
@@ -35,22 +38,32 @@ static int nxt_syscall_dispatch(nxt_syscall_req_t *req, uint32_t exec_return)
     status = nxt_syscall_validate( req, sys_entry, exec_return);
     if(status != NXT_KERNEL_OK) {
         req->ret = status;
-        return status;
+        return;
     }
     
     /* Safety check */
-    if (sys_entry == NULL)
-        return NXT_KERNEL_UNSUPPORTED;
+    if (sys_entry == NULL){
+        req->ret = NXT_KERNEL_UNSUPPORTED;
+        return;
+    }
 
     /* =====================================================
      * FAST EXECUTION PATH
      * ===================================================== */
     status = sys_entry->handler(req);
 
-    /* Store result in request (ABI contract) */
-    req->ret = status;
+    /* Store result in request (ABI contract)  - Immediate completion */
+    if (status != NXT_SYSCALL_BLOCKED) {
+        req->ret = status;
+    }
 
-    return status;
+    /*
+     * Deferred completion
+     *
+     * req->ret will be written later when the
+     * task wakes.
+     */    
+    
 }
 
 /* =========================================================
@@ -100,8 +113,12 @@ void nxt_svc_handler_c(uint32_t *stack_frame, uint32_t exec_return)
             break;
 
         case NXT_SVC_SYSCALL:
-
             nxt_syscall_dispatch((nxt_syscall_req_t *)stack_frame[0], exec_return);
+
+            // if (((nxt_syscall_req_t *)stack_frame[0])->ret == NXT_KERNEL_SYSBLOCK) {
+            //     /* Request a PendSV-based context switch after the SVC returns */
+            //     nxt_scheduler_schedule();
+            // }
             break;
 
         default:

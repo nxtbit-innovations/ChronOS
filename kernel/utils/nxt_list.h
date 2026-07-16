@@ -28,7 +28,7 @@ void nxt_list_init(nxt_list_t *list);
 
 void nxt_list_push_back(nxt_list_t *list, nxt_list_node_t *node);
 void nxt_list_push_front(nxt_list_t *list, nxt_list_node_t *node);
-
+void nxt_list_insert_before( nxt_list_t *list, nxt_list_node_t *before, nxt_list_node_t *node);
 void nxt_list_remove(nxt_list_t *list, nxt_list_node_t *node);
 
 nxt_list_node_t* nxt_list_pop_front(nxt_list_t *list);

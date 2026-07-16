@@ -198,7 +198,7 @@ void nxt_scheduler_resume_task(nxt_tcb_t *tcb);
  *
  * @return Kernel status.
  */
-void nxt_scheduler_block_current_task(uint32_t wake_ticks);
+void nxt_scheduler_delay_current_task(uint32_t wake_ticks);
 
 
 /**
@@ -206,10 +206,36 @@ void nxt_scheduler_block_current_task(uint32_t wake_ticks);
  *
  * Wakes tasks whose timeout expired.
  *
- * @param tick Current system tick.
+ * @param cur_tick Current system tick.
  */
-void nxt_scheduler_update_delays(uint32_t tick);
+void nxt_scheduler_update_delays(uint32_t cur_tick);
 
+/**
+ * @brief Insert into timeout list
+ *
+ * Insert task into timeout list
+ *
+ * @param tcb Task control block.
+ */
+void nxt_scheduler_timeout_insert(nxt_tcb_t *task);
+
+/**
+ * @brief Remove from timeout list
+ *
+ * Remove task from timeout list
+ *
+ * @param tcb Task control block.
+ */
+void nxt_scheduler_timeout_remove(nxt_tcb_t *task);
+
+/**
+ * @brief Update timeout tasks.
+ *
+ * Wakes tasks whose timeout expired.
+ *
+ * @param cur_tick Current system tick.
+ */
+void nxt_scheduler_update_timeout(uint32_t cur_tick);
 
 /**
  * @brief Get current running task.

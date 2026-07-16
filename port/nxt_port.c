@@ -34,11 +34,13 @@ static void nxt_debug_hw_init(void)
 
 void nxt_port_init(void)
 {
+    NVIC_SetPriority(SVCall_IRQn, 0);
+
     /* Set PendSV to lowest priority */
     NVIC_SetPriority(PendSV_IRQn, (1U << __NVIC_PRIO_BITS) - 1U);
 
     /* Ensure SysTick lower than PendSV if used */
-    NVIC_SetPriority(SysTick_IRQn, 0xFE);
+    NVIC_SetPriority(SysTick_IRQn, (1U << __NVIC_PRIO_BITS) - 1U);
 
     nxt_debug_hw_init();
     nxt_debug_init();
@@ -51,6 +53,27 @@ void nxt_port_init(void)
 void nxt_trigger_context_switch(void)
 {
     SCB->ICSR = SCB_ICSR_PENDSVSET_Msk;
+
+    __DSB();
+    __ISB(); 
+
+    uint32_t icsr = SCB->ICSR;
+
+    bool pendsv_pending =
+        (icsr & SCB_ICSR_PENDSVSET_Msk) != 0;
+
+    uint32_t active_exception =
+        icsr & SCB_ICSR_VECTACTIVE_Msk;
+
+}
+
+void nxt_debug_exception_state(const char *location)
+{
+    uint32_t icsr = SCB->ICSR;
+
+    uint32_t active = icsr & SCB_ICSR_VECTACTIVE_Msk;
+    uint32_t pending = (icsr & SCB_ICSR_PENDSVSET_Msk) ? 1U : 0U;
+
 }
 
 __attribute__((naked)) void HardFault_Handler(void)

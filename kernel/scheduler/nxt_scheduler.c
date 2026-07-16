@@ -38,6 +38,7 @@
 #include "nxt_debug.h"
 #include "nxt_stack.h"
 #include "nxt_panic.h"
+#include "nxt_mutex.h"
 
 #include <stddef.h>
 #include <string.h>
@@ -195,7 +196,6 @@ void nxt_scheduler_update_time_slice(void)
         nxt_scheduler_schedule();
     }
 }
-
 
 
 /* =========================================================
@@ -369,7 +369,7 @@ static inline void nxt_scheduler_delay_insert(nxt_tcb_t *tcb)
         &g_scheduler.delayed_list,
         &tcb->delay_node);
 
-    tcb->state = NXT_TASK_BLOCKED;
+    tcb->state = NXT_TASK_DELAYED;
 }
 
 /**
@@ -467,9 +467,9 @@ nxt_kernel_status_t nxt_scheduler_remove_task(nxt_tcb_t *tcb)
 }
 
 /* =========================================================
- * BLOCK CURRENT TASK
+ * DELAY CURRENT TASK
  * ========================================================= */
-void nxt_scheduler_block_current_task(uint32_t wake_ticks)
+void nxt_scheduler_delay_current_task(uint32_t wake_ticks)
 {
     nxt_tcb_t *current =  g_scheduler.current_tcb;
 
@@ -480,7 +480,7 @@ void nxt_scheduler_block_current_task(uint32_t wake_ticks)
         return;
 
     current->wake_tick = wake_ticks;           /* set wake time */
-    current->state     = NXT_TASK_BLOCKED;     /* set task state */
+    current->state     = NXT_TASK_DELAYED;     /* set task state */
 
     nxt_scheduler_ready_remove(current);
 
@@ -491,7 +491,7 @@ void nxt_scheduler_block_current_task(uint32_t wake_ticks)
 
 }
 
-/* using in mutex and other sync objects */
+/* Block waiting for object */
 void nxt_scheduler_block_current(void)
 {
     nxt_tcb_t *current;
@@ -515,7 +515,7 @@ void nxt_scheduler_block_current(void)
     nxt_scheduler_schedule();
 }
 
-/* using in mutex and other sync objects */
+/* Move READY */
 void nxt_scheduler_ready_task( nxt_tcb_t *task)
 {
     if (task == NULL) {
@@ -528,14 +528,14 @@ void nxt_scheduler_ready_task( nxt_tcb_t *task)
 }
 
 /* =========================================================
- * UNBLOCK TASK
+ * Delay timeout expiry
  * ========================================================= */
-void nxt_scheduler_unblock_task(nxt_tcb_t *tcb)
+void nxt_scheduler_unblock_delay_task(nxt_tcb_t *tcb)
 {
     if (tcb == NULL) 
         return;
 
-    if (tcb->state != NXT_TASK_BLOCKED)
+    if (tcb->state != NXT_TASK_DELAYED)
         return;
     
     nxt_scheduler_delay_remove(tcb);
@@ -550,6 +550,34 @@ void nxt_scheduler_unblock_task(nxt_tcb_t *tcb)
      */
     if ((g_scheduler.current_tcb != NULL) &&
         (tcb->priority > g_scheduler.current_tcb->priority))
+    {
+        nxt_scheduler_schedule();
+    }
+}
+
+void nxt_scheduler_unblock_wait_task( nxt_tcb_t *task) {
+
+    if(task == NULL){
+        return;
+    }
+
+    if(task->state != NXT_TASK_BLOCKED || task->wait_timeout_tick != 0) {
+        return;
+    }
+
+    /* Remove timeout tracking */
+    nxt_list_remove(
+        &g_scheduler.timeout_list,
+        &task->timeout_node);
+
+    task->wait_timeout_tick = 0;
+
+    nxt_scheduler_ready_task(task);
+
+    /* Priority preemption */
+    if((g_scheduler.current_tcb != NULL) &&
+       (task->priority >
+        g_scheduler.current_tcb->priority))
     {
         nxt_scheduler_schedule();
     }
@@ -570,7 +598,137 @@ void nxt_scheduler_update_delays(uint32_t cur_tick)
 
         if ((int32_t)(cur_tick - tcb->wake_tick) >= 0)
         {
-            nxt_scheduler_unblock_task(tcb);
+            nxt_scheduler_unblock_delay_task(tcb);
+        }
+
+        node = next;
+    }
+}
+
+/* =========================================================
+ * INSERT TASK INTO TIMEOUT LIST
+ * ========================================================= */
+void nxt_scheduler_timeout_insert(nxt_tcb_t *task)
+{
+    nxt_list_node_t *node;
+
+    if(task == NULL) {
+        return;
+    }
+
+    /* Invalid timeout */
+    if(task->wait_timeout_tick == 0) {
+        return;
+    }
+
+    /* Empty list */
+    if(nxt_list_is_empty( &g_scheduler.timeout_list)) {
+        nxt_list_push_back(
+            &g_scheduler.timeout_list,
+            &task->timeout_node);
+
+        return;
+    }
+
+    /* Insert sorted by timeout tick */
+    node = g_scheduler.timeout_list.head;
+
+    while(node != NULL)
+    {
+        nxt_tcb_t *current =
+            NXT_CONTAINER_OF( node, nxt_tcb_t, timeout_node);
+
+        /* Insert before current node */
+        if((int32_t)
+          (task->wait_timeout_tick -
+           current->wait_timeout_tick) < 0) {
+
+            nxt_list_insert_before(
+                &g_scheduler.timeout_list,
+                node,
+                &task->timeout_node);
+
+            return;
+        }
+
+
+        node = node->next;
+    }
+
+    /* Insert at end */
+    nxt_list_push_back(
+        &g_scheduler.timeout_list,
+        &task->timeout_node);
+}
+
+/* =========================================================
+ * REMOVE TASK FROM TIMEOUT LIST
+ * ========================================================= */
+
+void nxt_scheduler_timeout_remove(nxt_tcb_t *task) {
+    
+    if(task == NULL) {
+        return;
+    }
+
+    /* Task is not waiting for timeout */
+    if(task->wait_timeout_tick == 0) {
+        return;
+    }
+
+    nxt_list_remove(
+        &g_scheduler.timeout_list,
+        &task->timeout_node);
+
+    task->wait_timeout_tick = 0;
+}
+
+/* =========================================================
+ * UPDATE TIMEOUTS
+ * ========================================================= */
+void nxt_scheduler_update_timeout(uint32_t cur_tick)
+{
+    nxt_list_node_t *node = g_scheduler.timeout_list.head;
+
+    while (node != NULL)
+    {
+        nxt_list_node_t *next = node->next;
+
+        nxt_tcb_t *tcb = NXT_CONTAINER_OF(node, nxt_tcb_t, timeout_node);
+
+        /* Check timeout expiry */
+        if ((int32_t)(cur_tick - tcb->wait_timeout_tick) >= 0)
+        {
+            /* Remove from timeout list */
+            nxt_list_remove(
+                &g_scheduler.timeout_list,
+                &tcb->timeout_node);
+
+            /*
+             * Allow waiting object
+             * to remove this task
+             *
+             * mutex/semaphore/queue
+             */
+            if(tcb->timeout_cb != NULL)
+            {
+                tcb->timeout_cb(tcb);
+            }
+
+            /* Set timeout result */
+            tcb->wait_result       = NXT_KERNEL_TIMEOUT;
+            tcb->wait_object       = NULL;
+            tcb->wait_timeout_tick = 0;
+            tcb->timeout_cb        = NULL;
+
+            /* Updating syscall return value */
+            if (tcb->pending_syscall != NULL) {
+                tcb->pending_syscall->ret = NXT_KERNEL_TIMEOUT;
+                tcb->pending_syscall = NULL;
+            }
+
+            /* Wake task */
+            nxt_scheduler_unblock_wait_task(tcb);
         }
 
         node = next;

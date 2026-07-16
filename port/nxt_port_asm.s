@@ -13,19 +13,28 @@
 .type PendSV_Handler,%function
 
 SVC_Handler:
-    /* determine active stack*/
-    tst lr, #4        /* EXC_RETURN  bit 2 checking  */
-    ite eq 
-    /* r0 = stack frame pointer */
-    mrseq r0, msp  
+    /* Preserve the original EXC_RETURN and pass it to C */
+    mov r4, lr
+
+    /* Determine which stack holds the saved exception frame */
+    tst lr, #4        /* EXC_RETURN bit 2 check */
+    ite eq
+    mrseq r0, msp
     mrsne r0, psp
 
-    /* pass EXC_RETURN */
-    mov r1, lr
+    mov r1, r4
 
-    /* branch to C Handler */
-    b nxt_svc_handler_c
-    @ bx lr
+    /* Preserve the original EXC_RETURN across the C call */
+    push {r4, lr}
+
+    /* Enter the C handler */
+    bl nxt_svc_handler_c
+
+    /* Restore the original EXC_RETURN */
+    pop {r4, lr}
+
+    /* Return to the interrupted context */
+    bx lr
 
 .size SVC_Handler, .-SVC_Handler
 

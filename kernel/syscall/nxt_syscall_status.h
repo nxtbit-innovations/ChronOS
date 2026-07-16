@@ -12,6 +12,7 @@ typedef enum
 
     /* Permission / security (future-proof) */
     NXT_SYSCALL_ERR_DENIED,
+    NXT_SYSCALL_BLOCKED,
 
     /* Kernel issues */
     NXT_SYSCALL_ERR_KERNEL_FAIL,

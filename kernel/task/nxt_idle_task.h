@@ -45,7 +45,7 @@ extern "C" {
  * May be overridden from configuration.
  */
 #ifndef NXT_IDLE_STACK_SIZE
-#define NXT_IDLE_STACK_SIZE    128U
+#define NXT_IDLE_STACK_SIZE    256U
 #endif
 
 /**

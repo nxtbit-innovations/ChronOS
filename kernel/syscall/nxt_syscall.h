@@ -144,6 +144,12 @@ typedef enum
     NXT_PRIV_KERNEL = 1
 } nxt_syscall_privilege_t;
 
+typedef enum
+{
+    NXT_SYSCALL_STATE_DONE = 0,
+    NXT_SYSCALL_STATE_BLOCKED
+} nxt_syscall_state_t;
+
 /* =========================================================
  * SYSCALL REQUEST ABI STRUCTURE
  * =========================================================
@@ -157,7 +163,7 @@ typedef enum
 typedef struct
 {
     uint32_t id;
-
+    nxt_syscall_state_t state;
     union {
         struct {
             uint32_t a;
@@ -173,6 +179,7 @@ typedef struct
     uint16_t  version;
     uint16_t  size;
     uint32_t  magic;
+    
 } nxt_syscall_req_t;
 
 /* =========================================================

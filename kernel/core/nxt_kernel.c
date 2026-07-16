@@ -201,9 +201,28 @@ nxt_kernel_status_t nxt_kernel_task_resume(nxt_syscall_req_t *req){
 NXT_SECTION_KERNEL
 nxt_kernel_status_t nxt_kernel_task_yield(nxt_syscall_req_t *req){
 
+    uint32_t primask;
+    uint32_t basepri;
+    uint32_t control;
+    uint32_t icsr;
+
+    __asm volatile("mrs %0, primask":"=r"(primask));
+    __asm volatile("mrs %0, basepri":"=r"(basepri));
+    __asm volatile("mrs %0, control":"=r"(control));
+
+    icsr = SCB->ICSR;
+
     (void)req;
-    nxt_scheduler_schedule();
-    return NXT_KERNEL_OK;
+    // uint32_t state = nxt_kernel_enter_critical();
+    // nxt_scheduler_schedule();
+    // nxt_kernel_exit_critical(state);
+
+    __asm volatile("mrs %0, primask":"=r"(primask));
+    __asm volatile("mrs %0, basepri":"=r"(basepri));
+    __asm volatile("mrs %0, control":"=r"(control));
+
+    icsr = SCB->ICSR;
+    return NXT_KERNEL_SYSBLOCK;
 }
 
 /* =========================================================
@@ -221,7 +240,7 @@ nxt_kernel_status_t nxt_kernel_task_delay(nxt_syscall_req_t *req){
 
     uint32_t wake_time = nxt_tick + ticks;
 
-    nxt_scheduler_block_current_task(wake_time);
+    nxt_scheduler_delay_current_task(wake_time);
 
     return NXT_KERNEL_OK;
 }
@@ -257,6 +276,7 @@ NXT_SECTION_KERNEL
 nxt_kernel_status_t nxt_kernel_mutex_lock(nxt_syscall_req_t *req) {
     nxt_mutex_t *mutex;
     uint32_t     timeout;
+    nxt_tcb_t   *current;
 
     if (req == NULL) {
         return NXT_KERNEL_NULL_PTR;
@@ -272,6 +292,17 @@ nxt_kernel_status_t nxt_kernel_mutex_lock(nxt_syscall_req_t *req) {
     if (mutex == NULL) {
         return NXT_KERNEL_INVALID_PARAM;
     }
+
+    current = nxt_scheduler_get_current();
+
+    if (current == NULL)
+        return NXT_KERNEL_INVALID_CONTEXT;
+
+    /*
+     * Associate this syscall with the task.
+     * Only needed if the syscall blocks.
+     */
+    current->pending_syscall = req;
 
     return __nxt_internal_mutex_lock(mutex, timeout);
 }
@@ -319,6 +350,7 @@ void nxt_kernel_tick(void)
     nxt_tick++;
     nxt_debug_event(NXT_EVT_TICK, nxt_tick, 0);
     nxt_scheduler_update_delays(nxt_tick);
+    nxt_scheduler_update_timeout(nxt_tick);
     nxt_scheduler_update_time_slice();
 
     nxt_kernel_exit_critical(state);

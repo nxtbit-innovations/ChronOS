@@ -40,6 +40,26 @@ void nxt_list_push_front(nxt_list_t *list, nxt_list_node_t *node)
 }
 
 /* ========================================================= */
+void nxt_list_insert_before(
+        nxt_list_t *list,
+        nxt_list_node_t *before,
+        nxt_list_node_t *node)
+{
+    node->next = before;
+    node->prev = before->prev;
+
+    if(before->prev) {
+        before->prev->next = node;
+    }
+    else {
+        list->head = node;
+    }
+    before->prev = node;
+
+    list->size++;
+}
+
+/* ========================================================= */
 void nxt_list_remove(nxt_list_t *list, nxt_list_node_t *node)
 {
     if (node->prev)

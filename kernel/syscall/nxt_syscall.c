@@ -46,6 +46,11 @@ static inline nxt_syscall_status_t nxt_syscall_invoke(nxt_syscall_req_t *req)
         : "I"(NXT_SVC_SYSCALL), "r"(r0)  
         : "memory");
 
+    // if (req->ret == NXT_KERNEL_SYSBLOCK) {
+    //     /* Request context switch */
+    //     nxt_scheduler_schedule();
+    // }
+
     /* Result is written by kernel into req->ret */
     return (nxt_syscall_status_t)req->ret;
 }
@@ -172,7 +177,7 @@ nxt_syscall_status_t nxt_syscall_mutex_lock(void *mutex, uint32_t timeout) {
 
     nxt_syscall_invoke(&req);
 
-    return (nxt_syscall_status_t)req.ret;
+    return (nxt_syscall_status_t)req.ret; 
 }
 
 NXT_SECTION_SYSCALL
