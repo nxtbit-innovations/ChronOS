@@ -89,7 +89,12 @@ nxt_kernel_status_t __nxt_internal_task_create(
     if (priority >= NXT_CONFIG_MAX_PRIORITY)
         return NXT_KERNEL_INVALID_PARAM;
 
+    /* Clear TCB */
     memset(tcb, 0, sizeof(nxt_tcb_t));
+
+    nxt_timeout_object_init(&tcb->timeout);
+    tcb->wait_object = NULL;
+    tcb->wait_result = NXT_KERNEL_OK;
 
     uint32_t *stack_top = stack_mem + stack_size_words;
 
@@ -101,8 +106,9 @@ nxt_kernel_status_t __nxt_internal_task_create(
         NXT_OBJECT_FLAG_KERNEL | NXT_OBJECT_FLAG_STATIC
     );
     
-    if (status != NXT_KERNEL_OK)
+    if (status != NXT_KERNEL_OK){
         return status;
+    }
 
     tcb->stack_base = stack_mem;
     tcb->stack_size = stack_size_words;

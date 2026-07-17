@@ -8,6 +8,7 @@
 #include "nxt_cpu_stats.h"
 #include "nxt_object.h"
 #include "nxt_syscall.h"
+#include "nxt_timeout.h"
 
 /* =========================================================
  * Task State
@@ -23,14 +24,15 @@ typedef enum
     NXT_TASK_DELETED,
 } nxt_task_state_t;
 
+typedef enum
+{
+    NXT_WAIT_STATE_IDLE = 0,
+    NXT_WAIT_STATE_MUTEX_WAITING,
+} nxt_wait_state_t;
+
 /* Forward declaration */
 struct nxt_list_node;
 
-
-/* =========================================================
- * Task Control Timeout Callback
- * ========================================================= */
-typedef void (*nxt_wait_timeout_cb_t)(struct nxt_tcb *tcb);
 
 /* =========================================================
  * Task Control Block (TCB)
@@ -81,10 +83,10 @@ typedef struct nxt_tcb
      * ----------------------------------------------------- */
     nxt_list_node_t       wait_node;         /* List node inserted into object wait queue */
     void                 *wait_object;       /* Object currently blocking this task */
-    uint32_t              wait_timeout_tick; /* Timeout info */
-    nxt_kernel_status_t   wait_result;       /* can remove this - Result returned after wakeup. */
-    nxt_syscall_req_t    *pending_syscall;   /* Pending syscall? */
-    nxt_wait_timeout_cb_t timeout_cb;        /* Timeout callback */
+    nxt_wait_state_t      wait_state;        /* Current blocking/wait state */
+    nxt_kernel_status_t   wait_result;       /* Result returned after wakeup. */
+    nxt_syscall_req_t    *pending_syscall;   /* Pending syscall */
+    nxt_timeout_t         timeout;           /* Timeout handler */
 
     /* -----------------------------------------------------
      * CPU statistics

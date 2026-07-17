@@ -43,19 +43,67 @@ static bool nxt_mutex_validate( nxt_mutex_t *mutex) {
 }
 
 /* =========================================================
+ * INTERNAL MUTEX HELPERS
+ * ========================================================= */
+static bool nxt_mutex_is_waiter_linked(nxt_mutex_t *mutex, nxt_tcb_t *tcb)
+{
+    nxt_list_node_t *node;
+
+    if (mutex == NULL || tcb == NULL) {
+        return false;
+    }
+
+    node = mutex->wait_list.head;
+    while (node != NULL) {
+        if (node == &tcb->wait_node) {
+            return true;
+        }
+        node = node->next;
+    }
+
+    return false;
+}
+
+static void nxt_mutex_clear_wait_state(nxt_tcb_t *tcb)
+{
+    if (tcb == NULL) {
+        return;
+    }
+
+    tcb->wait_state = NXT_WAIT_STATE_IDLE;
+    tcb->wait_object = NULL;
+}
+
+/* =========================================================
  * INTERNAL MUTEX TIMEOUT CALLBACK
  * ========================================================= */
 NXT_SECTION_KERNEL
-static void nxt_mutex_timeout_cb(nxt_tcb_t *tcb)
+static void nxt_mutex_timeout_cb(nxt_timeout_t *timeout)
 {
+    nxt_tcb_t   *tcb;
     nxt_mutex_t *mutex;
 
-    if(tcb == NULL){
+    if (timeout == NULL) {
+        return;
+    }
+
+    /* Timeout owner is the blocked task */
+    tcb = (nxt_tcb_t *)timeout->owner;
+    if (tcb == NULL) {
         return;
     }
 
     mutex = (nxt_mutex_t *)tcb->wait_object;
-    if(mutex == NULL){
+    if (mutex == NULL) {
+        return;
+    }
+
+    if (tcb->wait_state != NXT_WAIT_STATE_MUTEX_WAITING) {
+        return;
+    }
+
+    if (!nxt_mutex_is_waiter_linked(mutex, tcb)) {
+        nxt_mutex_clear_wait_state(tcb);
         return;
     }
 
@@ -63,6 +111,23 @@ static void nxt_mutex_timeout_cb(nxt_tcb_t *tcb)
     nxt_list_remove(
         &mutex->wait_list,
         &tcb->wait_node);
+
+    /* Update task/syscall result */
+    tcb->wait_result = NXT_KERNEL_TIMEOUT;
+    if (tcb->pending_syscall) {
+        tcb->pending_syscall->ret = NXT_KERNEL_TIMEOUT;
+        tcb->pending_syscall = NULL;
+    }
+
+    /* Clear wait information */
+    nxt_mutex_clear_wait_state(tcb);
+
+    /* Clear timeout ownership */
+    timeout->owner    = NULL;
+    timeout->callback = NULL;
+
+    /* Make task ready */
+    nxt_scheduler_ready_task(tcb);
 }
 
 /*=============================================================================
@@ -127,6 +192,7 @@ nxt_kernel_status_t __nxt_internal_mutex_lock(nxt_mutex_t *mutex, uint32_t timeo
         mutex->owner = current;
         mutex->state = NXT_MUTEX_LOCKED;
         mutex->lock_count = 1;
+        current->wait_state = NXT_WAIT_STATE_IDLE;
 
         nxt_kernel_exit_critical(status);
         return NXT_KERNEL_OK;
@@ -135,6 +201,7 @@ nxt_kernel_status_t __nxt_internal_mutex_lock(nxt_mutex_t *mutex, uint32_t timeo
     /* Recursive locking */
     if (mutex->owner == current) {
         mutex->lock_count++;
+        current->wait_state = NXT_WAIT_STATE_IDLE;
         nxt_kernel_exit_critical(status);
         return NXT_KERNEL_OK;
     }
@@ -150,10 +217,12 @@ nxt_kernel_status_t __nxt_internal_mutex_lock(nxt_mutex_t *mutex, uint32_t timeo
 
     /* Prepare waiting state */
     current->wait_object       = mutex;
-    current->timeout_cb        = nxt_mutex_timeout_cb;
+    current->wait_state        = NXT_WAIT_STATE_MUTEX_WAITING;
     current->wait_result       = NXT_KERNEL_SYSBLOCK;
-    current->wait_timeout_tick = 0;
-    
+
+    current->timeout.owner    = current;
+    current->timeout.callback = nxt_mutex_timeout_cb;
+
     /* Add task into mutex wait queue */
     nxt_list_push_back(
             &mutex->wait_list,
@@ -161,14 +230,11 @@ nxt_kernel_status_t __nxt_internal_mutex_lock(nxt_mutex_t *mutex, uint32_t timeo
 
     /* Setup timeout */
     if(timeout != NXT_WAIT_FOREVER) {
-        uint32_t now = nxt_kernel_get_tick();
-        current->wait_timeout_tick = now + timeout;
-
-        nxt_scheduler_timeout_insert(current);
+        nxt_timeout_insert(
+            &current->timeout,
+            timeout
+        );
     }
-    else {
-        current->wait_timeout_tick =  0;
-    }    
     
     nxt_kernel_exit_critical(status);
 
@@ -225,9 +291,7 @@ nxt_kernel_status_t __nxt_internal_mutex_unlock(nxt_mutex_t *mutex) {
                 &next->wait_node);
 
         /* Remove timeout tracking */
-        if (next->wait_timeout_tick != 0) {
-            nxt_scheduler_timeout_remove(next);
-        }
+        nxt_timeout_remove(&next->timeout);
 
         /* Direct transfer ownership */
         mutex->owner = next;
@@ -235,10 +299,8 @@ nxt_kernel_status_t __nxt_internal_mutex_unlock(nxt_mutex_t *mutex) {
         mutex->state = NXT_MUTEX_LOCKED;
 
         /* Wake task */
-        next->wait_result       = NXT_KERNEL_OK;
-        next->wait_object       = NULL;
-        next->wait_timeout_tick = 0;
-        next->timeout_cb        = NULL;
+        next->wait_result = NXT_KERNEL_OK;
+        nxt_mutex_clear_wait_state(next);
 
         /* Move BLOCKED -> READY */
         nxt_scheduler_ready_task(next);

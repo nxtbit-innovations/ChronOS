@@ -10,6 +10,7 @@
 #include "nxt_idle_task.h"
 #include "nxt_api_section.h"
 #include "nxt_mutex.h"
+#include "nxt_timeout.h"
 
 /* =========================================================
  * INTERNAL KERNEL STATE
@@ -70,6 +71,7 @@ NXT_SECTION_KERNEL
 void nxt_kernel_init(void)
 {
     nxt_scheduler_init();
+    nxt_timeout_init();
     nxt_cpu_stats_init();
     nxt_port_init();   // PendSV priority setup, etc.
     
@@ -350,8 +352,8 @@ void nxt_kernel_tick(void)
     nxt_tick++;
     nxt_debug_event(NXT_EVT_TICK, nxt_tick, 0);
     nxt_scheduler_update_delays(nxt_tick);
-    nxt_scheduler_update_timeout(nxt_tick);
     nxt_scheduler_update_time_slice();
+    nxt_timeout_tick();
 
     nxt_kernel_exit_critical(state);
 }
