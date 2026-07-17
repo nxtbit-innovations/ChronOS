@@ -1,172 +1,261 @@
-// /******************************************************************************
-//  * @file    nxt_timer.c
-//  * @brief   Software timer implementation
-//  ******************************************************************************/
-// #include "nxt_timer.h"
-// #include "nxt_kernel.h"
+/******************************************************************************
+ *
+ * @file    nxt_timer.c
+ *
+ * @brief   NxtCore-SRT software timer implementation.
+ *
+ * @details
+ *
+ * Software timers are implemented on top of the kernel timeout subsystem.
+ *
+ * The timer module does NOT maintain its own timer list.
+ *
+ * Features:
+ *
+ *  - Static timer objects
+ *  - One-shot timers
+ *  - Periodic timers
+ *  - Callback execution
+ *
+ *
+ *****************************************************************************/
+
+
+#include "nxt_timer.h"
+
+#include "nxt_kernel.h"
+#include "nxt_object.h"
+#include "nxt_timeout.h"
+#include "nxt_api_section.h"
+
+
+/*
+ * ============================================================================
+ * Timer validation
+ * ============================================================================
+ *
+ * Validate timer object before kernel operation.
+ *
+ */
+static bool nxt_timer_validate (nxt_timer_t *timer ) {
+
+    if(timer == NULL) {
+        return false;
+    }
+
+    if(timer->obj_header.magic != NXT_OBJECT_MAGIC) {
+        return false;
+    }
+
+    if(timer->obj_header.type != NXT_OBJECT_TIMER) {
+        return false;
+    }
+
+    return true;
+}
+
+/*
+ * ============================================================================
+ * Internal timeout callback
+ * ============================================================================
+ *
+ * Called by timeout subsystem when timer expires.
+ *
+ */
+NXT_SECTION_KERNEL
+static void nxt_timer_timeout_handler (nxt_timeout_t *timeout ) {
+
+    nxt_timer_t *timer;
+
+    if(timeout == NULL) {
+        return;
+    }
+
+    /*
+     * Recover timer object.
+     *
+     * timeout.owner points back to timer object.
+     */
+    timer = (nxt_timer_t *)timeout->owner;
+    if (timer == NULL) {
+        return;
+    }
+
+    /* Mark stopped first */
+    timer->state = NXT_TIMER_STOPPED;
+
+    /* Execute user callback */
+    if(timer->callback != NULL) {
+        timer->callback(timer->argument);
+    }
+
+    /* Periodic timer reload */
+    if(timer->mode == NXT_TIMER_PERIODIC) {
+
+        nxt_timeout_start ( &timer->timeout,
+                            timer->period_tick);
+
+        timer->state = NXT_TIMER_RUNNING;
+    }
+
+}
+
+
+/*
+ * ============================================================================
+ * Initialize Timer
+ * ============================================================================
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_timer_init (
+    nxt_timer_t             *timer,
+    nxt_timer_mode_t         mode,
+    uint32_t                 period_tick,
+    nxt_timer_callback_t     callback,
+    void                    *argument ) {
+
+    nxt_kernel_status_t status;
+
+    if(timer == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+    if(callback == NULL) {
+        return NXT_KERNEL_INVALID_PARAM;
+    }
+
+    if(period_tick == 0) {
+        return NXT_KERNEL_INVALID_PARAM;
+    }
+
+    /* Initialize kernel object header */
+    status = nxt_object_init (
+        (nxt_object_header_t *)&timer->obj_header,
+        NXT_OBJECT_TIMER,
+        NXT_PRIV_KERNEL,
+        NXT_PERM_NONE,
+        NXT_OBJECT_FLAG_KERNEL |
+        NXT_OBJECT_FLAG_STATIC
+    );
+
+    if(status != NXT_KERNEL_OK) {
+        return status;
+    }
+
+    /* Initialize timeout object */
+    timer->timeout.owner    = timer;
+    timer->timeout.callback =  nxt_timer_timeout_handler;
+
+    timer->mode        = mode;
+    timer->state       = NXT_TIMER_STOPPED;
+    timer->period_tick = period_tick;
+    timer->callback    = callback;
+    timer->argument    =  argument;
+
+    return NXT_KERNEL_OK;
+}
+
+
+/*
+ * ============================================================================
+ * Start Timer
+ * ============================================================================
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_timer_start (nxt_timer_t *timer) {
+
+    uint32_t irq_state;
+
+    if(!nxt_timer_validate(timer)) {
+        return NXT_KERNEL_BAD_OBJECT;
+    }
+
+    irq_state = nxt_kernel_enter_critical();
+
+    /* Already running */
+    if(timer->state == NXT_TIMER_RUNNING) {
+        nxt_kernel_exit_critical(irq_state);
+
+        return NXT_KERNEL_OK;
+    }
+
+    /* Insert into timeout subsystem */
+    nxt_timeout_start (
+        &timer->timeout,
+        timer->period_tick
+    );
+
+    timer->state = NXT_TIMER_RUNNING;
+
+    nxt_kernel_exit_critical(irq_state);
+
+    return NXT_KERNEL_OK;
+}
+
+
+/*
+ * ============================================================================
+ * Stop Timer
+ * ============================================================================
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_timer_stop (nxt_timer_t *timer) {
+
+    uint32_t irq_state;
+
+    if(!nxt_timer_validate(timer)) {
+        return NXT_KERNEL_BAD_OBJECT;
+    }
+
+    irq_state = nxt_kernel_enter_critical();
+
+    if(timer->state == NXT_TIMER_RUNNING) {
+
+        nxt_timeout_remove (&timer->timeout);
+
+        timer->state = NXT_TIMER_STOPPED;
+    }
+
+    nxt_kernel_exit_critical(irq_state);
+
+    return NXT_KERNEL_OK;
+}
 
 
 
-// typedef struct
-// {
-//     /* Active timer list */
-//     nxt_list_t active_list;
+/*
+ * ============================================================================
+ * Restart Timer
+ * ============================================================================
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_timer_restart (nxt_timer_t *timer) {
 
-//     /* Current tick */
-//     uint32_t tick;
+    nxt_kernel_status_t status;
 
-// } nxt_timer_manager_t;
+    if(!nxt_timer_validate(timer)) {
+        return NXT_KERNEL_BAD_OBJECT;
+    }
 
+    status = nxt_timer_stop(timer);
+    if(status != NXT_KERNEL_OK) {
+        return status;
+    }
 
-
-// static nxt_timer_manager_t g_timer;
-
-
-
-// /******************************************************************************
-//  * Initialize timer manager
-//  ******************************************************************************/
-
-// void nxt_timer_init(void)
-// {
-
-//     nxt_list_init(
-//         &g_timer.active_list
-//     );
-
-//     g_timer.tick = 0;
-
-// }
+    return nxt_timer_start(timer);
+}
 
 
+/*
+ * ============================================================================
+ * Timer running state
+ * ============================================================================
+ */
+bool nxt_timer_is_running (nxt_timer_t *timer) {
 
+    if(!nxt_timer_validate(timer)) {
+        return false;
+    }
 
-// /******************************************************************************
-//  * Create timer
-//  ******************************************************************************/
-
-// void nxt_timer_create
-// (
-//     nxt_timer_t *timer,
-
-//     uint32_t period,
-
-//     bool periodic,
-
-//     nxt_timer_callback_t callback,
-
-//     void *arg
-// )
-// {
-
-//     if(timer == NULL)
-//         return;
-
-//     timer->period   = period;
-//     timer->periodic = periodic;
-//     timer->callback = callback;
-//     timer->arg      =  args;
-//     timer->state    = NXT_TIMER_STOPPED;
-
-//     timer->expiry_tick = 0;
-
-// }
-
-
-
-// /******************************************************************************
-//  * Start timer
-//  ******************************************************************************/
-
-// void nxt_timer_start ( nxt_timer_t *timer )
-// {
-//     uint32_t irq;
-
-//     if(timer == NULL)
-//         return;
-
-//     irq = nxt_kernel_enter_critical();
-
-//     timer->expiry_tick = g_timer.tick + timer->period;
-
-//     timer->state = NXT_TIMER_RUNNING;
-
-
-
-//     nxt_list_push_back(
-//         &g_timer.active_list,
-//         &timer->node
-//     );
-
-//     nxt_kernel_exit_critical(irq);
-
-// }
-
-
-
-// /******************************************************************************
-//  * Stop timer
-//  ******************************************************************************/
-// void nxt_timer_stop( nxt_timer_t *timer )
-// {
-//     uint32_t irq;
-
-//     if(timer == NULL)
-//         return;
-
-//     irq = nxt_kernel_enter_critical();
-
-//     if(timer->state == NXT_TIMER_RUNNING) {
-//         nxt_list_remove(
-//             &g_timer.active_list,
-//             &timer->node
-//         );
-
-//         timer->state = NXT_TIMER_STOPPED;
-//     }
-
-//     nxt_kernel_exit_critical(irq);
-// }
-
-
-
-// /******************************************************************************
-//  * Timer tick
-//  ******************************************************************************/
-// void nxt_timer_tick(void)
-// {
-//     nxt_list_node_t *node;
-
-//     g_timer.tick++;
-
-//     node =  g_timer.active_list.head;
-
-//     while(node != NULL)
-//     {
-
-//         nxt_list_node_t *next = node->next;
-
-//         nxt_timer_t *timer = NXT_CONTAINER_OF(
-//                                     node,
-//                                     nxt_timer_t,
-//                                     node);
-
-//         if((int32_t)(g_timer.tick - timer->expiry_tick) >= 0) {
-
-//             if(timer->callback != NULL) {
-//                 timer->callback(
-//                     timer->arg
-//                 );
-//             }
-
-//             if(timer->periodic) {
-//                 timer->expiry_tick = g_timer.tick + timer->period;
-//             }
-//             else {
-//                 nxt_timer_stop(timer);
-//             }
-//         }
-
-//         node = next;
-//     }
-// }
+    return (timer->state == NXT_TIMER_RUNNING);
+}

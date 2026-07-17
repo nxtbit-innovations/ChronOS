@@ -42,37 +42,58 @@ extern "C" {
  */
 #define NXT_PERM_NONE          (0U)
 
-#define NXT_PERM_TASK_DELAY    (1U << 0)
-#define NXT_PERM_TASK_CREATE   (1U << 1)
-#define NXT_PERM_TASK_DELETE   (1U << 2)
-#define NXT_PERM_TASK_CONTROL  (1U << 3)
-#define NXT_PERM_SYSTEM        (1U << 4)
-#define NXT_PERM_TASK_SUSPEND  (1U << 5)
-#define NXT_PERM_TASK_RESUME   (1U << 6)
-#define NXT_PERM_MUTEX_CREATE  (1U << 7)
-#define NXT_PERM_MUTEX_LOCK    (1U << 8)
-#define NXT_PERM_MUTEX_UNLOCK  (1U << 9)
+#define NXT_PERM_TASK_DELAY            (1U << 0)
+#define NXT_PERM_TASK_CREATE           (1U << 1)
+#define NXT_PERM_TASK_DELETE           (1U << 2)
+#define NXT_PERM_TASK_CONTROL          (1U << 3)
+#define NXT_PERM_SYSTEM                (1U << 4)
+#define NXT_PERM_TASK_SUSPEND          (1U << 5)
+#define NXT_PERM_TASK_RESUME           (1U << 6)
+#define NXT_PERM_MUTEX_CREATE          (1U << 7)
+#define NXT_PERM_MUTEX_LOCK            (1U << 8)
+#define NXT_PERM_MUTEX_UNLOCK          (1U << 9)
+#define NXT_PERM_TIMER_CREATE          (1U << 10)
+#define NXT_PERM_TIMER_DELETE          (1U << 11)
+#define NXT_PERM_TIMER_START           (1U << 12)
+#define NXT_PERM_TIMER_RESTART         (1U << 13)
+#define NXT_PERM_TIMER_STOP            (1U << 14)
+#define NXT_PERM_TIMER_CHANGE_PERIOD   (1U << 15)
+#define NXT_PERM_TIMER_QUERY           (1U << 16)
 
-#define NXT_PERM_ALL           \
-    (NXT_PERM_TASK_DELAY   |   \
-     NXT_PERM_TASK_CREATE  |   \
-     NXT_PERM_TASK_DELETE  |   \
-     NXT_PERM_TASK_CONTROL |   \
-     NXT_PERM_SYSTEM       |   \
-     NXT_PERM_TASK_SUSPEND |   \
-     NXT_PERM_TASK_RESUME  |   \
-     NXT_PERM_MUTEX_CREATE |   \
-     NXT_PERM_MUTEX_LOCK   |   \
-     NXT_PERM_MUTEX_UNLOCK)
+#define NXT_PERM_ALL                    \
+    (NXT_PERM_TASK_DELAY            |   \
+     NXT_PERM_TASK_CREATE           |   \
+     NXT_PERM_TASK_DELETE           |   \
+     NXT_PERM_TASK_CONTROL          |   \
+     NXT_PERM_SYSTEM                |   \
+     NXT_PERM_TASK_SUSPEND          |   \
+     NXT_PERM_TASK_RESUME           |   \
+     NXT_PERM_MUTEX_CREATE          |   \
+     NXT_PERM_MUTEX_LOCK            |   \
+     NXT_PERM_MUTEX_UNLOCK          |   \
+     NXT_PERM_TIMER_CREATE          |   \
+     NXT_PERM_TIMER_START           |   \
+     NXT_PERM_TIMER_RESTART         |   \
+     NXT_PERM_TIMER_STOP            |   \
+     NXT_PERM_TIMER_DELETE          |   \
+     NXT_PERM_TIMER_CHANGE_PERIOD   |   \
+     NXT_PERM_TIMER_QUERY)         
 
-#define NXT_PERM_USER_TASK     \
-    (NXT_PERM_TASK_DELAY   |   \
-     NXT_PERM_TASK_DELETE  |   \
-     NXT_PERM_TASK_SUSPEND |   \
-     NXT_PERM_TASK_RESUME  |   \
-     NXT_PERM_MUTEX_CREATE |   \
-     NXT_PERM_MUTEX_LOCK   |   \
-     NXT_PERM_MUTEX_UNLOCK)
+#define NXT_PERM_USER_TASK              \
+    (NXT_PERM_TASK_DELAY            |   \
+     NXT_PERM_TASK_DELETE           |   \
+     NXT_PERM_TASK_SUSPEND          |   \
+     NXT_PERM_TASK_RESUME           |   \
+     NXT_PERM_MUTEX_CREATE          |   \
+     NXT_PERM_MUTEX_LOCK            |   \
+     NXT_PERM_MUTEX_UNLOCK          |   \
+     NXT_PERM_TIMER_CREATE          |   \
+     NXT_PERM_TIMER_START           |   \
+     NXT_PERM_TIMER_RESTART         |   \
+     NXT_PERM_TIMER_STOP            |   \
+     NXT_PERM_TIMER_DELETE          |   \
+     NXT_PERM_TIMER_CHANGE_PERIOD   |   \
+     NXT_PERM_TIMER_QUERY)    
 
 /* =========================================================
  * SVC NUMBERS (HARDWARE EXCEPTION LEVEL)
@@ -124,6 +145,18 @@ typedef enum
     NXT_SYSCALL_MUTEX_CREATE,
     NXT_SYSCALL_MUTEX_LOCK,
     NXT_SYSCALL_MUTEX_UNLOCK,
+
+    /* -------------------------
+     * SW Timer
+     * ------------------------- */
+    NXT_SYSCALL_TIMER_CREATE,
+    NXT_SYSCALL_TIMER_DELETE,
+    NXT_SYSCALL_TIMER_START,
+    NXT_SYSCALL_TIMER_RESTART,
+    NXT_SYSCALL_TIMER_STOP,
+    NXT_SYSCALL_TIMER_CHANGE_PERIOD,
+    NXT_SYSCALL_TIMER_GET_STATUS,
+    NXT_SYSCALL_TIMER_GET_REMAINING,
 
     NXT_SYSCALL_MAX,
 
