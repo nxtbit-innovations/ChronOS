@@ -123,7 +123,7 @@ nxt_api_status_t nxt_task_resume(void *tcb)
 }
 
 /* =========================================================
- * TASK RESUME SYSCALL
+ * MUTEX CREATE
  * =========================================================
  */
 NXT_SECTION_USER_API
@@ -132,7 +132,7 @@ nxt_api_status_t nxt_mutex_create(void *mutex){
 }
 
 /* =========================================================
- * TASK RESUME SYSCALL
+ * MUTEX LOCK
  * =========================================================
  */
 NXT_SECTION_USER_API
@@ -141,10 +141,120 @@ nxt_api_status_t nxt_mutex_lock(void *mutex, uint32_t timeout) {
 }
 
 /* =========================================================
- * TASK RESUME SYSCALL
+ * MUTEX UNLOCK
  * =========================================================
  */
 NXT_SECTION_USER_API
 nxt_api_status_t nxt_mutex_unlock(void *mutex) {
     return nxt_syscall_mutex_unlock(mutex);
+}
+
+/* =========================================================
+ * TIMER CREATE
+ * =========================================================
+ */
+NXT_SECTION_USER_API
+nxt_api_status_t nxt_timer_create(
+        nxt_timer_t             *timer,
+        nxt_timer_mode_t         mode,
+        uint32_t                 period_tick,
+        nxt_timer_callback_t     callback,
+        void                    *argument)
+{
+
+    nxt_timer_create_params_t params;
+
+    params.timer       = timer;
+    params.mode        = mode;
+    params.period_tick = period_tick;
+    params.callback    = callback;
+    params.argument    = argument;
+
+    return nxt_syscall_timer_create(&params);
+}
+
+/* =========================================================
+ * TIMER DELETE
+ * =========================================================
+ */
+NXT_SECTION_USER_API
+nxt_api_status_t nxt_timer_delete(
+        nxt_timer_t *timer)
+{
+    return nxt_syscall_timer_delete(timer);
+}
+
+/* =========================================================
+ * TIMER START
+ * =========================================================
+ */
+NXT_SECTION_USER_API
+nxt_api_status_t nxt_timer_start(
+        nxt_timer_t *timer)
+{
+    return nxt_syscall_timer_start(timer);
+}
+
+/* =========================================================
+ * TIMER STOP
+ * =========================================================
+ */
+NXT_SECTION_USER_API
+nxt_api_status_t nxt_timer_stop(
+        nxt_timer_t *timer)
+{
+    return nxt_syscall_timer_stop(timer);
+}
+
+/* =========================================================
+ * TIMER RESTART
+ * =========================================================
+ */
+NXT_SECTION_USER_API
+nxt_api_status_t nxt_timer_restart(
+        nxt_timer_t *timer)
+{
+    return nxt_syscall_timer_restart(timer);
+}
+
+/* =========================================================
+ * TIMER CHANGE PERIOD
+ * =========================================================
+ */
+NXT_SECTION_USER_API
+nxt_api_status_t nxt_timer_change_period(
+        nxt_timer_t *timer,
+        uint32_t period_tick)
+{
+    return nxt_syscall_timer_change_period(
+                timer,
+                period_tick);
+}
+
+/* =========================================================
+ * TIMER GET STATE
+ * =========================================================
+ */
+NXT_SECTION_USER_API
+nxt_api_status_t nxt_timer_get_state(
+        nxt_timer_t *timer,
+        nxt_timer_state_t *state)
+{
+    return nxt_syscall_timer_get_state(
+                timer,
+                state);
+}
+
+/* =========================================================
+ * TIMER GET REMAINING
+ * =========================================================
+ */
+NXT_SECTION_USER_API
+nxt_api_status_t nxt_timer_get_remaining(
+        nxt_timer_t *timer,
+        uint32_t *remaining)
+{
+    return nxt_syscall_timer_get_remaining(
+                timer,
+                remaining);
 }

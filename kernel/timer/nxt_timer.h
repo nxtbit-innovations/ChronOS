@@ -160,6 +160,15 @@ typedef struct nxt_timer
 } nxt_timer_t;
 
 
+typedef struct 
+{
+    nxt_timer_t         *timer;
+    nxt_timer_mode_t     mode;
+    uint32_t             period_tick;
+    nxt_timer_callback_t callback;
+    void                *argument;
+} nxt_timer_create_params_t;
+
 /*
  * ============================================================================
  * Timer initialization
@@ -186,7 +195,7 @@ typedef struct nxt_timer
  *      User callback argument.
  *
  */
-nxt_kernel_status_t nxt_timer_init (
+nxt_kernel_status_t __nxt_internal_timer_create (
     nxt_timer_t             *timer,
     nxt_timer_mode_t         mode,
     uint32_t                 period_tick,
@@ -194,6 +203,16 @@ nxt_kernel_status_t nxt_timer_init (
     void                    *argument
 );
 
+/*
+ * ============================================================================
+ * Delete timer
+ * ============================================================================
+ *
+ * Stops the timer if it is currently running and returns the
+ * timer to the uninitialized state.
+ *
+ */
+nxt_kernel_status_t __nxt_internal_timer_delete(nxt_timer_t *timer);
 
 /*
  * ============================================================================
@@ -203,7 +222,7 @@ nxt_kernel_status_t nxt_timer_init (
  * Inserts timer timeout into timeout scheduler.
  *
  */
-nxt_kernel_status_t nxt_timer_start (nxt_timer_t *timer );
+nxt_kernel_status_t __nxt_internal_timer_start (nxt_timer_t *timer );
 
 
 /*
@@ -214,7 +233,7 @@ nxt_kernel_status_t nxt_timer_start (nxt_timer_t *timer );
  * Removes timer from timeout scheduler.
  *
  */
-nxt_kernel_status_t nxt_timer_stop (nxt_timer_t *timer );
+nxt_kernel_status_t __nxt_internal_timer_stop (nxt_timer_t *timer );
 
 
 /*
@@ -225,15 +244,48 @@ nxt_kernel_status_t nxt_timer_stop (nxt_timer_t *timer );
  * Stops and starts timer again.
  *
  */
-nxt_kernel_status_t nxt_timer_restart (nxt_timer_t *timer );
+nxt_kernel_status_t __nxt_internal_timer_restart (nxt_timer_t *timer );
 
+
+/*
+ * ============================================================================
+ * Change timer period
+ * ============================================================================
+ *
+ * Updates the timer period.
+ *
+ */
+nxt_kernel_status_t __nxt_internal_timer_change_period(nxt_timer_t *timer, uint32_t period_tick);
+
+/*
+ * ============================================================================
+ * Get timer state
+ * ============================================================================
+ *
+ * Returns the current timer state.
+ *
+ */
+nxt_timer_state_t __nxt_internal_timer_get_state( nxt_timer_t *timer);
+
+/*
+ * ============================================================================
+ * Get remaining time
+ * ============================================================================
+ *
+ * Returns the number of kernel ticks remaining until the timer
+ * expires.
+ *
+ * If the timer is stopped, zero is returned.
+ *
+ */
+uint32_t __nxt_internal_timer_get_remaining( nxt_timer_t *timer);
 
 /*
  * ============================================================================
  * Check timer active state
  * ============================================================================
  */
-bool nxt_timer_is_running (nxt_timer_t *timer );
+bool __nxt_internal_timer_is_running (nxt_timer_t *timer );
 
 
 #ifdef __cplusplus

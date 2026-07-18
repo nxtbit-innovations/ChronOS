@@ -210,6 +210,100 @@ nxt_api_status_t nxt_mutex_lock(void *mutex, uint32_t timeout);
  */
 nxt_api_status_t nxt_mutex_unlock(void *mutex);
 
+/**
+ * @brief Create a software timer.
+ *
+ * Creates a timer object.
+ *
+ * The timer is created in STOPPED state.
+ *
+ * @param timer Timer control block.
+ * @param mode One shot or periodic mode.
+ * @param period_tick Expiry period in kernel ticks.
+ * @param callback Function called when timer expires.
+ * @param argument User callback argument.
+ */
+nxt_api_status_t nxt_timer_create(
+        nxt_timer_t             *timer,
+        nxt_timer_mode_t         mode,
+        uint32_t                 period_tick,
+        nxt_timer_callback_t     callback,
+        void                    *argument
+);
+
+/**
+ * @brief Delete a timer.
+ *
+ * Stops timer and releases timer object.
+ *
+ * @param timer Timer object.
+ */
+nxt_api_status_t nxt_timer_delete(
+        nxt_timer_t *timer
+);
+
+/**
+ * @brief Start timer.
+ *
+ * @param timer Timer object.
+ */
+nxt_api_status_t nxt_timer_start(
+        nxt_timer_t *timer
+);
+
+/**
+ * @brief Stop timer.
+ *
+ * @param timer Timer object.
+ */
+nxt_api_status_t nxt_timer_stop(
+        nxt_timer_t *timer
+);
+
+/**
+ * @brief Restart timer.
+ *
+ * Stops and starts timer.
+ *
+ * @param timer Timer object.
+ */
+nxt_api_status_t nxt_timer_restart(
+        nxt_timer_t *timer
+);
+
+/**
+ * @brief Change timer period.
+ *
+ * @param timer Timer object. 
+ * @param period_tick New timer period.
+ */
+nxt_api_status_t nxt_timer_change_period(
+        nxt_timer_t *timer,
+        uint32_t period_tick
+);
+
+/**
+ * @brief Get timer state.
+ *
+ * @param timer Timer object. 
+ * @param state Output state.
+ */
+nxt_api_status_t nxt_timer_get_state(
+        nxt_timer_t *timer,
+        nxt_timer_state_t *state
+);
+
+/**
+ * @brief Get remaining timer ticks.
+ *
+ * @param timer Timer object. 
+ * @param remaining Remaining ticks.
+ */
+nxt_api_status_t nxt_timer_get_remaining(
+        nxt_timer_t *timer,
+        uint32_t *remaining
+);
+
 /* =========================================================
  * FUTURE EXTENSIONS (placeholders)
  * =========================================================

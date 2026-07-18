@@ -7,6 +7,7 @@ extern "C" {
 
 #include <stdint.h>
 #include "nxt_syscall_status.h"
+#include "nxt_timer.h"
 
 /* =========================================================
  * NXT SYSCALL ABSTRACTION LAYER
@@ -209,6 +210,7 @@ typedef struct
     };
 
     uint32_t  ret;
+    uint32_t  value;
     uint16_t  version;
     uint16_t  size;
     uint32_t  magic;
@@ -232,6 +234,7 @@ typedef struct
     uint32_t  privilege;
     uint32_t  permission;
 } nxt_task_create_params_t;
+
 
 /* =========================================================
  * ABI VALIDATION MAGIC
@@ -366,6 +369,99 @@ nxt_syscall_status_t nxt_syscall_mutex_lock(void *mutex, uint32_t timeout);
  * @return syscall status
  */
 nxt_syscall_status_t nxt_syscall_mutex_unlock(void *mutex);
+
+/**
+ * @brief Create a software timer.
+ *
+ * Initializes a timer object but does not start it.
+ *
+ * @param timer Timer control block.
+ * @param mode  One-shot or periodic mode.
+ * @param period_tick Timer expiry period in kernel ticks.
+ * @param callback Function called when timer expires.
+ * @param argument User argument passed to callback.
+ *
+ * @return syscall status
+ */
+nxt_syscall_status_t nxt_syscall_timer_create(
+    nxt_timer_create_params_t *params );
+
+/**
+ * @brief Delete a software timer.
+ *
+ * Stops the timer and invalidates the timer object.
+ *
+ * @param timer control block.
+ *
+ * @return syscall status
+ */
+nxt_syscall_status_t nxt_syscall_timer_delete(nxt_timer_t  *timer);
+
+/**
+ * @brief Start a software timer.
+ *
+ * @param timer Timer control block.
+ *
+ * @return syscall status
+ */
+nxt_syscall_status_t nxt_syscall_timer_start(nxt_timer_t  *timer);
+
+/**
+ * @brief Stop a running timer.
+ *
+ * @param timer Timer control block.
+ *
+ * @return syscall status
+ */
+nxt_syscall_status_t nxt_syscall_timer_stop(nxt_timer_t  *timer);
+
+/**
+ * @brief Restart timer.
+ *
+ * Stops and starts timer again.
+ *
+ * @param timer Timer control block.
+ *
+ * @return syscall status
+ */
+nxt_syscall_status_t nxt_syscall_timer_restart(nxt_timer_t  *timer);
+
+/**
+ * @brief Change timer period.
+ *
+ * If timer is running, it is restarted using
+ * the new period.
+ *
+ * @param timer Timer control block.
+ * @param period_tick New period.
+ *
+ * @return syscall status
+ */
+nxt_syscall_status_t nxt_syscall_timer_change_period(nxt_timer_t  *timer, uint32_t period_tick);
+
+/**
+ * @brief Get timer state.
+ *
+ * @param timer Timer control block. 
+ * @param state Output timer state.
+ *
+ * @return syscall status
+ */
+nxt_syscall_status_t nxt_syscall_timer_get_state(
+    nxt_timer_t  *timer, 
+    nxt_timer_state_t *state);
+
+/**
+ * @brief Get remaining ticks.
+ *
+ * @param timer Timer control block. 
+ * @param remaining Output remaining ticks.
+ *
+ * @return syscall status
+ */
+nxt_syscall_status_t nxt_syscall_timer_get_remaining(
+    nxt_timer_t *timer,
+    uint32_t *remaining );
 
 /* =========================================================
  * KERNEL BOOTSTRAP (SPECIAL SVC ENTRY ONLY)

@@ -11,6 +11,7 @@
 #include "nxt_api_section.h"
 #include "nxt_mutex.h"
 #include "nxt_timeout.h"
+#include "nxt_timer.h"
 
 /* =========================================================
  * INTERNAL KERNEL STATE
@@ -331,6 +332,191 @@ nxt_kernel_status_t nxt_kernel_mutex_unlock(nxt_syscall_req_t *req) {
     }
 
     return __nxt_internal_mutex_unlock(mutex);
+}
+
+/* =========================================================
+ * TIMER CREATE
+ * ========================================================= */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_timer_create(nxt_syscall_req_t *req) {
+
+    if (req == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    if (req->magic != NXT_SYSCALL_MAGIC)
+        return NXT_KERNEL_DENIED;
+
+    nxt_timer_create_params_t *params =
+        (nxt_timer_create_params_t *)req->args.a;
+
+    if (params == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    if (params->timer == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    return __nxt_internal_timer_create(
+        params->timer,
+        params->mode,
+        params->period_tick,
+        params->callback,
+        params->argument
+    );
+}
+
+/* =========================================================
+ * TIMER DELETE
+ * ========================================================= */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_timer_delete(nxt_syscall_req_t *req) {
+    nxt_timer_t *timer;
+
+    if (req == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    if (req->magic != NXT_SYSCALL_MAGIC)
+        return NXT_KERNEL_DENIED;
+
+    timer = (nxt_timer_t *)req->args.a;
+
+    if (timer == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    return __nxt_internal_timer_delete(timer);
+}
+
+/* =========================================================
+ * TIMER START
+ * ========================================================= */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_timer_start(nxt_syscall_req_t *req) {
+    nxt_timer_t *timer;
+
+    if (req == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    if (req->magic != NXT_SYSCALL_MAGIC)
+        return NXT_KERNEL_DENIED;
+
+    timer = (nxt_timer_t *)req->args.a;
+
+    if (timer == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    return __nxt_internal_timer_start(timer);
+}
+
+/* =========================================================
+ * TIMER RE-START
+ * ========================================================= */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_timer_restart(nxt_syscall_req_t *req) {
+    nxt_timer_t *timer;
+
+    if (req == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    if (req->magic != NXT_SYSCALL_MAGIC)
+        return NXT_KERNEL_DENIED;
+
+    timer = (nxt_timer_t *)req->args.a;
+
+    if (timer == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    return __nxt_internal_timer_restart(timer);
+}
+
+/* =========================================================
+ * TIMER STOP
+ * ========================================================= */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_timer_stop(nxt_syscall_req_t *req) {
+    nxt_timer_t *timer;
+
+    if (req == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    if (req->magic != NXT_SYSCALL_MAGIC)
+        return NXT_KERNEL_DENIED;
+
+    timer = (nxt_timer_t *)req->args.a;
+
+    if (timer == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    return __nxt_internal_timer_stop(timer);
+}
+
+/* =========================================================
+ * TIMER CHANGE PERIOD
+ * ========================================================= */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_timer_change_period(nxt_syscall_req_t *req) {
+    nxt_timer_t *timer;
+    uint32_t period;
+
+    if (req == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    if (req->magic != NXT_SYSCALL_MAGIC)
+        return NXT_KERNEL_DENIED;
+
+    timer  = (nxt_timer_t *)req->args.a;
+    period = req->args.b;
+
+    if (timer == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    return __nxt_internal_timer_change_period(
+                timer,
+                period);
+}
+
+/* =========================================================
+ * TIMER GET STATUS
+ * ========================================================= */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_timer_get_status(nxt_syscall_req_t *req) {
+    nxt_timer_t *timer;
+
+    if (req == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    if (req->magic != NXT_SYSCALL_MAGIC)
+        return NXT_KERNEL_DENIED;
+
+    timer = (nxt_timer_t *)req->args.a;
+
+    if (timer == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    req->value = __nxt_internal_timer_get_state(timer);
+
+    return NXT_KERNEL_OK;
+}
+
+/* =========================================================
+ * TIMER GET REMAINING
+ * ========================================================= */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_timer_get_remaining(nxt_syscall_req_t *req) {
+    nxt_timer_t *timer;
+
+    if (req == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    if (req->magic != NXT_SYSCALL_MAGIC)
+        return NXT_KERNEL_DENIED;
+
+    timer     = (nxt_timer_t *)req->args.a;
+
+    if (timer == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    req->value = __nxt_internal_timer_get_remaining(timer);
+
+    return NXT_KERNEL_OK;
 }
 
 /* =========================================================

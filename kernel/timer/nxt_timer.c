@@ -92,7 +92,7 @@ static void nxt_timer_timeout_handler (nxt_timeout_t *timeout ) {
     /* Periodic timer reload */
     if(timer->mode == NXT_TIMER_PERIODIC) {
 
-        nxt_timeout_start ( &timer->timeout,
+        nxt_timeout_insert ( &timer->timeout,
                             timer->period_tick);
 
         timer->state = NXT_TIMER_RUNNING;
@@ -107,7 +107,7 @@ static void nxt_timer_timeout_handler (nxt_timeout_t *timeout ) {
  * ============================================================================
  */
 NXT_SECTION_KERNEL
-nxt_kernel_status_t nxt_timer_init (
+nxt_kernel_status_t __nxt_internal_timer_create (
     nxt_timer_t             *timer,
     nxt_timer_mode_t         mode,
     uint32_t                 period_tick,
@@ -155,6 +155,29 @@ nxt_kernel_status_t nxt_timer_init (
     return NXT_KERNEL_OK;
 }
 
+/*
+ * ============================================================================
+ * Delete Timer
+ * ============================================================================
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t __nxt_internal_timer_delete(nxt_timer_t *timer)
+{
+    nxt_kernel_status_t status;
+
+    if (!nxt_timer_validate(timer)) {
+        return NXT_KERNEL_BAD_OBJECT;
+    }
+
+    status = __nxt_internal_timer_stop(timer);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+
+    timer->state = NXT_TIMER_STOPPED;
+
+    return NXT_KERNEL_OK;
+}
 
 /*
  * ============================================================================
@@ -162,7 +185,7 @@ nxt_kernel_status_t nxt_timer_init (
  * ============================================================================
  */
 NXT_SECTION_KERNEL
-nxt_kernel_status_t nxt_timer_start (nxt_timer_t *timer) {
+nxt_kernel_status_t __nxt_internal_timer_start (nxt_timer_t *timer) {
 
     uint32_t irq_state;
 
@@ -180,7 +203,7 @@ nxt_kernel_status_t nxt_timer_start (nxt_timer_t *timer) {
     }
 
     /* Insert into timeout subsystem */
-    nxt_timeout_start (
+    nxt_timeout_insert (
         &timer->timeout,
         timer->period_tick
     );
@@ -199,7 +222,7 @@ nxt_kernel_status_t nxt_timer_start (nxt_timer_t *timer) {
  * ============================================================================
  */
 NXT_SECTION_KERNEL
-nxt_kernel_status_t nxt_timer_stop (nxt_timer_t *timer) {
+nxt_kernel_status_t __nxt_internal_timer_stop (nxt_timer_t *timer) {
 
     uint32_t irq_state;
 
@@ -229,7 +252,7 @@ nxt_kernel_status_t nxt_timer_stop (nxt_timer_t *timer) {
  * ============================================================================
  */
 NXT_SECTION_KERNEL
-nxt_kernel_status_t nxt_timer_restart (nxt_timer_t *timer) {
+nxt_kernel_status_t __nxt_internal_timer_restart (nxt_timer_t *timer) {
 
     nxt_kernel_status_t status;
 
@@ -237,21 +260,95 @@ nxt_kernel_status_t nxt_timer_restart (nxt_timer_t *timer) {
         return NXT_KERNEL_BAD_OBJECT;
     }
 
-    status = nxt_timer_stop(timer);
+    status = __nxt_internal_timer_stop(timer);
     if(status != NXT_KERNEL_OK) {
         return status;
     }
 
-    return nxt_timer_start(timer);
+    return __nxt_internal_timer_start(timer);
 }
 
+/*
+ * ============================================================================
+ * Change Timer Period
+ * ============================================================================
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t __nxt_internal_timer_change_period(nxt_timer_t *timer, uint32_t period_tick)
+{
+    nxt_kernel_status_t status;
+
+    if (!nxt_timer_validate(timer)) {
+        return NXT_KERNEL_BAD_OBJECT;
+    }
+
+    if (period_tick == 0U) {
+        return NXT_KERNEL_INVALID_PARAM;
+    }
+
+    timer->period_tick = period_tick;
+
+    if (timer->state == NXT_TIMER_RUNNING)
+    {
+        status = __nxt_internal_timer_restart(timer);
+        if (status != NXT_KERNEL_OK)
+        {
+            return status;
+        }
+    }
+
+    return NXT_KERNEL_OK;
+}
+
+/*
+ * ============================================================================
+ * Get Timer State
+ * ============================================================================
+ */
+NXT_SECTION_KERNEL
+nxt_timer_state_t __nxt_internal_timer_get_state(nxt_timer_t *timer)
+{
+    if (!nxt_timer_validate(timer)) {
+        return NXT_TIMER_STOPPED;
+    }
+
+    return timer->state;
+}
+
+/*
+ * ============================================================================
+ * Get Remaining Time
+ * ============================================================================
+ */
+NXT_SECTION_KERNEL
+uint32_t __nxt_internal_timer_get_remaining(nxt_timer_t *timer)
+{
+    uint32_t now;
+
+    if (!nxt_timer_validate(timer)) {
+        return 0U;
+    }
+
+    if (timer->state != NXT_TIMER_RUNNING) {
+        return 0U;
+    }
+
+    now = nxt_kernel_get_tick();
+
+    /* Timeout expiry tick is maintained by the timeout subsystem */
+    if ((int32_t)(timer->timeout.expiry_tick - now) <= 0) {
+        return 0U;
+    }
+
+    return timer->timeout.expiry_tick - now;
+}
 
 /*
  * ============================================================================
  * Timer running state
  * ============================================================================
  */
-bool nxt_timer_is_running (nxt_timer_t *timer) {
+bool __nxt_internal_timer_is_running (nxt_timer_t *timer) {
 
     if(!nxt_timer_validate(timer)) {
         return false;

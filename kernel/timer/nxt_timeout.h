@@ -79,7 +79,8 @@ typedef enum
 {
     NXT_TIMEOUT_IDLE = 0, /* Timeout object is inactive */
     NXT_TIMEOUT_ACTIVE,   /* Timeout is inserted into timeout queue */
-    NXT_TIMEOUT_EXPIRED   /* Timeout expired */
+    NXT_TIMEOUT_EXPIRED,  /* Timeout expired */
+    NXT_TIMEOUT_STOPPED,  /* Timeout stopped */
 } nxt_timeout_state_t;
 
 

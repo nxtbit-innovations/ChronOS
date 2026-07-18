@@ -114,15 +114,16 @@ static const nxt_syscall_entry_t syscall_table[NXT_SYSCALL_MAX] =
     },
     [NXT_SYSCALL_TIMER_CREATE] = {
         .id = NXT_SYSCALL_TIMER_CREATE,
-        // .handler = nxt_kernel_timer_create,
+        .handler = nxt_kernel_timer_create,
         .privilege = NXT_PRIV_USER,
         .permissions = NXT_PERM_TIMER_CREATE,
         .arg_count = 1,
-        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE
+        .flags = NXT_SYSCALL_FLAG_BOOTSTRAP |
+                 NXT_SYSCALL_FLAG_USER_CALLABLE
     },
     [NXT_SYSCALL_TIMER_DELETE] = {
         .id = NXT_SYSCALL_TIMER_DELETE,
-        // .handler = nxt_kernel_timer_delete,
+        .handler = nxt_kernel_timer_delete,
         .privilege = NXT_PRIV_USER,
         .permissions = NXT_PERM_TIMER_DELETE,
         .arg_count = 1,
@@ -130,7 +131,7 @@ static const nxt_syscall_entry_t syscall_table[NXT_SYSCALL_MAX] =
     },
     [NXT_SYSCALL_TIMER_START] = {
         .id = NXT_SYSCALL_TIMER_START,
-        // .handler = nxt_kernel_timer_start,
+        .handler = nxt_kernel_timer_start,
         .privilege = NXT_PRIV_USER,
         .permissions = NXT_PERM_TIMER_START,
         .arg_count = 1,
@@ -138,7 +139,7 @@ static const nxt_syscall_entry_t syscall_table[NXT_SYSCALL_MAX] =
     },
     [NXT_SYSCALL_TIMER_RESTART] = {
         .id = NXT_SYSCALL_TIMER_RESTART,
-        // .handler = nxt_kernel_timer_restart,
+        .handler = nxt_kernel_timer_restart,
         .privilege = NXT_PRIV_USER,
         .permissions = NXT_PERM_TIMER_RESTART,
         .arg_count = 1,
@@ -146,7 +147,7 @@ static const nxt_syscall_entry_t syscall_table[NXT_SYSCALL_MAX] =
     },
     [NXT_SYSCALL_TIMER_STOP] = {
         .id = NXT_SYSCALL_TIMER_STOP,
-        // .handler = nxt_kernel_timer_stop,
+        .handler = nxt_kernel_timer_stop,
         .privilege = NXT_PRIV_USER,
         .permissions = NXT_PERM_TIMER_STOP,
         .arg_count = 1,
@@ -154,7 +155,7 @@ static const nxt_syscall_entry_t syscall_table[NXT_SYSCALL_MAX] =
     },
     [NXT_SYSCALL_TIMER_CHANGE_PERIOD] = {
         .id = NXT_SYSCALL_TIMER_CHANGE_PERIOD,
-        // .handler = nxt_kernel_timer_change_period,
+        .handler = nxt_kernel_timer_change_period,
         .privilege = NXT_PRIV_USER,
         .permissions = NXT_PERM_TIMER_CHANGE_PERIOD,
         .arg_count = 1,
@@ -162,7 +163,7 @@ static const nxt_syscall_entry_t syscall_table[NXT_SYSCALL_MAX] =
     },
     [NXT_SYSCALL_TIMER_GET_STATUS] = {
         .id = NXT_SYSCALL_TIMER_GET_STATUS,
-        // .handler = nxt_kernel_timer_get_status,
+        .handler = nxt_kernel_timer_get_status,
         .privilege = NXT_PRIV_USER,
         .permissions = NXT_PERM_TIMER_QUERY,
         .arg_count = 1,
@@ -170,7 +171,7 @@ static const nxt_syscall_entry_t syscall_table[NXT_SYSCALL_MAX] =
     },
     [NXT_SYSCALL_TIMER_GET_REMAINING] = {
         .id = NXT_SYSCALL_TIMER_GET_REMAINING,
-        // .handler = nxt_kernel_timer_get_remaining,
+        .handler = nxt_kernel_timer_get_remaining,
         .privilege = NXT_PRIV_USER,
         .permissions = NXT_PERM_TIMER_QUERY,
         .arg_count = 1,

@@ -163,6 +163,74 @@ nxt_kernel_status_t nxt_kernel_mutex_lock(nxt_syscall_req_t *req);
 nxt_kernel_status_t nxt_kernel_mutex_unlock(nxt_syscall_req_t *req);
 
 /* =========================================================
+ * Software Timer
+ * ========================================================= */
+/**
+ * @brief Create a software timer.
+ *
+ * Creates and initializes a software timer object.
+ * The timer remains in the stopped state until started.
+ */
+nxt_kernel_status_t nxt_kernel_timer_create(nxt_syscall_req_t *req);
+
+/**
+ * @brief Delete a software timer.
+ *
+ * Stops the timer if it is currently running and
+ * releases all kernel resources associated with it.
+ */
+nxt_kernel_status_t nxt_kernel_timer_delete(nxt_syscall_req_t *req);
+
+/**
+ * @brief Start a software timer.
+ *
+ * Starts a previously created timer. The timer begins
+ * counting from its configured period.
+ */
+nxt_kernel_status_t nxt_kernel_timer_start(nxt_syscall_req_t *req);
+
+/**
+ * @brief Restart a software timer.
+ *
+ * Stops the timer if it is active and restarts it
+ * using its configured period.
+ */
+nxt_kernel_status_t nxt_kernel_timer_restart(nxt_syscall_req_t *req);
+
+/**
+ * @brief Stop a software timer.
+ *
+ * Stops a running timer without deleting the timer object.
+ * The timer may be started again later.
+ */
+nxt_kernel_status_t nxt_kernel_timer_stop(nxt_syscall_req_t *req);
+
+/**
+ * @brief Change the timer period.
+ *
+ * Updates the timer expiration period. If the timer is
+ * currently running, the new period takes effect according
+ * to the implementation policy.
+ */
+nxt_kernel_status_t nxt_kernel_timer_change_period(nxt_syscall_req_t *req);
+
+/**
+ * @brief Retrieve the current timer state.
+ *
+ * Returns the current state of the specified timer,
+ * such as running or stopped.
+ */
+nxt_kernel_status_t nxt_kernel_timer_get_status(nxt_syscall_req_t *req);
+
+/**
+ * @brief Retrieve the remaining timer duration.
+ *
+ * Returns the number of ticks remaining until the timer
+ * expires. If the timer is stopped, zero is returned.
+ */
+nxt_kernel_status_t nxt_kernel_timer_get_remaining(nxt_syscall_req_t *req);
+
+/* =========================================================
  * DEFAULT CALL
  * ========================================================= */
 /**

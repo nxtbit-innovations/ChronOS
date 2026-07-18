@@ -190,3 +190,104 @@ nxt_syscall_status_t nxt_syscall_mutex_unlock(void *mutex) {
     nxt_syscall_invoke(&req);
     return (nxt_syscall_status_t)req.ret;
 }
+
+NXT_SECTION_SYSCALL
+nxt_syscall_status_t nxt_syscall_timer_create(
+    nxt_timer_create_params_t *params) {
+    nxt_syscall_req_t req;
+
+    NXT_SYSCALL_REQ_INIT(&req, NXT_SYSCALL_TIMER_CREATE);
+    req.args.a = (uint32_t)params;
+
+    nxt_syscall_invoke(&req);
+    return (nxt_syscall_status_t)req.ret;  
+}
+
+NXT_SECTION_SYSCALL
+nxt_syscall_status_t nxt_syscall_timer_delete(nxt_timer_t  *timer) {
+    nxt_syscall_req_t req;
+
+    NXT_SYSCALL_REQ_INIT(&req, NXT_SYSCALL_TIMER_DELETE);
+    req.args.a = (uint32_t)timer;
+
+    nxt_syscall_invoke(&req);
+    return (nxt_syscall_status_t)req.ret;    
+}
+
+NXT_SECTION_SYSCALL
+nxt_syscall_status_t nxt_syscall_timer_start(nxt_timer_t  *timer) {
+    nxt_syscall_req_t req;
+
+    NXT_SYSCALL_REQ_INIT(&req, NXT_SYSCALL_TIMER_START);
+    req.args.a = (uint32_t)timer;
+
+    nxt_syscall_invoke(&req);
+    return (nxt_syscall_status_t)req.ret;   
+}
+
+NXT_SECTION_SYSCALL
+nxt_syscall_status_t nxt_syscall_timer_stop(nxt_timer_t  *timer) {
+    nxt_syscall_req_t req;
+
+    NXT_SYSCALL_REQ_INIT(&req, NXT_SYSCALL_TIMER_STOP);
+    req.args.a = (uint32_t)timer;
+
+    nxt_syscall_invoke(&req);
+    return (nxt_syscall_status_t)req.ret;   
+}
+
+NXT_SECTION_SYSCALL
+nxt_syscall_status_t nxt_syscall_timer_restart(nxt_timer_t  *timer) {
+    nxt_syscall_req_t req;
+
+    NXT_SYSCALL_REQ_INIT(&req, NXT_SYSCALL_TIMER_RESTART);
+    req.args.a = (uint32_t)timer;
+
+    nxt_syscall_invoke(&req);
+    return (nxt_syscall_status_t)req.ret;   
+}
+
+NXT_SECTION_SYSCALL
+nxt_syscall_status_t nxt_syscall_timer_change_period(
+    nxt_timer_t  *timer, 
+    uint32_t period_tick) {
+    nxt_syscall_req_t req;
+
+    NXT_SYSCALL_REQ_INIT(&req, NXT_SYSCALL_TIMER_CHANGE_PERIOD);
+    req.args.a = (uint32_t)timer;
+    req.args.b = period_tick;
+
+    nxt_syscall_invoke(&req);
+    return (nxt_syscall_status_t)req.ret; 
+}
+
+NXT_SECTION_SYSCALL
+nxt_syscall_status_t nxt_syscall_timer_get_state(
+    nxt_timer_t  *timer, 
+    nxt_timer_state_t *state) {
+    nxt_syscall_req_t req;
+
+    NXT_SYSCALL_REQ_INIT(&req, NXT_SYSCALL_TIMER_GET_STATUS);
+    req.args.a = (uint32_t)timer;
+
+    nxt_syscall_invoke(&req);
+
+    *state = req.value;
+
+    return (nxt_syscall_status_t)req.ret; 
+}
+
+NXT_SECTION_SYSCALL
+nxt_syscall_status_t nxt_syscall_timer_get_remaining(
+    nxt_timer_t *timer,
+    uint32_t *remaining ) {
+    nxt_syscall_req_t req;
+
+    NXT_SYSCALL_REQ_INIT(&req, NXT_SYSCALL_TIMER_GET_REMAINING);
+    req.args.a = (uint32_t)timer;
+
+    nxt_syscall_invoke(&req);
+
+    *remaining = req.value;
+    return (nxt_syscall_status_t)req.ret; 
+}
