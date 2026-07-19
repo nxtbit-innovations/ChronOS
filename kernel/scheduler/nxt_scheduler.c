@@ -28,24 +28,33 @@
  * ============================================================================
  */
 #include "nxt_scheduler.h"
+#include "nxt_scheduler_policy.h"
 
 #include "nxt_priority.h"
-#include "nxt_scheduler_policy.h"
-#include "nxt_list.h"
-#include "nxt_port.h"
+
 #include "nxt_tcb.h"
+#include "nxt_list.h"
 #include "nxt_config.h"
+
+#include "nxt_port.h"
+
 #include "nxt_debug.h"
 #include "nxt_stack.h"
 #include "nxt_panic.h"
-#include "nxt_mutex.h"
 
 #include <stddef.h>
 #include <string.h>
 
-/* ============================================================================
- * Scheduler Global Object
- * ============================================================================ */
+/*
+ * ============================================================================
+ * Scheduler Control Object
+ * ============================================================================
+ *
+ * Single scheduler instance.
+ *
+ * Future SMP: This can become: scheduler_cpu[CPU_ID]
+ *
+ */
 static nxt_scheduler_control_t g_scheduler;
 
 /* These pointers are accessed by architecture specific
@@ -70,7 +79,18 @@ nxt_tcb_t volatile *nxt_next_tcb    = NULL;
  * Internal Function Prototypes
  * ============================================================================
  */
-static bool nxt_scheduler_has_ready_tasks(void);
+static bool 
+nxt_scheduler_has_ready_tasks(void);
+
+static int32_t 
+nxt_scheduler_highest_ready_priority(void);
+
+static void    
+nxt_scheduler_ready_insert(nxt_tcb_t *tcb);
+
+static void    
+nxt_scheduler_ready_remove(nxt_tcb_t *tcb);
+
 
 /* ============================================================================
  * Scheduler Initialization
@@ -90,22 +110,29 @@ void nxt_scheduler_init(void)
 {
     memset(&g_scheduler,0,sizeof(g_scheduler));
 
+    /* Initialize ready queues. */
     for (int i = 0; i < NXT_MAX_PRIORITY; i++) {
         nxt_list_init(&g_scheduler.ready_list[i]);
     }
 
+    /* Initialize blocked queues. */
     nxt_list_init(&g_scheduler.delayed_list);
     nxt_list_init(&g_scheduler.suspended_list);
 
-    g_scheduler.state = NXT_SCHEDULER_INITIALIZED;
-
+    /* Initialize scheduler state. */
+    g_scheduler.state        = NXT_SCHEDULER_INITIALIZED;
     g_scheduler.ready_bitmap = 0u;
-    g_scheduler.next_tcb    = NULL;
-    g_scheduler.current_tcb = NULL;
-    g_scheduler.idle_tcb    = NULL;
+    g_scheduler.next_tcb     = NULL;
+    g_scheduler.current_tcb  = NULL;
+    g_scheduler.idle_tcb     = NULL;
 
+    /* Initialize port visible pointers. */
     nxt_current_tcb = NULL;
     nxt_next_tcb    = NULL;
+
+    /* Initialize selected policy. */
+    nxt_scheduler_policy_init();
+
 }
 
 /* ============================================================================
@@ -122,17 +149,17 @@ void nxt_scheduler_start(void)
 
     if (!nxt_scheduler_has_ready_tasks())
         return;
+    
+    /* Let scheduling policy decide. */
+    selected = nxt_scheduler_policy_select_next();
 
-    for (int p = NXT_MAX_PRIORITY - 1; p >= 0; p--) {
-        if (g_scheduler.ready_list[p].head != NULL) {
-            selected =
-                NXT_CONTAINER_OF(g_scheduler.ready_list[p].head, nxt_tcb_t, ready_node);
-            break;
-        }
+    if(selected == NULL) {
+        /* No task available. Idle task should run. */
+        selected = g_scheduler.idle_tcb;
+
+        if(selected == NULL)
+            return;
     }
-
-    if (selected == NULL)
-        return;
 
     selected->state         = NXT_TASK_RUNNING;
     g_scheduler.current_tcb = selected;
@@ -164,11 +191,18 @@ nxt_tcb_t* nxt_scheduler_get_current(void)
  * ============================================================================
  */
 bool nxt_scheduler_is_running(void){
-    if (g_scheduler.state == NXT_SCHEDULER_RUNNING)
-        return true;
-    return false;
+    return (g_scheduler.state == NXT_SCHEDULER_RUNNING);
 }
 
+/**
+ * @brief Process task time slice.
+ *
+ * The scheduler does not decide
+ * what happens when the slice expires.
+ *
+ * Policy decides.
+ *
+ */
 void nxt_scheduler_update_time_slice(void)
 {
     nxt_tcb_t *current = nxt_scheduler_get_current();
@@ -176,23 +210,23 @@ void nxt_scheduler_update_time_slice(void)
     if (current == NULL)
         return;
 
-    /* Only rotate when there is another task
-       at the same priority. */
-    if (g_scheduler.ready_list[current->priority].size <= 1)
+    /* No time slicing required. Example: Fixed priority scheduler */
+    if(current->time_quota == 0)
         return;
 
-    if (--current->time_slice == 0)
-    {
-        current->state = NXT_TASK_READY; 
+    /* Up time_slice value */
+    if(current->time_slice > 0)
+        current->time_slice--;
+
+    if (current->time_slice == 0) {
+
+        /* Reload timeslice */
         current->time_slice = current->time_quota;
 
-        /* Move current task to end of ready queue */
-        nxt_list_remove(&g_scheduler.ready_list[current->priority],
-                        &current->ready_node);
+        /* perform policy time slice expired logic*/
+        nxt_scheduler_policy_time_slice_expired();
 
-        nxt_list_push_back(&g_scheduler.ready_list[current->priority],
-                           &current->ready_node);
-
+        /* Request context switch */
         nxt_scheduler_schedule();
     }
 }
@@ -217,8 +251,6 @@ void nxt_scheduler_schedule(void)
     if (prev != NULL){
         /* Update stack usage statistics */
         nxt_stack_update_usage(prev);
-        uint32_t used;
-        used = nxt_stack_get_usage(prev); // testing
 
         /* Check stack corruption */
         if (nxt_stack_check_overflow(prev) != NXT_KERNEL_OK)
@@ -227,10 +259,12 @@ void nxt_scheduler_schedule(void)
         /* CPU statistics */
         nxt_cpu_stats_task_switch_out(prev);
 
+        /* Running task returns to READY. */
         if (prev->state == NXT_TASK_RUNNING)
             prev->state = NXT_TASK_READY;
     }
     
+    /* Activate next task */
     next->state = NXT_TASK_RUNNING;
     nxt_cpu_stats_task_switch_in(next);
 
@@ -249,6 +283,7 @@ void nxt_scheduler_schedule(void)
 
     nxt_kernel_exit_critical(irq_state);
 
+    /* Trigger architecture switch. */
     nxt_trigger_context_switch();
 }
 
@@ -284,7 +319,7 @@ static bool nxt_scheduler_has_ready_tasks(void)
  * @retval -1
  *     No READY task.
  */
-static int32_t  nxt_scheduler_highest_ready_priority(void)
+static int32_t nxt_scheduler_highest_ready_priority(void)
 {
     for (int p = NXT_MAX_PRIORITY - 1; p >= 0; p--)
     {
@@ -354,8 +389,7 @@ static inline void nxt_scheduler_ready_remove(nxt_tcb_t *tcb)
         &g_scheduler.ready_list[tcb->priority],
         &tcb->ready_node);
 
-    if (g_scheduler.ready_list[tcb->priority].head == NULL)
-    {
+    if (g_scheduler.ready_list[tcb->priority].head == NULL) {
         READY_CLR(tcb->priority);
     }
 }
@@ -421,6 +455,8 @@ nxt_kernel_status_t nxt_scheduler_add_task(nxt_tcb_t *tcb)
 
     /* Initialize Round Robin time slice. */
     tcb->time_slice = tcb->time_quota;  
+
+    nxt_scheduler_policy_task_ready(tcb);
 
     return NXT_KERNEL_OK;
 }
@@ -510,6 +546,8 @@ void nxt_scheduler_block_current(void)
 
     /* Mark blocked */
     current->state = NXT_TASK_BLOCKED;
+
+    nxt_scheduler_policy_task_block(current);
 
     /* Select next task */
     nxt_scheduler_schedule();
@@ -640,6 +678,8 @@ void nxt_scheduler_delete_task(nxt_tcb_t *tcb)
     {
         return;
     }
+
+    nxt_scheduler_policy_task_remove(tcb);
 
     (void)nxt_scheduler_remove_task(tcb);
 

@@ -18,7 +18,7 @@
 #define NXT_CONFIG_PREEMPTIVE              1
 
 /* Round Robin for equal priority tasks */
-#define NXT_CONFIG_ROUND_ROBIN            1
+// #define NXT_CONFIG_ROUND_ROBIN            1
 
 /* Time slice (SysTick count) */
 #define NXT_CONFIG_TIME_SLICE_TICKS      10U
