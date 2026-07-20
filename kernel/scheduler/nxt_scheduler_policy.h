@@ -6,6 +6,7 @@ extern "C" {
 #endif
 
 #include "nxt_tcb.h"
+#include "nxt_config.h"
 
 /* =========================================================
  * NXT RTOS Scheduler Policies
@@ -45,78 +46,116 @@ extern "C" {
  * Scheduler Policy Types
  * ========================================================= */
 
-/*
- * ============================================================================
- * Scheduler Policy Types
- * ============================================================================
+/**
+ * @brief Fixed Priority Scheduler.
+ *
+ * Behavior:
+ *      - Highest priority READY task always executes.
+ *      - No automatic time slicing.
+ * Characteristics:
+ *      Advantages:
+ *          - Deterministic
+ *          - Very low overhead
+ *          - Suitable for hard real-time systems
+ *      Limitations:
+ *          - Lower priority starvation possible
  */
+#define NXT_SCHED_POLICY_FIXED_PRIORITY        0U
+
+/**
+ * @brief Pure Round Robin Scheduler.
+ *
+ * Behavior:
+ *      - All tasks share CPU equally.
+ *      - Task priority is ignored.
+ *      - Tasks rotate after time slice expiration.
+ * Characteristics:
+ *      Advantages:
+ *          - Simple
+ *          - Fair CPU distribution
+ *      Limitations:
+ *          - Cannot guarantee task importance
+ */
+#define NXT_SCHED_POLICY_ROUND_ROBIN           1U
+
 
 
 /**
- * @brief Scheduler algorithm type.
+ * @brief Priority Round Robin Scheduler.
+ *
+ * Default NxtCore-SRT scheduler.
+ *
+ * Behavior:
+ *      1. Highest priority READY queue is selected.
+ *      2. Tasks with the same priority execute using
+ *         Round Robin time slicing.
+ * Characteristics:
+ *      Advantages:
+ *          - Good embedded RTOS default
+ *          - Supports task priorities
+ *          - Provides fairness among equal priority tasks
+ *      Limitations:
+ *          - Lower priority starvation possible
  */
-typedef enum
-{
+#define NXT_SCHED_POLICY_PRIORITY_RR             2U
 
-    /**
-     * Fixed priority preemptive scheduling.
-     * Highest priority READY task always runs.
-     */
-    NXT_SCHED_POLICY_FIXED_PRIORITY = 0,
 
-    /**
-     * Pure Round Robin.
-     * Priority is ignored.
-     */
-    NXT_SCHED_POLICY_ROUND_ROBIN,
 
-    /**
-     * Priority based Round Robin. Highest priority queue wins.
-     * Same priority tasks rotate.
-     * default policy.
-     */
-    NXT_SCHED_POLICY_PRIORITY_RR,
+/**
+ * @brief Earliest Deadline First Scheduler.
+ *
+ * Future implementation.
+ *
+ * Behavior:
+ *      - Task with nearest deadline executes first.
+ * Intended for:
+ *      - Hard real-time applications
+ *      - Deadline based scheduling
+ */
+#define NXT_SCHED_POLICY_EDF                     3U
 
-    /**
-     * Earliest Deadline First.
-     * Task with earliest deadline executes.
-     *
-     * Future.
-     *
-     */
-    NXT_SCHED_POLICY_EDF,
 
-    /**
-     * Rate Monotonic Scheduling.
-     * Shorter period = higher priority.
-     *
-     * Future.
-     *
-     */
-    NXT_SCHED_POLICY_RMS,
 
-    /**
-     * Priority aging scheduler.
-     *
-     * Waiting tasks gain priority
-     * to prevent starvation.
-     *
-     * Future.
-     *
-     */
-    NXT_SCHED_POLICY_AGING,
+/**
+ * @brief Rate Monotonic Scheduler.
+ *
+ * Future implementation.
+ *
+ * Behavior:
+ *      - Task with shortest execution period receives
+ *        highest priority.
+ * Intended for:
+ *      - Periodic real-time tasks
+ */
+#define NXT_SCHED_POLICY_RMS                     4U
 
-    /**
-     * Fair scheduler.
-     *
-     * Similar concept to Linux CFS.
-     *
-     * Future.
-     *
-     */
-    NXT_SCHED_POLICY_FAIR
 
-} nxt_scheduler_policy_type_t;
+/**
+ * @brief Priority Aging Scheduler.
+ *
+ * Future implementation.
+ *
+ * Behavior:
+ *      - Waiting tasks gradually increase priority.
+ * Purpose:
+ *      - Prevent starvation
+ *      - Improve fairness
+ */
+#define NXT_SCHED_POLICY_AGING                   5U
+
+
+/**
+ * @brief Fair Scheduler.
+ *
+ * Future implementation.
+ *
+ * Similar concept:
+ *      - Linux Completely Fair Scheduler (CFS)
+ * Behavior:
+ *      - Tasks receive CPU time based on fairness accounting.
+ *
+ */
+#define NXT_SCHED_POLICY_FAIR                    6U
 
 /*
  * ============================================================================

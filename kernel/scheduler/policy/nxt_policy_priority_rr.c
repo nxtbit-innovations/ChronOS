@@ -68,6 +68,8 @@
 #include "nxt_scheduler.h"
 #include "nxt_tcb.h"
 
+#if (NXT_CONFIG_SCHEDULER_POLICY == NXT_SCHED_POLICY_PRIORITY_RR)
+
 /*
  * ============================================================================
  * Internal Functions
@@ -262,3 +264,5 @@ nxt_policy_priority_rr =
     .tick               = nxt_policy_priority_rr_tick,
     .time_slice_expired = nxt_policy_priority_rr_time_slice_expired
 };
+
+#endif

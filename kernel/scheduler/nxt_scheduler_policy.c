@@ -1,5 +1,4 @@
 #include "nxt_scheduler_policy.h"
-#include "nxt_config.h"
 
 /*
  * ============================================================================
@@ -17,7 +16,13 @@
  * External Policy Implementations
  * ============================================================================
  */
-#if (NXT_CONFIG_SCHEDULER_POLICY == NXT_SCHED_POLICY_FIXED_PRIORITY) && 0
+
+ /* Default scheduler policy */
+#ifndef NXT_CONFIG_SCHEDULER_POLICY
+#define NXT_CONFIG_SCHEDULER_POLICY NXT_SCHED_POLICY_PRIORITY_RR
+#endif
+
+#if (NXT_CONFIG_SCHEDULER_POLICY == NXT_SCHED_POLICY_FIXED_PRIORITY)
 
 NXT_POLICY_DECLARE(nxt_policy_fixed_priority);
 NXT_POLICY_SELECT(nxt_policy_fixed_priority);
@@ -36,6 +41,11 @@ NXT_POLICY_SELECT(nxt_policy_round_robin);
 
 NXT_POLICY_DECLARE(nxt_policy_edf);
 NXT_POLICY_SELECT(nxt_policy_edf);
+
+#elif (NXT_CONFIG_SCHEDULER_POLICY == NXT_SCHED_POLICY_RMS) 
+
+NXT_POLICY_DECLARE(nxt_policy_rms);
+NXT_POLICY_SELECT(nxt_policy_rms);
 
 #else
 #error "Unknown scheduler policy"
