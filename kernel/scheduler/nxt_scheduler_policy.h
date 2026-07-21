@@ -144,18 +144,6 @@ extern "C" {
 #define NXT_SCHED_POLICY_AGING                   5U
 
 
-/**
- * @brief Fair Scheduler.
- *
- * Future implementation.
- *
- * Similar concept:
- *      - Linux Completely Fair Scheduler (CFS)
- * Behavior:
- *      - Tasks receive CPU time based on fairness accounting.
- *
- */
-#define NXT_SCHED_POLICY_FAIR                    6U
 
 /*
  * ============================================================================

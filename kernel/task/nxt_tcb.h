@@ -69,6 +69,16 @@ typedef struct nxt_tcb
      * ----------------------------------------------------- */
     uint32_t wake_tick;
 
+    /*----------------------------------------------------------
+     * Real-Time Scheduling
+     *---------------------------------------------------------*/
+    uint32_t release_time;      /* Release time of current job. */
+    uint32_t relative_deadline; /* Relative deadline. */
+    uint32_t absolute_deadline; /* Absolute deadline. EDF scheduler uses this field. */
+    uint32_t period;            /* Task execution period. RMS/ EDF */
+    uint32_t execution_time;    /* Worst-case execution time. */
+    uint32_t remaining_budget;  /* Remaining execution budget. */
+
     /* -----------------------------------------------------
      * Intrusive list nodes (EMBEDDED - correct RTOS design)
      * ----------------------------------------------------- */

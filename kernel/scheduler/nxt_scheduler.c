@@ -566,6 +566,19 @@ void nxt_scheduler_ready_task( nxt_tcb_t *task)
 }
 
 /* =========================================================
+ * Get Ready Queue
+ * ========================================================= */
+nxt_list_t *nxt_scheduler_get_ready_queue(uint32_t priority)
+{
+    if (priority >= NXT_MAX_PRIORITY)
+    {
+        return NULL;
+    }
+
+    return &g_scheduler.ready_list[priority];
+}
+
+/* =========================================================
  * Delay timeout expiry
  * ========================================================= */
 void nxt_scheduler_unblock_delay_task(nxt_tcb_t *tcb)

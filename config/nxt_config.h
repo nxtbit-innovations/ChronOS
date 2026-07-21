@@ -12,7 +12,8 @@
 /* =========================================================
  * Scheduler Policy Selection
  * ========================================================= */
-#define NXT_CONFIG_SCHEDULER_POLICY     NXT_SCHED_POLICY_PRIORITY_RR
+// #define NXT_CONFIG_SCHEDULER_POLICY     NXT_SCHED_POLICY_PRIORITY_RR
+#define NXT_CONFIG_SCHEDULER_POLICY    NXT_SCHED_POLICY_EDF
 
 /* Scheduler Mode */
 #define NXT_CONFIG_PREEMPTIVE              1

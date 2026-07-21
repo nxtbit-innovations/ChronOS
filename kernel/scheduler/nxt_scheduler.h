@@ -244,6 +244,12 @@ void nxt_scheduler_update_timeout(uint32_t cur_tick);
  */
 nxt_tcb_t* nxt_scheduler_get_current(void);
 
+/**
+ * @brief Get ready task list
+ *
+ * @return Ready task list for the priority
+ */
+nxt_list_t *nxt_scheduler_get_ready_queue(uint32_t priority);
 
 /**
  * @brief Select highest priority task.

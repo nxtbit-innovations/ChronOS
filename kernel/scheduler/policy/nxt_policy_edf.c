@@ -137,12 +137,37 @@ static void nxt_policy_edf_init(void)
 
 static nxt_tcb_t *nxt_policy_edf_select_next(void)
 {
-    /*
-     * TODO:
-     * Replace with EDF selection algorithm.
-     */
+  nxt_tcb_t *selected = NULL;
 
-    return nxt_scheduler_pick_highest_ready();
+    for (uint32_t p = 0; p < NXT_MAX_PRIORITY; p++)
+    {
+        nxt_list_t *queue = nxt_scheduler_get_ready_queue(p);
+
+        nxt_list_node_t *node = queue->head;
+
+        while (node != NULL)
+        {
+            nxt_tcb_t *task =
+                NXT_CONTAINER_OF(node,
+                                 nxt_tcb_t,
+                                 ready_node);
+
+            if (selected == NULL)
+            {
+                selected = task;
+            }
+            else if ((int32_t)
+                     (task->absolute_deadline -
+                      selected->absolute_deadline) < 0)
+            {
+                selected = task;
+            }
+
+            node = node->next;
+        }
+    }
+
+    return selected;
 }
 
 /*
@@ -160,7 +185,12 @@ static nxt_tcb_t *nxt_policy_edf_select_next(void)
 
 static void nxt_policy_edf_task_ready(nxt_tcb_t *task)
 {
-    (void)task;
+    if (task == NULL)
+        return;
+
+    task->absolute_deadline =
+        task->release_time +
+        task->relative_deadline;
 }
 
 /*
@@ -217,6 +247,14 @@ static void nxt_policy_edf_task_remove(nxt_tcb_t *task)
 
 static void nxt_policy_edf_tick(void)
 {
+    nxt_tcb_t *current = nxt_scheduler_get_current();
+
+    if (current == NULL)
+        return;
+
+    if (current->remaining_budget > 0) {
+        current->remaining_budget--;
+    }
 }
 
 /*
