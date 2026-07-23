@@ -64,6 +64,12 @@ extern "C" {
 #define NXT_SECTION_SYSCALL_TABLE \
     __attribute__((section(".nxt_syscall_table")))
 
+/*
+ * Constant syscall table section
+ */
+#define NXT_SECTION_TRACE  \
+    __attribute__((section(".nxt_trace")))
+
 /* ============================================================
  * FORCE INLINE HELPERS (optional)
  * ============================================================

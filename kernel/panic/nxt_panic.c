@@ -5,7 +5,6 @@
  * ========================================================= */
 
 #include "nxt_panic.h"
-#include "nxt_debug.h"
 #include "stm32f401xe.h"
 #include "core_cm4.h"
 #include "nxt_kernel.h"
@@ -55,17 +54,17 @@ static void nxt_panic_dump_stack(uint32_t *sp)
 
     uint32_t addr = (uint32_t)sp;
 
-    nxt_debug_event(NXT_EVT_DEBUG_MEM_ADDR, addr, DWT->CYCCNT);
+    // nxt_debug_event(NXT_EVT_DEBUG_MEM_ADDR, addr, DWT->CYCCNT);
 
     for (int i = 0; i < NXT_PANIC_STACK_DUMP_SIZE; i++)
     {
         uint32_t word = sp[i];
 
-        nxt_debug_event(
-            NXT_EVT_DEBUG_MEM_DATA,
-            i,
-            word
-        );
+        // nxt_debug_event(
+        //     NXT_EVT_DEBUG_MEM_DATA,
+        //     i,
+        //     word
+        // );
     }
 }
 #endif

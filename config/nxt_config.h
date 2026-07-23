@@ -12,8 +12,7 @@
 /* =========================================================
  * Scheduler Policy Selection
  * ========================================================= */
-// #define NXT_CONFIG_SCHEDULER_POLICY     NXT_SCHED_POLICY_PRIORITY_RR
-#define NXT_CONFIG_SCHEDULER_POLICY    NXT_SCHED_POLICY_EDF
+#define NXT_CONFIG_SCHEDULER_POLICY     NXT_SCHED_POLICY_PRIORITY_RR
 
 /* Scheduler Mode */
 #define NXT_CONFIG_PREEMPTIVE              1
@@ -28,4 +27,14 @@
 #define NXT_CONFIG_MAX_PRIORITY           8U
 
 /* Enable idle task */
-#define NXT_CONFIG_USE_IDLE_TASK          1
+#define NXT_CONFIG_USE_IDLE_TASK          1u
+
+/* Trace Enabled */
+#define NXT_CONFIG_TRACE_ENABLE           1U
+
+/* Enable ITM events */
+#define NXT_CONFIG_TRACE_ITM              1u
+
+/* DWT use for timestamp */
+#define NXT_CONFIG_TRACE_TIMESTAMP_DWT    1U
+

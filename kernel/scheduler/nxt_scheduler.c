@@ -38,7 +38,6 @@
 
 #include "nxt_port.h"
 
-#include "nxt_debug.h"
 #include "nxt_stack.h"
 #include "nxt_panic.h"
 
@@ -170,11 +169,11 @@ void nxt_scheduler_start(void)
 
     nxt_cpu_stats_task_switch_in(selected);
     
-    nxt_debug_event(
-        NXT_EVT_SCHEDULER_START,
-        (uint32_t)selected,
-        0
-    );
+    // nxt_debug_event(
+    //     NXT_EVT_SCHEDULER_START,
+    //     (uint32_t)selected,
+    //     0
+    // );
 }
 
 /* =========================================================
@@ -268,9 +267,9 @@ void nxt_scheduler_schedule(void)
     next->state = NXT_TASK_RUNNING;
     nxt_cpu_stats_task_switch_in(next);
 
-    nxt_debug_event(NXT_EVT_TASK_SWITCH,
-                (uint32_t)prev,
-                (uint32_t)next);
+    // nxt_debug_event(NXT_EVT_TASK_SWITCH,
+    //             (uint32_t)prev,
+    //             (uint32_t)next);
 
     
 

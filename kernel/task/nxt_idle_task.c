@@ -9,10 +9,9 @@
 
 #include "nxt_task.h"
 #include "nxt_cpu_stats.h"
-#include "nxt_debug.h"
 #include "nxt_api.h"
-#include "stm32f401xe.h"
-#include "core_cm4.h"
+#include "nxt_trace.h"
+#include "nxt_port.h"
 
 /*----------------------------------------------------------------------------
  * Internal Kernel Objects
@@ -55,10 +54,15 @@ static void nxt_idle_task(void *arg)
         nxt_idle_hook();
 
         /*--------------------------------------------------------------
+         * Event Trace
+         *-------------------------------------------------------------*/
+        nxt_trace_flush();
+
+        /*--------------------------------------------------------------
          * Future extensions
          *-------------------------------------------------------------*/
 
-        __WFI();
+        // nxt_port_wfi();
         /*
          * Deferred task cleanup
          * Deferred ISR processing

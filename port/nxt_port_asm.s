@@ -5,12 +5,19 @@
 
 .extern nxt_current_tcb
 .extern nxt_nxt_tcb
+.extern nxt_panic_hardfault_handler_c
 
 .global SVC_Handler 
 .type SVC_Handler,%function
 
 .global PendSV_Handler
 .type PendSV_Handler,%function
+
+.global HardFault_Handler
+.type HardFault_Handler,%function
+
+.global nxt_start_first_task
+.type   nxt_start_first_task, %function
 
 SVC_Handler:
     /* Preserve the original EXC_RETURN and pass it to C */
@@ -80,3 +87,47 @@ PendSV_Handler:
     bx lr
 
 .size PendSV_Handler, .-PendSV_Handler
+
+HardFault_Handler:
+    tst lr, #4      // check EXC_RETURN bit 2
+    ite eq 
+    mrseq r0, msp   // if 0 -> MSP
+    mrsne r0, psp   // if 1 -> PSP
+    b nxt_panic_hardfault_handler_c
+
+.size HardFault_Handler, .-HardFault_Handler
+
+nxt_start_first_task:
+    /* -----------------------------------------------------
+    * Load current TCB pointer
+    * ----------------------------------------------------- */
+    ldr r0, =nxt_current_tcb
+    ldr r0, [r0]
+
+    /* -----------------------------------------------------
+    * Load SP from TCB->sp (offset 0)
+    * ----------------------------------------------------- */
+    ldr r1, [r0]          /* r1 = tcb->sp */
+
+    /* -----------------------------------------------------
+    * Restore R4-R11 from task stack
+    * ----------------------------------------------------- */
+    ldmia r1!, {r4-r11}
+
+    /* -----------------------------------------------------
+    * Update PSP
+    * ----------------------------------------------------- */
+    msr psp, r1
+
+    /* -----------------------------------------------------
+    * Switch to PSP (thread mode)
+    * ----------------------------------------------------- */
+    movs r2, #2
+    msr control, r2
+    isb
+
+    /* -----------------------------------------------------
+    * Return to thread mode (EXC_RETURN)
+    * ----------------------------------------------------- */
+    ldr lr, =0xFFFFFFFD
+    bx lr

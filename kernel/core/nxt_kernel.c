@@ -5,13 +5,13 @@
 #include "nxt_api.h"
 #include "stm32f401xe.h"
 #include "nxt_task.h"
-#include "nxt_debug.h"
 #include "nxt_cpu_stats.h"
 #include "nxt_idle_task.h"
 #include "nxt_api_section.h"
 #include "nxt_mutex.h"
 #include "nxt_timeout.h"
 #include "nxt_timer.h"
+#include "nxt_trace.h"
 
 /* =========================================================
  * INTERNAL KERNEL STATE
@@ -93,6 +93,8 @@ void nxt_kernel_start(void)
     
     /* Update kernel state */
     g_nxt_kernel_state = NXT_KERNEL_STARTED;
+
+    nxt_port_trace_init();
 
     /* start first task: This function should not return */
     nxt_syscall_start_bootstrap();
@@ -402,6 +404,8 @@ nxt_kernel_status_t nxt_kernel_timer_start(nxt_syscall_req_t *req) {
 
     if (timer == NULL)
         return NXT_KERNEL_INVALID_PARAM;
+    
+    nxt_trace_enable();
 
     return __nxt_internal_timer_start(timer);
 }
@@ -536,11 +540,12 @@ void nxt_kernel_tick(void)
     uint32_t state = nxt_kernel_enter_critical();
 
     nxt_tick++;
-    nxt_debug_event(NXT_EVT_TICK, nxt_tick, 0);
     nxt_scheduler_policy_tick();
     nxt_scheduler_update_delays(nxt_tick);
     nxt_scheduler_update_time_slice();
     nxt_timeout_tick();
+
+    NXTRACE_EVENT(NXT_TRACE_EVENT_TICK, NULL, 0, 0);
 
     nxt_kernel_exit_critical(state);
 }
