@@ -38,3 +38,8 @@
 /* DWT use for timestamp */
 #define NXT_CONFIG_TRACE_TIMESTAMP_DWT    1U
 
+/*Maximum ITM wait cycles. */
+#define NXT_CONFIG_TRACE_ITM_TIMEOUT     1000U
+
+#define NXT_CONFIG_TRACE_BACKEND          2u
+

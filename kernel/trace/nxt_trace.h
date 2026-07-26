@@ -151,7 +151,7 @@ typedef enum
 
  */
 
-typedef struct
+typedef struct __attribute__((packed))
 {
     /* Event identifier */
     uint16_t event_id;

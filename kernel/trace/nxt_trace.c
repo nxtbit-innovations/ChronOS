@@ -27,12 +27,14 @@
 
 
 #include "nxt_trace.h"
+#include "nxt_trace_backend.h"
+
 #include "nxt_api_section.h"
 #include "nxt_kernel.h"
 #include "nxt_port.h"
 #include "nxt_object.h"
-#include <string.h>
 
+#include <string.h>
 
 /*
  * ============================================================================
@@ -41,18 +43,17 @@
  */
 
 #ifndef NXT_CONFIG_TRACE_BUFFER_SIZE
-#define NXT_CONFIG_TRACE_BUFFER_SIZE   256
+#define NXT_CONFIG_TRACE_BUFFER_SIZE     256U
 #endif
 
+#ifndef NXT_CONFIG_TRACE_CRITICAL
+#define NXT_CONFIG_TRACE_CRITICAL        1
+#endif
 
 /*
  * ============================================================================
  * Internal Trace Buffer
  * ============================================================================
- *
- * Static allocation.
- *
- * No malloc().
  */
 
 NXT_SECTION_TRACE
@@ -110,19 +111,14 @@ nxt_trace_buffer_push(
  * ============================================================================
  * Initialize
  * ============================================================================
- *
- * Initialize:
- *      - Buffer
- *      - State
- *
  */
 void nxt_trace_init(void) {
 
     memset(trace_buffer, 0, sizeof(trace_buffer));
 
-    trace_buffer_ctrl.write_index = 0;
-    trace_buffer_ctrl.read_index  = 0;
-    trace_buffer_ctrl.count       = 0;
+    memset(&trace_buffer_ctrl, 0, sizeof(trace_buffer_ctrl));
+
+    nxt_trace_backend_init();
 
     trace_state = NXT_TRACE_DISABLED;
 }
@@ -206,6 +202,8 @@ void nxt_trace_event(
 
     nxt_trace_event_t packet;
 
+    /* Clear event. */
+    memset( &packet, 0, sizeof(packet));
 
     packet.event_id  = (uint16_t)event;
     packet.timestamp = nxt_trace_get_timestamp();
@@ -258,7 +256,7 @@ void nxt_trace_flush(void)
 
 #if NXT_CONFIG_TRACE_ITM
 
-        nxt_port_trace_write(
+        nxt_trace_backend_write(
             (uint8_t *)&event,
             sizeof(event));
 
@@ -266,7 +264,6 @@ void nxt_trace_flush(void)
     }
 
 #endif
-
 }
 
 

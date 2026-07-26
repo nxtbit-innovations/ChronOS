@@ -75,6 +75,7 @@ void nxt_kernel_init(void)
     nxt_timeout_init();
     nxt_cpu_stats_init();
     nxt_port_init();   // PendSV priority setup, etc.
+    nxt_trace_init();
     
     g_nxt_kernel_state = NXT_KERNEL_INITIALIZED;
     nxt_idle_task_create();
@@ -94,7 +95,7 @@ void nxt_kernel_start(void)
     /* Update kernel state */
     g_nxt_kernel_state = NXT_KERNEL_STARTED;
 
-    nxt_port_trace_init();
+    nxt_trace_enable();
 
     /* start first task: This function should not return */
     nxt_syscall_start_bootstrap();

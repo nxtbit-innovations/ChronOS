@@ -26,6 +26,9 @@ target_sources(nxtCore
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/timer/nxt_timer.c
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/mutex/nxt_mutex.c
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/trace/nxt_trace.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/trace/nxt_trace_backend.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/trace/nxt_trace_itm.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/trace/nxt_trace_rtt.c
 
     # =========================
     # Syscall Layer

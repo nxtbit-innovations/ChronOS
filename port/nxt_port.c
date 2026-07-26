@@ -48,7 +48,7 @@
 /*
  * SWO output frequency.
  */
-#define NXT_PORT_SWO_BAUDRATE            (2000000UL)
+#define NXT_PORT_SWO_BAUDRATE            (20000000UL)
 
 /*
  * ITM stimulus port used by NxTrace.
@@ -98,6 +98,8 @@ void nxt_port_trace_init(void)
 {
 #if NXT_CONFIG_TRACE_ENABLE
 
+    SystemCoreClockUpdate();
+
     /*
      * Enable CoreSight trace subsystem.
      */
@@ -132,19 +134,19 @@ void nxt_port_trace_init(void)
      */
     TPI->FFCR = 0x00000100U;
 
-#ifdef ITM_LAR
     /*
      * Unlock ITM.
      */
     ITM->LAR = 0xC5ACCE55U;
-#endif
+
 
     /*
      * Enable ITM.
      */
     ITM->TCR =
           ITM_TCR_ITMENA_Msk
-        | ITM_TCR_TSENA_Msk;
+        | ITM_TCR_TSENA_Msk
+        | ITM_TCR_SWOENA_Msk;
 
     /*
      * Enable stimulus port.
@@ -176,25 +178,28 @@ void nxt_port_trace_write(
 
 #if NXT_CONFIG_TRACE_ITM
 
+    uint32_t timeout;;
+
     if(data == NULL)
+        return;
+
+    /* Only transmit if ITM is enabled. */
+    if((ITM->TCR & ITM_TCR_ITMENA_Msk) == 0U)
         return;
 
     for(uint32_t i = 0; i < length; i++)
     {
-        /*
-         * Only transmit if ITM is enabled.
-         */
-        if((ITM->TCR & ITM_TCR_ITMENA_Msk) == 0U)
-            return;
+        timeout = NXT_CONFIG_TRACE_ITM_TIMEOUT;
 
-        /*
-         * Wait until stimulus port becomes ready.
-         */
-        while(ITM->PORT[NXT_PORT_TRACE_ITM_PORT].u32 == 0U)
-        {
+        /* Wait until stimulus port becomes ready. */
+        while(ITM->PORT[NXT_PORT_TRACE_ITM_PORT].u32 == 0U) {
+            timeout--;
+            if(timeout == 0U)
+                continue; /* Drop the byte */
         }
 
-        ITM->PORT[NXT_PORT_TRACE_ITM_PORT].u8 = data[i];
+        /* Write byte */
+        ITM->PORT[NXT_PORT_TRACE_ITM_PORT].u8 = 'A';//data[i];
     }
 
 #else
