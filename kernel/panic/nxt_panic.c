@@ -5,10 +5,12 @@
  * ========================================================= */
 
 #include "nxt_panic.h"
+#include "nxt_tcb.h"
 #include "stm32f401xe.h"
 #include "core_cm4.h"
 #include "nxt_kernel.h"
 #include "nxt_scheduler.h"
+#include "nxt_trace.h"
 
 static volatile nxt_panic_info_t g_panic;
 static volatile bool             g_panic_active = false;
@@ -130,6 +132,15 @@ void nxt_panic_from_exception(nxt_panic_reason_t reason,
     }
 
     capture_fault_registers((nxt_fault_regs_t *)&g_panic.fault);
+
+
+    NXTRACE_EVENT(
+        NXT_TRACE_EVENT_PANIC,
+        NULL,
+        reason,
+        (uint32_t)&g_panic
+    );
+
 
 #if NXT_DEBUG_ENABLE
     nxt_debug_event(NXT_EVT_DEBUG_EVENT_PANIC, reason, ctx ? ctx->pc : 0);

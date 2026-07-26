@@ -40,6 +40,7 @@
 
 #include "nxt_stack.h"
 #include "nxt_panic.h"
+#include "nxt_trace.h"
 
 #include <stddef.h>
 #include <string.h>
@@ -267,9 +268,12 @@ void nxt_scheduler_schedule(void)
     next->state = NXT_TASK_RUNNING;
     nxt_cpu_stats_task_switch_in(next);
 
-    // nxt_debug_event(NXT_EVT_TASK_SWITCH,
-    //             (uint32_t)prev,
-    //             (uint32_t)next);
+    NXTRACE_EVENT(
+        NXT_TRACE_EVENT_TASK_SWITCH,
+        &next->obj_header,
+        prev ? prev->obj_header.id : 0,
+        next->obj_header.id
+    );
 
     
 

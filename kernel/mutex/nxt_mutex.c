@@ -20,6 +20,7 @@
 #include "nxt_object.h"
 #include "nxt_api_section.h"
 #include "nxt_kernel.h"
+#include "nxt_trace.h"
 
 /* =========================================================
  * INTERNAL MUTEX VALIDATION
@@ -118,6 +119,13 @@ static void nxt_mutex_timeout_cb(nxt_timeout_t *timeout)
         tcb->pending_syscall->ret = NXT_KERNEL_TIMEOUT;
         tcb->pending_syscall = NULL;
     }
+
+    NXTRACE_EVENT(
+        NXT_TRACE_EVENT_MUTEX_TIMEOUT,
+        &mutex->obj_header,
+        tcb->obj_header.id,
+        NXT_KERNEL_TIMEOUT
+    );
 
     /* Clear wait information */
     nxt_mutex_clear_wait_state(tcb);

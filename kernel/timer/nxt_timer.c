@@ -27,6 +27,7 @@
 #include "nxt_object.h"
 #include "nxt_timeout.h"
 #include "nxt_api_section.h"
+#include "nxt_trace.h"
 
 
 /*
@@ -63,7 +64,7 @@ static bool nxt_timer_validate (nxt_timer_t *timer ) {
  *
  */
 NXT_SECTION_KERNEL
-static void nxt_timer_timeout_handler (nxt_timeout_t *timeout ) {
+static void nxt_timer_timeout_callback (nxt_timeout_t *timeout ) {
 
     nxt_timer_t *timer;
 
@@ -84,8 +85,19 @@ static void nxt_timer_timeout_handler (nxt_timeout_t *timeout ) {
     /* Mark stopped first */
     timer->state = NXT_TIMER_STOPPED;
 
+    NXTRACE_EVENT_OBJECT(
+        NXT_TRACE_EVENT_TIMER_EXPIRE,
+        &timer->obj_header
+    );
+
     /* Execute user callback */
     if(timer->callback != NULL) {
+    
+        NXTRACE_EVENT_OBJECT(
+            NXT_TRACE_EVENT_TIMER_CALLBACK,
+            &(timer->obj_header)
+        );
+
         timer->callback(timer->argument);
     }
 
@@ -96,6 +108,11 @@ static void nxt_timer_timeout_handler (nxt_timeout_t *timeout ) {
                             timer->period_tick);
 
         timer->state = NXT_TIMER_RUNNING;
+
+        NXTRACE_EVENT_OBJECT(
+            NXT_TRACE_EVENT_TIMER_START,
+            &timer->obj_header
+        );
     }
 
 }
@@ -144,7 +161,7 @@ nxt_kernel_status_t __nxt_internal_timer_create (
 
     /* Initialize timeout object */
     timer->timeout.owner    = timer;
-    timer->timeout.callback =  nxt_timer_timeout_handler;
+    timer->timeout.callback =  nxt_timer_timeout_callback;
 
     timer->mode        = mode;
     timer->state       = NXT_TIMER_STOPPED;

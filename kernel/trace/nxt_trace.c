@@ -219,8 +219,11 @@ void nxt_trace_event(
     packet.param0 = p0;
     packet.param1 = p1;
 
+    uint32_t state = nxt_kernel_enter_critical();
     /* Store event. */
     nxt_trace_buffer_push(&packet);
+
+    nxt_kernel_exit_critical(state);
 
 #else
 

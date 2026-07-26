@@ -47,7 +47,7 @@
  */
 
 #ifndef NXT_TRACE_RTT_BUFFER_SIZE
-#define NXT_TRACE_RTT_BUFFER_SIZE     4096U
+#define NXT_TRACE_RTT_BUFFER_SIZE     (24U * 256U)
 #endif
 
 #ifndef NXT_TRACE_RTT_ID 
@@ -149,42 +149,49 @@ static bool nxt_trace_rtt_write(
         const uint8_t *data,
         uint32_t length) {
 
-    uint32_t written = 0U;
-
     if(data == NULL || length == 0U) {
         return false;
     }
 
-    while(written < length) {
-        uint32_t write = nxt_rtt_buffer.write;
-        uint32_t next  = write + 1U;
+    uint32_t free;
+    uint32_t write = nxt_rtt_buffer.write;
+    uint32_t read  = nxt_rtt_buffer.read;
 
-        if(next >= nxt_rtt_buffer.size) {
-            next = 0U;
-        }
-
-        /* Buffer full. */
-        if(next == nxt_rtt_buffer.read) {
-            nxt_rtt_buffer.dropped += (length-written);
-            break;
-        }
-
-        /*  Copy byte. */
-        nxt_rtt_buffer.buffer[write] = data[written];
-
-        /*
-         * Ensure memory write completes
-         * before publishing index.
-         */
-        // __DMB();
-
-        nxt_rtt_buffer.write = next;
-
-        written++;
-
+    if(write >= read) {
+        free = nxt_rtt_buffer.size - (write - read)  - 1U;
+    }
+    else {
+        free = read - write - 1U;
     }
 
-    return (written == length);
+    if(length > free) {
+        nxt_rtt_buffer.dropped += length;
+        return false;
+    }
+
+    uint32_t first = nxt_rtt_buffer.size - write;
+    if(first >= length) {
+        memcpy(&nxt_rtt_buffer.buffer[write], data, length);
+
+        write += length;
+        if(write >= nxt_rtt_buffer.size) {
+            write = 0;
+        }
+    }
+    else {
+
+        memcpy(&nxt_rtt_buffer.buffer[write], data, first);
+        memcpy(&nxt_rtt_buffer.buffer[0], &data[first], length-first);
+
+        write = length-first;
+    }
+
+    /* Publish new write index */
+    // __DMB();
+
+    nxt_rtt_buffer.write = write;
+
+    return true;
 }
 
 /*
@@ -321,7 +328,7 @@ static void nxt_trace_rtt_flush(void)
     if(!nxt_rtt_control.status.enabled) {
         return;
     }
-    
+
    /* Process commands received from host debugger. */
     nxt_trace_rtt_process_command();
 }

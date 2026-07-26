@@ -76,6 +76,8 @@ void nxt_kernel_init(void)
     nxt_cpu_stats_init();
     nxt_port_init();   // PendSV priority setup, etc.
     nxt_trace_init();
+
+    NXTRACE_EVENT_SIMPLE(NXT_TRACE_EVENT_KERNEL_INIT);
     
     g_nxt_kernel_state = NXT_KERNEL_INITIALIZED;
     nxt_idle_task_create();
@@ -97,6 +99,8 @@ void nxt_kernel_start(void)
 
     nxt_trace_enable();
 
+    NXTRACE_EVENT_SIMPLE(NXT_TRACE_EVENT_KERNEL_START);
+
     /* start first task: This function should not return */
     nxt_syscall_start_bootstrap();
 
@@ -116,6 +120,8 @@ void nxt_kernel_start(void)
 NXT_SECTION_KERNEL
 nxt_kernel_status_t nxt_kernel_task_create(nxt_syscall_req_t *req)
 {
+    nxt_kernel_status_t status;
+
     if (req == NULL)
         return NXT_KERNEL_INVALID_PARAM;
 
@@ -138,7 +144,9 @@ nxt_kernel_status_t nxt_kernel_task_create(nxt_syscall_req_t *req)
     //     return NXT_KERNEL_PERMISSION_DENIED;
     // }
 
-    return __nxt_internal_task_create(
+    nxt_tcb_t *tcb = (nxt_tcb_t *)params->tcb;
+
+    status =  __nxt_internal_task_create(
         params->tcb,
         params->entry,
         params->arg,
@@ -148,6 +156,9 @@ nxt_kernel_status_t nxt_kernel_task_create(nxt_syscall_req_t *req)
         params->privilege,
         params->permission
     );
+
+    NXTRACE_OBJECT_SUCCESS(status, NXT_TRACE_EVENT_TASK_CREATE, &(tcb->obj_header));
+    return status;
 }
 
 /* =========================================================
@@ -177,6 +188,8 @@ nxt_kernel_status_t nxt_kernel_task_suspend(nxt_syscall_req_t *req){
     /*validate task state here later */
     nxt_scheduler_suspend_task(tcb);
 
+    NXTRACE_EVENT_OBJECT(NXT_TRACE_EVENT_TASK_SUSPEND, &(tcb->obj_header));
+
     return NXT_KERNEL_OK;
 }
 
@@ -197,6 +210,8 @@ nxt_kernel_status_t nxt_kernel_task_resume(nxt_syscall_req_t *req){
 
     /*validate task state here later */
     nxt_scheduler_resume_task(tcb);
+
+    NXTRACE_EVENT_OBJECT(NXT_TRACE_EVENT_TASK_RESUME, &(tcb->obj_header));
 
     return NXT_KERNEL_OK;
 }
@@ -246,7 +261,10 @@ nxt_kernel_status_t nxt_kernel_task_delay(nxt_syscall_req_t *req){
 
     uint32_t wake_time = nxt_tick + ticks;
 
+    nxt_tcb_t *tcb = nxt_scheduler_get_current();
+
     nxt_scheduler_delay_current_task(wake_time);
+    NXTRACE_EVENT(NXT_TRACE_EVENT_TASK_BLOCK, &(tcb->obj_header), wake_time, 0);
 
     return NXT_KERNEL_OK;
 }
@@ -272,6 +290,8 @@ nxt_kernel_status_t nxt_kernel_mutex_create(nxt_syscall_req_t *req) {
         return NXT_KERNEL_INVALID_PARAM;
     }
 
+    NXTRACE_EVENT_OBJECT(NXT_TRACE_EVENT_MUTEX_CREATE, &(mutex->obj_header));
+
     return __nxt_internal_mutex_init(mutex);
 }
 
@@ -283,6 +303,7 @@ nxt_kernel_status_t nxt_kernel_mutex_lock(nxt_syscall_req_t *req) {
     nxt_mutex_t *mutex;
     uint32_t     timeout;
     nxt_tcb_t   *current;
+    nxt_kernel_status_t status;
 
     if (req == NULL) {
         return NXT_KERNEL_NULL_PTR;
@@ -310,7 +331,11 @@ nxt_kernel_status_t nxt_kernel_mutex_lock(nxt_syscall_req_t *req) {
      */
     current->pending_syscall = req;
 
-    return __nxt_internal_mutex_lock(mutex, timeout);
+    status = __nxt_internal_mutex_lock(mutex, timeout);
+
+    NXTRACE_OBJECT_SUCCESS(status, NXT_TRACE_EVENT_MUTEX_LOCK, &(mutex->obj_header));
+
+    return status;
 }
 
 /* =========================================================
@@ -319,6 +344,7 @@ nxt_kernel_status_t nxt_kernel_mutex_lock(nxt_syscall_req_t *req) {
 NXT_SECTION_KERNEL
 nxt_kernel_status_t nxt_kernel_mutex_unlock(nxt_syscall_req_t *req) {
     nxt_mutex_t *mutex;
+    nxt_kernel_status_t status;
 
     if (req == NULL) {
         return NXT_KERNEL_NULL_PTR;
@@ -334,7 +360,10 @@ nxt_kernel_status_t nxt_kernel_mutex_unlock(nxt_syscall_req_t *req) {
         return NXT_KERNEL_INVALID_PARAM;
     }
 
-    return __nxt_internal_mutex_unlock(mutex);
+    status = __nxt_internal_mutex_unlock(mutex);
+    NXTRACE_OBJECT_SUCCESS(status, NXT_TRACE_EVENT_MUTEX_UNLOCK, &(mutex->obj_header));
+
+    return status;
 }
 
 /* =========================================================
@@ -342,6 +371,7 @@ nxt_kernel_status_t nxt_kernel_mutex_unlock(nxt_syscall_req_t *req) {
  * ========================================================= */
 NXT_SECTION_KERNEL
 nxt_kernel_status_t nxt_kernel_timer_create(nxt_syscall_req_t *req) {
+    nxt_kernel_status_t status;
 
     if (req == NULL)
         return NXT_KERNEL_INVALID_PARAM;
@@ -358,13 +388,18 @@ nxt_kernel_status_t nxt_kernel_timer_create(nxt_syscall_req_t *req) {
     if (params->timer == NULL)
         return NXT_KERNEL_INVALID_PARAM;
 
-    return __nxt_internal_timer_create(
+    status = __nxt_internal_timer_create(
         params->timer,
         params->mode,
         params->period_tick,
         params->callback,
         params->argument
     );
+
+    nxt_timer_t *timer = params->timer;
+    NXTRACE_OBJECT_SUCCESS(status, NXT_TRACE_EVENT_TIMER_CREATE, &(timer->obj_header));
+
+    return status;
 }
 
 /* =========================================================
@@ -373,6 +408,7 @@ nxt_kernel_status_t nxt_kernel_timer_create(nxt_syscall_req_t *req) {
 NXT_SECTION_KERNEL
 nxt_kernel_status_t nxt_kernel_timer_delete(nxt_syscall_req_t *req) {
     nxt_timer_t *timer;
+    nxt_kernel_status_t status;
 
     if (req == NULL)
         return NXT_KERNEL_INVALID_PARAM;
@@ -385,7 +421,10 @@ nxt_kernel_status_t nxt_kernel_timer_delete(nxt_syscall_req_t *req) {
     if (timer == NULL)
         return NXT_KERNEL_INVALID_PARAM;
 
-    return __nxt_internal_timer_delete(timer);
+    status = __nxt_internal_timer_delete(timer);
+    NXTRACE_OBJECT_SUCCESS(status, NXT_TRACE_EVENT_TIMER_DELETE, &(timer->obj_header));
+
+    return status;
 }
 
 /* =========================================================
@@ -394,6 +433,7 @@ nxt_kernel_status_t nxt_kernel_timer_delete(nxt_syscall_req_t *req) {
 NXT_SECTION_KERNEL
 nxt_kernel_status_t nxt_kernel_timer_start(nxt_syscall_req_t *req) {
     nxt_timer_t *timer;
+    nxt_kernel_status_t status;
 
     if (req == NULL)
         return NXT_KERNEL_INVALID_PARAM;
@@ -406,9 +446,10 @@ nxt_kernel_status_t nxt_kernel_timer_start(nxt_syscall_req_t *req) {
     if (timer == NULL)
         return NXT_KERNEL_INVALID_PARAM;
     
-    nxt_trace_enable();
+    status=  __nxt_internal_timer_start(timer);
+    NXTRACE_OBJECT_SUCCESS(status, NXT_TRACE_EVENT_TIMER_START, &(timer->obj_header));
 
-    return __nxt_internal_timer_start(timer);
+    return status;
 }
 
 /* =========================================================
@@ -417,6 +458,7 @@ nxt_kernel_status_t nxt_kernel_timer_start(nxt_syscall_req_t *req) {
 NXT_SECTION_KERNEL
 nxt_kernel_status_t nxt_kernel_timer_restart(nxt_syscall_req_t *req) {
     nxt_timer_t *timer;
+    nxt_kernel_status_t status;
 
     if (req == NULL)
         return NXT_KERNEL_INVALID_PARAM;
@@ -429,7 +471,10 @@ nxt_kernel_status_t nxt_kernel_timer_restart(nxt_syscall_req_t *req) {
     if (timer == NULL)
         return NXT_KERNEL_INVALID_PARAM;
 
-    return __nxt_internal_timer_restart(timer);
+    status = __nxt_internal_timer_restart(timer);
+    NXTRACE_OBJECT_SUCCESS(status, NXT_TRACE_EVENT_TIMER_RESTART, &(timer->obj_header));
+
+    return status;
 }
 
 /* =========================================================
@@ -438,6 +483,7 @@ nxt_kernel_status_t nxt_kernel_timer_restart(nxt_syscall_req_t *req) {
 NXT_SECTION_KERNEL
 nxt_kernel_status_t nxt_kernel_timer_stop(nxt_syscall_req_t *req) {
     nxt_timer_t *timer;
+    nxt_kernel_status_t status;
 
     if (req == NULL)
         return NXT_KERNEL_INVALID_PARAM;
@@ -450,7 +496,10 @@ nxt_kernel_status_t nxt_kernel_timer_stop(nxt_syscall_req_t *req) {
     if (timer == NULL)
         return NXT_KERNEL_INVALID_PARAM;
 
-    return __nxt_internal_timer_stop(timer);
+    status = __nxt_internal_timer_stop(timer);
+    NXTRACE_OBJECT_SUCCESS(status, NXT_TRACE_EVENT_TIMER_STOP, &(timer->obj_header));
+
+    return status;
 }
 
 /* =========================================================
@@ -546,7 +595,8 @@ void nxt_kernel_tick(void)
     nxt_scheduler_update_time_slice();
     nxt_timeout_tick();
 
-    NXTRACE_EVENT(NXT_TRACE_EVENT_TICK, NULL, 0, 0);
+    if (nxt_tick % 1000 == 0)
+        NXTRACE_EVENT(NXT_TRACE_EVENT_TICK, NULL, nxt_tick, 0);
 
     nxt_kernel_exit_critical(state);
 }

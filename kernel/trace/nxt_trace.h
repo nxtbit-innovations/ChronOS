@@ -107,7 +107,9 @@ typedef enum
      * Synchronization Events
      * ------------------------------------------------------------------------
      */
-    NXT_TRACE_EVENT_MUTEX_LOCK = 0x0200,
+    NXT_TRACE_EVENT_MUTEX_CREATE = 0x0200,
+    NXT_TRACE_EVENT_MUTEX_DELETE,
+    NXT_TRACE_EVENT_MUTEX_LOCK,
     NXT_TRACE_EVENT_MUTEX_UNLOCK,
     NXT_TRACE_EVENT_MUTEX_TIMEOUT,
     NXT_TRACE_EVENT_SEMAPHORE_TAKE,
@@ -118,9 +120,12 @@ typedef enum
      * ------------------------------------------------------------------------
      */
     NXT_TRACE_EVENT_TIMER_CREATE = 0x0300,
+    NXT_TRACE_EVENT_TIMER_DELETE,
     NXT_TRACE_EVENT_TIMER_START,
+    NXT_TRACE_EVENT_TIMER_RESTART,
     NXT_TRACE_EVENT_TIMER_STOP,
     NXT_TRACE_EVENT_TIMER_EXPIRE,
+    NXT_TRACE_EVENT_TIMER_CALLBACK,
 
     /* ------------------------------------------------------------------------
      * Interrupt Events
@@ -320,7 +325,7 @@ bool nxt_trace_read(nxt_trace_event_t *event);
  *
  */
 
-#define NXTRACE_SIMPLE_EVENT(id)             \
+#define NXTRACE_EVENT_SIMPLE(id)             \
         NXTRACE_EVENT(id,0,0,0)
 
 
@@ -330,17 +335,26 @@ bool nxt_trace_read(nxt_trace_event_t *event);
  *
  */
 
-#define NXTRACE_OBJECT_EVENT(id,obj)         \
+#define NXTRACE_EVENT_OBJECT(id,obj)         \
         NXTRACE_EVENT(id,obj,0,0)
 
-
+/**
+ * @brief Record object event. on success
+ *
+ */
+#define NXTRACE_OBJECT_SUCCESS(status,event,obj) \
+    do {                                         \
+        if(status == NXT_KERNEL_OK) {            \
+            NXTRACE_EVENT_OBJECT(event,obj);     \
+        }                                        \
+    } while(0)
 
 /**
  * @brief Record two parameter event.
  *
  */
 
-#define NXTRACE_PARAM_EVENT(id,p0,p1)        \
+#define NXTRACE_EVENT_PARAM(id,p0,p1)        \
         NXTRACE_EVENT(id,0,p0,p1)
 
 
