@@ -47,7 +47,11 @@
  */
 
 #ifndef NXT_TRACE_RTT_BUFFER_SIZE
-#define NXT_TRACE_RTT_BUFFER_SIZE     (24U * 256U)
+#define NXT_TRACE_RTT_BUFFER_SIZE      (24U * 256U)
+#endif
+
+#ifndef NXT_TRACE_RESPONSE_BUFFER_SIZE
+#define NXT_TRACE_RESPONSE_BUFFER_SIZE (2U * 1024U)
 #endif
 
 #ifndef NXT_TRACE_RTT_ID 
@@ -62,9 +66,17 @@
 #define NXT_TRACE_RTT_NAME             "NxTrace"
 #endif
 
-#ifndef NXT_TRACE_RTT_BUFFER_COUNT
-#define NXT_TRACE_RTT_BUFFER_COUNT    1U
+#ifndef NXT_TRACE_RTT_RESPONCE_NAME
+#define NXT_TRACE_RTT_RESPONCE_NAME    "NxResponse"
 #endif
+
+#ifndef NXT_TRACE_RTT_BUFFER_COUNT
+#define NXT_TRACE_RTT_BUFFER_COUNT    2U
+#endif
+
+/* Trace Buffers */
+#define NXT_TRACE_RTT_BUFFER_INDEX_EVENT     0U
+#define NXT_TRACE_RTT_BUFFER_INDEX_RESPONSE  1U
 
 /*
  * ============================================================================
@@ -76,12 +88,17 @@
 
 NXT_SECTION_TRACE
 static uint8_t
-nxt_rtt_memory[NXT_TRACE_RTT_BUFFER_SIZE]
+nxt_rtt_memory_event[NXT_TRACE_RTT_BUFFER_SIZE]
+__attribute__((aligned(4)));
+
+NXT_SECTION_TRACE
+static uint8_t
+nxt_rtt_memory_response[NXT_TRACE_RESPONSE_BUFFER_SIZE]
 __attribute__((aligned(4)));
 
 NXT_SECTION_TRACE
 static nxt_trace_rtt_buffer_t
-nxt_rtt_buffer
+nxt_rtt_buffer[NXT_TRACE_RTT_BUFFER_COUNT]
 __attribute__((aligned(4)));
 
 NXT_SECTION_TRACE
@@ -115,16 +132,24 @@ static inline void nxt_trace_memory_barrier(void)
  */
 static void nxt_trace_rtt_init(void)
 {
-    /* Initialize RTT Memory */
-    memset( nxt_rtt_memory, 0, sizeof(nxt_rtt_memory));
+    /* Initialize RTT Memorys */
+    memset( nxt_rtt_memory_event,    0, sizeof(nxt_rtt_memory_event));
+    memset( nxt_rtt_memory_response, 0, sizeof(nxt_rtt_memory_response));
 
     /* Initialize RTT buffer */
-    memset( &nxt_rtt_buffer, 0, sizeof(nxt_rtt_buffer));
+    memset( &nxt_rtt_buffer,          0, sizeof(nxt_rtt_buffer));
 
-    memcpy(nxt_rtt_buffer.name, NXT_TRACE_RTT_NAME, sizeof(NXT_TRACE_RTT_NAME));
+    /* Initializing Event Buffer */
+    memcpy(nxt_rtt_buffer[NXT_TRACE_RTT_BUFFER_INDEX_EVENT].name, NXT_TRACE_RTT_NAME, sizeof(NXT_TRACE_RTT_NAME));
 
-    nxt_rtt_buffer.buffer = nxt_rtt_memory;
-    nxt_rtt_buffer.size   = NXT_TRACE_RTT_BUFFER_SIZE;
+    nxt_rtt_buffer[NXT_TRACE_RTT_BUFFER_INDEX_EVENT].buffer = nxt_rtt_memory_event;
+    nxt_rtt_buffer[NXT_TRACE_RTT_BUFFER_INDEX_EVENT].size   = NXT_TRACE_RTT_BUFFER_SIZE;
+
+    /* Initializing Response Buffer */
+    memcpy(nxt_rtt_buffer[NXT_TRACE_RTT_BUFFER_INDEX_RESPONSE].name, NXT_TRACE_RTT_RESPONCE_NAME, sizeof(NXT_TRACE_RTT_RESPONCE_NAME));
+
+    nxt_rtt_buffer[NXT_TRACE_RTT_BUFFER_INDEX_RESPONSE].buffer = nxt_rtt_memory_response;
+    nxt_rtt_buffer[NXT_TRACE_RTT_BUFFER_INDEX_RESPONSE].size   = NXT_TRACE_RESPONSE_BUFFER_SIZE;
 
     /* Initialize RTT control */
     memset( &nxt_rtt_control, 0, sizeof(nxt_rtt_control));
@@ -136,7 +161,7 @@ static void nxt_trace_rtt_init(void)
     nxt_rtt_control.size    = sizeof(nxt_trace_rtt_control_t);
 
     nxt_rtt_control.buffer_count = NXT_TRACE_RTT_BUFFER_COUNT;
-    nxt_rtt_control.buffers =  &nxt_rtt_buffer;
+    nxt_rtt_control.buffers =  &nxt_rtt_buffer[0];
 }
 
 
@@ -154,34 +179,34 @@ static bool nxt_trace_rtt_write(
     }
 
     uint32_t free;
-    uint32_t write = nxt_rtt_buffer.write;
-    uint32_t read  = nxt_rtt_buffer.read;
+    uint32_t write = nxt_rtt_buffer[NXT_TRACE_RTT_BUFFER_INDEX_EVENT].write;
+    uint32_t read  = nxt_rtt_buffer[NXT_TRACE_RTT_BUFFER_INDEX_EVENT].read;
 
     if(write >= read) {
-        free = nxt_rtt_buffer.size - (write - read)  - 1U;
+        free = nxt_rtt_buffer[NXT_TRACE_RTT_BUFFER_INDEX_EVENT].size - (write - read)  - 1U;
     }
     else {
         free = read - write - 1U;
     }
 
     if(length > free) {
-        nxt_rtt_buffer.dropped += length;
+        nxt_rtt_buffer[NXT_TRACE_RTT_BUFFER_INDEX_EVENT].dropped += length;
         return false;
     }
 
-    uint32_t first = nxt_rtt_buffer.size - write;
+    uint32_t first = nxt_rtt_buffer[NXT_TRACE_RTT_BUFFER_INDEX_EVENT].size - write;
     if(first >= length) {
-        memcpy(&nxt_rtt_buffer.buffer[write], data, length);
+        memcpy(&nxt_rtt_buffer[NXT_TRACE_RTT_BUFFER_INDEX_EVENT].buffer[write], data, length);
 
         write += length;
-        if(write >= nxt_rtt_buffer.size) {
+        if(write >= nxt_rtt_buffer[NXT_TRACE_RTT_BUFFER_INDEX_EVENT].size) {
             write = 0;
         }
     }
     else {
 
-        memcpy(&nxt_rtt_buffer.buffer[write], data, first);
-        memcpy(&nxt_rtt_buffer.buffer[0], &data[first], length-first);
+        memcpy(&nxt_rtt_buffer[NXT_TRACE_RTT_BUFFER_INDEX_EVENT].buffer[write], data, first);
+        memcpy(&nxt_rtt_buffer[NXT_TRACE_RTT_BUFFER_INDEX_EVENT].buffer[0], &data[first], length-first);
 
         write = length-first;
     }
@@ -189,7 +214,7 @@ static bool nxt_trace_rtt_write(
     /* Publish new write index */
     // __DMB();
 
-    nxt_rtt_buffer.write = write;
+    nxt_rtt_buffer[NXT_TRACE_RTT_BUFFER_INDEX_EVENT].write = write;
 
     return true;
 }
@@ -289,8 +314,8 @@ static void nxt_trace_rtt_process_command(void)
 
     case NXT_TRACE_CMD_CLEAR_BUFFER:
 
-        nxt_rtt_buffer.write = 0;
-        nxt_rtt_buffer.read = 0;
+        nxt_rtt_buffer[NXT_TRACE_RTT_BUFFER_INDEX_EVENT].write = 0;
+        nxt_rtt_buffer[NXT_TRACE_RTT_BUFFER_INDEX_EVENT].read = 0;
 
         nxt_trace_rtt_command_complete(
                 NXT_TRACE_OK,
