@@ -254,17 +254,14 @@ void nxt_trace_flush(void)
 
     nxt_trace_event_t event;
 
-    while(nxt_trace_read(&event))
-    {
-
-#if NXT_CONFIG_TRACE_ITM
+    while(nxt_trace_read(&event)) {
 
         nxt_trace_backend_write(
             (uint8_t *)&event,
             sizeof(event));
-
-#endif
     }
+
+    nxt_trace_backend_flush();
 
 #endif
 }

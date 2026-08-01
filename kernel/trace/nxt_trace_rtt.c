@@ -31,10 +31,12 @@
 #include "nxt_trace_backend.h"
 #include "nxt_config.h"
 #include "nxt_trace_rtt.h"
+#include "nxt_kernel.h"
 
 #include <stdint.h>
 #include <stdbool.h>
 #include <string.h>
+#include <stdio.h>
 
 
 
@@ -178,6 +180,10 @@ static bool nxt_trace_rtt_write(
         return false;
     }
 
+    if(!nxt_rtt_control.status.enabled) {
+        return false;
+    }
+
     uint32_t free;
     uint32_t write = nxt_rtt_buffer[NXT_TRACE_RTT_BUFFER_INDEX_EVENT].write;
     uint32_t read  = nxt_rtt_buffer[NXT_TRACE_RTT_BUFFER_INDEX_EVENT].read;
@@ -231,24 +237,17 @@ static void nxt_trace_rtt_command_complete(
 {
 
     nxt_rtt_control.response.result = result;
-    nxt_rtt_control.response.data0 = data0;
-    nxt_rtt_control.response.data1 = data1;
-
-    /*
-     * Publish sequence number last.
-     *
-     * Host knows command is finished
-     * after seeing matching sequence.
-     */
+    nxt_rtt_control.response.data0  = data0;
+    nxt_rtt_control.response.data1  = data1;
+    nxt_rtt_control.response.status = NXT_TRACE_CMD_DONE;
 
     nxt_trace_memory_barrier();
 
-
-    nxt_rtt_control.response.sequence =
+    /* Publish completion */
+    nxt_rtt_control.response.sequence = 
         nxt_rtt_control.command.sequence;
+    
 
-    nxt_rtt_control.response.status =
-        NXT_TRACE_CMD_DONE;
 }
 
 
@@ -269,28 +268,31 @@ static void nxt_trace_rtt_command_complete(
 
 static void nxt_trace_rtt_process_command(void)
 {
-
     static uint32_t last_sequence = 0;
 
+    nxt_trace_command_t *cmd = &nxt_rtt_control.command;
 
-    nxt_trace_command_t *cmd =
-        &nxt_rtt_control.command;
+    // printf("Command Process %d-%d\r\n", cmd->sequence, last_sequence);
 
 
     /* No new command */
     if(cmd->sequence == last_sequence) {
+        nxt_rtt_control.response.sequence = last_sequence;
         return;
     }
+    
+    printf("New Command Process id:%d, %d-%d\r\n", cmd->id, cmd->sequence, last_sequence);
 
     last_sequence = cmd->sequence;
 
 
     /* Mark received */
-    nxt_rtt_control.response.status =
-        NXT_TRACE_CMD_RECEIVED;
-
+    nxt_rtt_control.response.sequence = last_sequence;
+    nxt_rtt_control.response.status = NXT_TRACE_CMD_RECEIVED;
 
     nxt_trace_memory_barrier();
+
+    // printf("responce seq %d-%d\r\n", nxt_rtt_control.response.sequence, nxt_rtt_control.response.status);
 
 
     switch(cmd->id) {
@@ -334,8 +336,6 @@ static void nxt_trace_rtt_process_command(void)
         break;
 
     }
-
-
 }
 
 /*
@@ -350,9 +350,6 @@ static void nxt_trace_rtt_process_command(void)
  */
 static void nxt_trace_rtt_flush(void)
 {
-    if(!nxt_rtt_control.status.enabled) {
-        return;
-    }
 
    /* Process commands received from host debugger. */
     nxt_trace_rtt_process_command();

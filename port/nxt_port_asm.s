@@ -46,6 +46,7 @@ SVC_Handler:
 .size SVC_Handler, .-SVC_Handler
 
 PendSV_Handler:
+    @ cpsid i
     /* -----------------------------------------------------
     * 1. Save context of CURRENT task
     * ----------------------------------------------------- */
@@ -80,6 +81,7 @@ PendSV_Handler:
     ldr r0, [r0]
     str r0, [r1]
 
+    @ cpsie i
     /* -----------------------------------------------------
     * 4. Return to thread mode using PSP
     * ----------------------------------------------------- */

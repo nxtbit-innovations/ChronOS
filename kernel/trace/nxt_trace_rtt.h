@@ -111,26 +111,48 @@ typedef enum
 {
     NXT_TRACE_CMD_NONE = 0,
 
-    /* Enable trace generation. */
+    /* Trace Engine */
     NXT_TRACE_CMD_START,
-
-    /* Disable trace generation. */
     NXT_TRACE_CMD_STOP,
-
-    /* Clear RTT buffer. */
     NXT_TRACE_CMD_CLEAR_BUFFER,
-
-    /* Change event filtering. */
     NXT_TRACE_CMD_SET_EVENT_MASK,
 
-    /* Request task information. */
+    /* RTOS Discovery */
     NXT_TRACE_CMD_GET_TASK_LIST,
+    NXT_TRACE_CMD_GET_MUTEX_LIST,
+    NXT_TRACE_CMD_GET_SEMAPHORE_LIST,
+    NXT_TRACE_CMD_GET_TIMER_LIST,
+    NXT_TRACE_CMD_GET_QUEUE_LIST,
 
-    /* Request CPU statistics. */
+    /* Runtime Information */
     NXT_TRACE_CMD_GET_CPU_STATS,
+    NXT_TRACE_CMD_GET_MEMORY_INFO,
+    NXT_TRACE_CMD_GET_SCHEDULER_INFO,
+    NXT_TRACE_CMD_GET_INTERRUPT_INFO,
 
-    /* Request memory information. */
-    NXT_TRACE_CMD_GET_MEMORY_INFO
+    /* Object Inspection */
+    NXT_TRACE_CMD_GET_OBJECT,
+
+    /* Memory Access */
+    NXT_TRACE_CMD_READ_MEMORY,
+
+    /* Configuration */
+    NXT_TRACE_CMD_GET_VERSION,
+    NXT_TRACE_CMD_GET_BUILD_INFO,
+    NXT_TRACE_CMD_GET_CONFIG,
+
+    /* Dynamic Control */
+    NXT_TRACE_CMD_ENABLE_EVENT,
+    NXT_TRACE_CMD_DISABLE_EVENT,
+    NXT_TRACE_CMD_SET_TASK_FILTER,
+
+    /* Profiling */
+    NXT_TRACE_CMD_GET_FUNCTION_STATS,
+    NXT_TRACE_CMD_GET_ISR_STATS,
+
+    /* User */
+    NXT_TRACE_CMD_USER = 0x8000
+
 } nxt_trace_command_id_t;
 
 /*
@@ -262,28 +284,28 @@ typedef struct
     char id[16];
 
     /* Protocol version. */
-    uint32_t version;
+    volatile uint32_t version;
 
     /* Size of structure. */
-    uint32_t size;
+    volatile uint32_t size;
 
     /* Host -> Target commands. */
-    nxt_trace_command_t command;
+    volatile nxt_trace_command_t command;
 
     /* Target -> Host response. */
-    nxt_trace_response_t response;
+    volatile nxt_trace_response_t response;
 
     /* Runtime trace status. */
-    nxt_trace_status_t status;
+    volatile nxt_trace_status_t status;
 
     /* Number of RTT buffers. */
-    uint32_t buffer_count;
+    volatile uint32_t buffer_count;
 
     /* Pointer to RTT buffers. */
-    nxt_trace_rtt_buffer_t *buffers;
+    volatile nxt_trace_rtt_buffer_t *buffers;
 
     /* Reserved for future protocol extensions. */
-    uint32_t reserved[8];
+    volatile uint32_t reserved[8];
 
 } nxt_trace_rtt_control_t;
 
