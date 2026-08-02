@@ -737,6 +737,8 @@ nxt_kernel_status_t nxt_kernel_event_flags_wait(nxt_syscall_req_t *req)
     if (event == NULL)
         return NXT_KERNEL_INVALID_PARAM;
 
+    current->pending_syscall = req;
+
     status = __nxt_internal_event_flags_wait(
                 event,
                 flags,

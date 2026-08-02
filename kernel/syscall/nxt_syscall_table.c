@@ -183,7 +183,8 @@ static const nxt_syscall_entry_t syscall_table[NXT_SYSCALL_MAX] =
         .privilege = NXT_PRIV_USER,
         .permissions = NXT_PERM_EVENT_FLAGS_CREATE,
         .arg_count = 1,
-        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE
+        .flags = NXT_SYSCALL_FLAG_BOOTSTRAP |
+                 NXT_SYSCALL_FLAG_USER_CALLABLE
     },
 
     [NXT_SYSCALL_EVENT_FLAGS_SET] = {

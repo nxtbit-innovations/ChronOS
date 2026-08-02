@@ -122,7 +122,7 @@ static void nxt_event_flags_timeout_cb(
      */
     tcb->wait_result = NXT_KERNEL_TIMEOUT;
 
-    if (tcb->pending_syscall)
+    if (tcb->pending_syscall != NULL)
     {
         tcb->pending_syscall->ret = NXT_KERNEL_TIMEOUT;
         tcb->pending_syscall = NULL;
