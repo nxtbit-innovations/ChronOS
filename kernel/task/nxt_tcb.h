@@ -28,6 +28,7 @@ typedef enum
 {
     NXT_WAIT_STATE_IDLE = 0,
     NXT_WAIT_STATE_MUTEX_WAITING,
+    NXT_WAIT_STATE_EVENT_FLAGS_WAITING,
 } nxt_wait_state_t;
 
 /* Forward declaration */
@@ -97,6 +98,11 @@ typedef struct nxt_tcb
     nxt_kernel_status_t   wait_result;       /* Result returned after wakeup. */
     nxt_syscall_req_t    *pending_syscall;   /* Pending syscall */
     nxt_timeout_t         timeout;           /* Timeout handler */
+
+    /* Generic wait context */
+    uint32_t              wait_value;        /* Requested object-specific value */
+    uint32_t              wait_option;       /* Wait options */
+    uint32_t              wait_flags;        /* Wait falgs */
 
     /* -----------------------------------------------------
      * CPU statistics

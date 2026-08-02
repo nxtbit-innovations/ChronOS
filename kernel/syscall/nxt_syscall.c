@@ -291,3 +291,108 @@ nxt_syscall_status_t nxt_syscall_timer_get_remaining(
     *remaining = req.value;
     return (nxt_syscall_status_t)req.ret; 
 }
+
+
+NXT_SECTION_SYSCALL
+nxt_syscall_status_t nxt_syscall_event_flags_create(
+    nxt_event_flags_t *event)
+{
+    nxt_syscall_req_t req;
+
+    NXT_SYSCALL_REQ_INIT(
+        &req,
+        NXT_SYSCALL_EVENT_FLAGS_CREATE);
+
+    req.args.a = (uint32_t)event;
+
+    nxt_syscall_invoke(&req);
+
+    return (nxt_syscall_status_t)req.ret;
+}
+
+
+NXT_SECTION_SYSCALL
+nxt_syscall_status_t nxt_syscall_event_flags_set(
+    nxt_event_flags_t *event,
+    nxt_event_flags_bits_t flags)
+{
+    nxt_syscall_req_t req;
+
+    NXT_SYSCALL_REQ_INIT(
+        &req,
+        NXT_SYSCALL_EVENT_FLAGS_SET);
+
+    req.args.a = (uint32_t)event;
+    req.args.b = flags;
+
+    nxt_syscall_invoke(&req);
+
+    return (nxt_syscall_status_t)req.ret;
+}
+
+
+NXT_SECTION_SYSCALL
+nxt_syscall_status_t nxt_syscall_event_flags_clear(
+    nxt_event_flags_t *event,
+    nxt_event_flags_bits_t flags)
+{
+    nxt_syscall_req_t req;
+
+    NXT_SYSCALL_REQ_INIT(
+        &req,
+        NXT_SYSCALL_EVENT_FLAGS_CLEAR);
+
+    req.args.a = (uint32_t)event;
+    req.args.b = flags;
+
+    nxt_syscall_invoke(&req);
+
+    return (nxt_syscall_status_t)req.ret;
+}
+
+
+NXT_SECTION_SYSCALL
+nxt_syscall_status_t nxt_syscall_event_flags_wait(
+    nxt_event_flags_t *event,
+    nxt_event_flags_bits_t flags,
+    uint32_t option,
+    uint32_t timeout)
+{
+    nxt_syscall_req_t req;
+
+    NXT_SYSCALL_REQ_INIT(
+        &req,
+        NXT_SYSCALL_EVENT_FLAGS_WAIT);
+
+    req.args.a = (uint32_t)event;
+    req.args.b = flags;
+    req.args.c = option;
+    req.args.d = timeout;
+
+    nxt_syscall_invoke(&req);
+
+    return (nxt_syscall_status_t)req.ret;
+}
+
+
+NXT_SECTION_SYSCALL
+nxt_syscall_status_t nxt_syscall_event_flags_get(
+    nxt_event_flags_t *event,
+    nxt_event_flags_bits_t *flags)
+{
+    nxt_syscall_req_t req;
+
+    NXT_SYSCALL_REQ_INIT(
+        &req,
+        NXT_SYSCALL_EVENT_FLAGS_GET);
+
+    req.args.a = (uint32_t)event;
+
+    nxt_syscall_invoke(&req);
+
+    if (flags != NULL) {
+        *flags = req.value;
+    }
+
+    return (nxt_syscall_status_t)req.ret;
+}

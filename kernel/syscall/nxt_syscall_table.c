@@ -177,7 +177,50 @@ static const nxt_syscall_entry_t syscall_table[NXT_SYSCALL_MAX] =
         .arg_count = 1,
         .flags = NXT_SYSCALL_FLAG_USER_CALLABLE
     },
+    [NXT_SYSCALL_EVENT_FLAGS_CREATE] = {
+        .id = NXT_SYSCALL_EVENT_FLAGS_CREATE,
+        .handler = nxt_kernel_event_flags_create,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_EVENT_FLAGS_CREATE,
+        .arg_count = 1,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE
+    },
 
+    [NXT_SYSCALL_EVENT_FLAGS_SET] = {
+        .id = NXT_SYSCALL_EVENT_FLAGS_SET,
+        .handler = nxt_kernel_event_flags_set,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_EVENT_FLAGS_SET,
+        .arg_count = 2,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE
+    },
+
+    [NXT_SYSCALL_EVENT_FLAGS_CLEAR] = {
+        .id = NXT_SYSCALL_EVENT_FLAGS_CLEAR,
+        .handler = nxt_kernel_event_flags_clear,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_EVENT_FLAGS_CLEAR,
+        .arg_count = 2,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE
+    },
+
+    [NXT_SYSCALL_EVENT_FLAGS_WAIT] = {
+        .id = NXT_SYSCALL_EVENT_FLAGS_WAIT,
+        .handler = nxt_kernel_event_flags_wait,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_EVENT_FLAGS_WAIT,
+        .arg_count = 4,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE
+    },
+
+    [NXT_SYSCALL_EVENT_FLAGS_GET] = {
+        .id = NXT_SYSCALL_EVENT_FLAGS_GET,
+        .handler = nxt_kernel_event_flags_get,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_EVENT_FLAGS_QUERY,
+        .arg_count = 1,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE
+    },
 };
 
 /*

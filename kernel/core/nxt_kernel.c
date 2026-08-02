@@ -12,6 +12,7 @@
 #include "nxt_timeout.h"
 #include "nxt_timer.h"
 #include "nxt_trace.h"
+#include "nxt_event_flags.h"
 
 /* =========================================================
  * INTERNAL KERNEL STATE
@@ -569,6 +570,240 @@ nxt_kernel_status_t nxt_kernel_timer_get_remaining(nxt_syscall_req_t *req) {
         return NXT_KERNEL_INVALID_PARAM;
 
     req->value = __nxt_internal_timer_get_remaining(timer);
+
+    return NXT_KERNEL_OK;
+}
+
+/* =========================================================
+ * EVENT FLAGS CREATE
+ * ========================================================= */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_event_flags_create(nxt_syscall_req_t *req)
+{
+    nxt_event_flags_t *event;
+    nxt_kernel_status_t status;
+
+    if (req == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    if (req->magic != NXT_SYSCALL_MAGIC)
+        return NXT_KERNEL_DENIED;
+
+    event = (nxt_event_flags_t *)req->args.a;
+
+    if (event == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    status = __nxt_internal_event_flags_init(event);
+
+    NXTRACE_OBJECT_SUCCESS(
+        status,
+        NXT_TRACE_EVENT_EVENT_FLAGS_CREATE,
+        &(event->obj_header));
+
+    return status;
+}
+
+
+/* =========================================================
+ * EVENT FLAGS DELETE
+ * ========================================================= */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_event_flags_delete(nxt_syscall_req_t *req)
+{
+    nxt_event_flags_t *event;
+    nxt_kernel_status_t status;
+
+    if (req == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    if (req->magic != NXT_SYSCALL_MAGIC)
+        return NXT_KERNEL_DENIED;
+
+    event = (nxt_event_flags_t *)req->args.a;
+
+    if (event == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    status = __nxt_internal_event_flags_delete(event);
+
+    NXTRACE_OBJECT_SUCCESS(
+        status,
+        NXT_TRACE_EVENT_EVENT_FLAGS_DELETE,
+        &(event->obj_header));
+
+    return status;
+}
+
+
+/* =========================================================
+ * EVENT FLAGS SET
+ * ========================================================= */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_event_flags_set(nxt_syscall_req_t *req)
+{
+    nxt_event_flags_t *event;
+    nxt_event_flags_bits_t flags;
+    nxt_kernel_status_t status;
+
+    if (req == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    if (req->magic != NXT_SYSCALL_MAGIC)
+        return NXT_KERNEL_DENIED;
+
+    event = (nxt_event_flags_t *)req->args.a;
+    flags = (nxt_event_flags_bits_t)req->args.b;
+
+    if (event == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    status = __nxt_internal_event_flags_set(
+                event,
+                flags);
+
+    NXTRACE_OBJECT_SUCCESS(
+        status,
+        NXT_TRACE_EVENT_EVENT_FLAGS_SET,
+        &(event->obj_header));
+
+    return status;
+}
+
+
+/* =========================================================
+ * EVENT FLAGS CLEAR
+ * ========================================================= */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_event_flags_clear(nxt_syscall_req_t *req)
+{
+    nxt_event_flags_t *event;
+    nxt_event_flags_bits_t flags;
+    nxt_kernel_status_t status;
+
+    if (req == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    if (req->magic != NXT_SYSCALL_MAGIC)
+        return NXT_KERNEL_DENIED;
+
+    event = (nxt_event_flags_t *)req->args.a;
+    flags = (nxt_event_flags_bits_t)req->args.b;
+
+    if (event == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    status = __nxt_internal_event_flags_clear(
+                event,
+                flags);
+
+    NXTRACE_OBJECT_SUCCESS(
+        status,
+        NXT_TRACE_EVENT_EVENT_FLAGS_CLEAR,
+        &(event->obj_header));
+
+    return status;
+}
+
+
+/* =========================================================
+ * EVENT FLAGS WAIT
+ * ========================================================= */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_event_flags_wait(nxt_syscall_req_t *req)
+{
+    nxt_event_flags_t *event;
+    nxt_event_flags_bits_t flags;
+    uint32_t option;
+    uint32_t timeout;
+    nxt_kernel_status_t status;
+    nxt_tcb_t   *current;
+
+    if (req == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    current = nxt_scheduler_get_current();
+    if (current == NULL)
+        return NXT_KERNEL_INVALID_CONTEXT;
+
+    if (req->magic != NXT_SYSCALL_MAGIC)
+        return NXT_KERNEL_DENIED;
+
+    event   = (nxt_event_flags_t *)req->args.a;
+    flags   = (nxt_event_flags_bits_t)req->args.b;
+    option  = req->args.c;
+    timeout = req->args.d;
+
+    if (event == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    status = __nxt_internal_event_flags_wait(
+                event,
+                flags,
+                option,
+                timeout);
+
+    NXTRACE_OBJECT_SUCCESS(
+        status,
+        NXT_TRACE_EVENT_EVENT_FLAGS_WAIT,
+        &(event->obj_header));
+
+    return status;
+}
+
+
+/* =========================================================
+ * EVENT FLAGS GET
+ * ========================================================= */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_event_flags_get(nxt_syscall_req_t *req)
+{
+    nxt_event_flags_t *event;
+    nxt_event_flags_bits_t flags;
+    nxt_kernel_status_t status;
+
+    if (req == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    if (req->magic != NXT_SYSCALL_MAGIC)
+        return NXT_KERNEL_DENIED;
+
+    event = (nxt_event_flags_t *)req->args.a;
+
+    if (event == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    status = __nxt_internal_event_flags_get(
+                event,
+                &flags);
+
+    if (status == NXT_KERNEL_OK)
+        req->value = flags;
+
+    return status;
+}
+
+
+/* =========================================================
+ * EVENT FLAGS GET STATUS
+ * ========================================================= */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_event_flags_get_status(nxt_syscall_req_t *req)
+{
+    nxt_event_flags_t *event;
+
+    if (req == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    if (req->magic != NXT_SYSCALL_MAGIC)
+        return NXT_KERNEL_DENIED;
+
+    event = (nxt_event_flags_t *)req->args.a;
+
+    if (event == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    req->value = event->flags;
 
     return NXT_KERNEL_OK;
 }

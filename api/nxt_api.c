@@ -258,3 +258,79 @@ nxt_api_status_t nxt_timer_get_remaining(
                 timer,
                 remaining);
 }
+
+/* =========================================================
+ * EVENT FLAGS CREATE
+ * =========================================================
+ */
+NXT_SECTION_USER_API
+nxt_api_status_t nxt_event_flags_create(
+        nxt_event_flags_t *event)
+{
+    return nxt_syscall_event_flags_create(
+                event);
+}
+
+
+/* =========================================================
+ * EVENT FLAGS SET
+ * =========================================================
+ */
+NXT_SECTION_USER_API
+nxt_api_status_t nxt_event_flags_set(
+        nxt_event_flags_t *event,
+        nxt_event_flags_bits_t flags)
+{
+    return nxt_syscall_event_flags_set(
+                event,
+                flags);
+}
+
+
+/* =========================================================
+ * EVENT FLAGS CLEAR
+ * =========================================================
+ */
+NXT_SECTION_USER_API
+nxt_api_status_t nxt_event_flags_clear(
+        nxt_event_flags_t *event,
+        nxt_event_flags_bits_t flags)
+{
+    return nxt_syscall_event_flags_clear(
+                event,
+                flags);
+}
+
+
+/* =========================================================
+ * EVENT FLAGS WAIT
+ * =========================================================
+ */
+NXT_SECTION_USER_API
+nxt_api_status_t nxt_event_flags_wait(
+        nxt_event_flags_t *event,
+        nxt_event_flags_bits_t flags,
+        uint32_t option,
+        uint32_t timeout)
+{
+    return nxt_syscall_event_flags_wait(
+                event,
+                flags,
+                option,
+                timeout);
+}
+
+
+/* =========================================================
+ * EVENT FLAGS GET
+ * =========================================================
+ */
+NXT_SECTION_USER_API
+nxt_api_status_t nxt_event_flags_get(
+        nxt_event_flags_t *event,
+        nxt_event_flags_bits_t *flags)
+{
+    return nxt_syscall_event_flags_get(
+                event,
+                flags);
+}

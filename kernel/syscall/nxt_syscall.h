@@ -8,6 +8,7 @@ extern "C" {
 #include <stdint.h>
 #include "nxt_syscall_status.h"
 #include "nxt_timer.h"
+#include "nxt_event_flags.h"
 
 /* =========================================================
  * NXT SYSCALL ABSTRACTION LAYER
@@ -60,6 +61,12 @@ extern "C" {
 #define NXT_PERM_TIMER_STOP            (1U << 14)
 #define NXT_PERM_TIMER_CHANGE_PERIOD   (1U << 15)
 #define NXT_PERM_TIMER_QUERY           (1U << 16)
+#define NXT_PERM_EVENT_FLAGS_CREATE    (1U << 17)
+#define NXT_PERM_EVENT_FLAGS_SET       (1U << 18)
+#define NXT_PERM_EVENT_FLAGS_CLEAR     (1U << 19)
+#define NXT_PERM_EVENT_FLAGS_QUERY     (1U << 20)
+#define NXT_PERM_EVENT_FLAGS_WAIT      (1U << 21)
+
 
 #define NXT_PERM_ALL                    \
     (NXT_PERM_TASK_DELAY            |   \
@@ -78,7 +85,12 @@ extern "C" {
      NXT_PERM_TIMER_STOP            |   \
      NXT_PERM_TIMER_DELETE          |   \
      NXT_PERM_TIMER_CHANGE_PERIOD   |   \
-     NXT_PERM_TIMER_QUERY)         
+     NXT_PERM_TIMER_QUERY           |   \
+     NXT_PERM_EVENT_FLAGS_CREATE    |   \
+     NXT_PERM_EVENT_FLAGS_SET       |   \
+     NXT_PERM_EVENT_FLAGS_CLEAR     |   \
+     NXT_PERM_EVENT_FLAGS_QUERY     |   \
+     NXT_PERM_EVENT_FLAGS_WAIT)         
 
 #define NXT_PERM_USER_TASK              \
     (NXT_PERM_TASK_DELAY            |   \
@@ -94,7 +106,12 @@ extern "C" {
      NXT_PERM_TIMER_STOP            |   \
      NXT_PERM_TIMER_DELETE          |   \
      NXT_PERM_TIMER_CHANGE_PERIOD   |   \
-     NXT_PERM_TIMER_QUERY)    
+     NXT_PERM_TIMER_QUERY           |   \
+     NXT_PERM_EVENT_FLAGS_CREATE    |   \
+     NXT_PERM_EVENT_FLAGS_SET       |   \
+     NXT_PERM_EVENT_FLAGS_CLEAR     |   \
+     NXT_PERM_EVENT_FLAGS_QUERY     |   \
+     NXT_PERM_EVENT_FLAGS_WAIT)     
 
 /* =========================================================
  * SVC NUMBERS (HARDWARE EXCEPTION LEVEL)
@@ -158,6 +175,15 @@ typedef enum
     NXT_SYSCALL_TIMER_CHANGE_PERIOD,
     NXT_SYSCALL_TIMER_GET_STATUS,
     NXT_SYSCALL_TIMER_GET_REMAINING,
+
+    /* -------------------------
+     * Event Flags
+     * ------------------------- */
+    NXT_SYSCALL_EVENT_FLAGS_CREATE,
+    NXT_SYSCALL_EVENT_FLAGS_SET,
+    NXT_SYSCALL_EVENT_FLAGS_CLEAR,
+    NXT_SYSCALL_EVENT_FLAGS_WAIT,
+    NXT_SYSCALL_EVENT_FLAGS_GET,
 
     NXT_SYSCALL_MAX,
 
@@ -462,6 +488,84 @@ nxt_syscall_status_t nxt_syscall_timer_get_state(
 nxt_syscall_status_t nxt_syscall_timer_get_remaining(
     nxt_timer_t *timer,
     uint32_t *remaining );
+
+/**
+ * @brief Create event flags object.
+ * Initializes an event flags control block.
+ *
+ * @param event Event flags control block.
+ *
+ * @return syscall status
+ */
+nxt_syscall_status_t nxt_syscall_event_flags_create(
+    nxt_event_flags_t *event);
+
+
+/**
+ * @brief Set event flags.
+ *
+ * Sets one or more event bits. Tasks waiting on
+ * matching conditions may be released.
+ *
+ * @param event Event flags control block.
+ * @param flags Bits to set.
+ *
+ * @return syscall status
+ */
+nxt_syscall_status_t nxt_syscall_event_flags_set(
+    nxt_event_flags_t *event,
+    uint32_t flags);
+
+/**
+ * @brief Clear event flags.
+ *
+ * Clears one or more event bits.
+ *
+ * @param event Event flags control block.
+ * @param flags Bits to clear.
+ *
+ * @return syscall status
+ */
+nxt_syscall_status_t nxt_syscall_event_flags_clear(
+    nxt_event_flags_t *event,
+    uint32_t flags);
+
+
+/**
+ * @brief Wait for event flags.
+ *
+ * Blocks the calling task until the requested
+ * event condition is satisfied or timeout occurs.
+ *
+ * @param event Event flags control block.
+ * @param flags Requested event bits.
+ * @param option Wait options.
+ *               WAIT_ANY / WAIT_ALL /
+ *               AUTO_CLEAR
+ * @param timeout Timeout in ticks.
+ *
+ * @return syscall status
+ */
+nxt_syscall_status_t nxt_syscall_event_flags_wait(
+    nxt_event_flags_t *event,
+    uint32_t flags,
+    uint32_t option,
+    uint32_t timeout);
+
+
+/**
+ * @brief Get current event flags.
+ *
+ * Reads current event bit state.
+ *
+ * @param event Event flags control block.
+ * @param flags Output event flags.
+ *
+ * @return syscall status
+ */
+nxt_syscall_status_t nxt_syscall_event_flags_get(
+    nxt_event_flags_t *event,
+    uint32_t *flags);
 
 /* =========================================================
  * KERNEL BOOTSTRAP (SPECIAL SVC ENTRY ONLY)

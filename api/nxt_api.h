@@ -304,6 +304,72 @@ nxt_api_status_t nxt_timer_get_remaining(
         uint32_t *remaining
 );
 
+/**
+ * @brief Create event flags object.
+ *
+ * @param event Event flags object.
+ *
+ * @return API status.
+ */
+nxt_api_status_t nxt_event_flags_create(
+        nxt_event_flags_t *event);
+
+/**
+ * @brief Set event flags.
+ *
+ * @param event Event flags object.
+ * @param flags Event bits to set.
+ *
+ * @return API status.
+ */
+nxt_api_status_t nxt_event_flags_set(
+        nxt_event_flags_t *event,
+        nxt_event_flags_bits_t flags);
+
+/**
+ * @brief Clear event flags.
+ *
+ * @param event Event flags object.
+ * @param flags Event bits to clear.
+ *
+ * @return API status.
+ */
+nxt_api_status_t nxt_event_flags_clear(
+        nxt_event_flags_t *event,
+        nxt_event_flags_bits_t flags);
+
+
+/**
+ * @brief Wait for event flags.
+ *
+ * @param event Event flags object.
+ * @param flags Requested event bits.
+ * @param option Wait option.
+ *               WAIT_ANY / WAIT_ALL /
+ *               AUTO_CLEAR.
+ * @param timeout Timeout in ticks.
+ *
+ * @return API status.
+ */
+nxt_api_status_t nxt_event_flags_wait(
+        nxt_event_flags_t *event,
+        nxt_event_flags_bits_t flags,
+        uint32_t option,
+        uint32_t timeout);
+
+
+/**
+ * @brief Get current event flags.
+ * 
+ * @param event Event flags object.
+ * @param flags Output event flags.
+ *
+ * @return API status.
+ */
+nxt_api_status_t nxt_event_flags_get(
+        nxt_event_flags_t *event,
+        nxt_event_flags_bits_t *flags);
+
 /* =========================================================
  * FUTURE EXTENSIONS (placeholders)
  * =========================================================

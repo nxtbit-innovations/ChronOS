@@ -230,6 +230,73 @@ nxt_kernel_status_t nxt_kernel_timer_get_status(nxt_syscall_req_t *req);
  */
 nxt_kernel_status_t nxt_kernel_timer_get_remaining(nxt_syscall_req_t *req);
 
+
+/* =========================================================
+ * EVENT FLAGS
+ * ========================================================= */
+
+/**
+ * @brief Create an event flags object.
+ *
+ * Creates and initializes an event flags object.
+ * All event bits are initially cleared.
+ */
+nxt_kernel_status_t nxt_kernel_event_flags_create(nxt_syscall_req_t *req);
+
+/**
+ * @brief Delete an event flags object.
+ *
+ * Deletes the specified event flags object.
+ * Any tasks waiting on the object are released according
+ * to the kernel deletion policy.
+ */
+nxt_kernel_status_t nxt_kernel_event_flags_delete(nxt_syscall_req_t *req);
+
+/**
+ * @brief Set one or more event flags.
+ *
+ * Sets the specified event bits. Any tasks waiting on
+ * the event flags object are evaluated and awakened if
+ * their wait conditions are satisfied.
+ */
+nxt_kernel_status_t nxt_kernel_event_flags_set(nxt_syscall_req_t *req);
+
+/**
+ * @brief Clear one or more event flags.
+ *
+ * Clears the specified event bits without affecting
+ * any other bits in the event flags object.
+ */
+nxt_kernel_status_t nxt_kernel_event_flags_clear(nxt_syscall_req_t *req);
+
+/**
+ * @brief Wait for event flags.
+ *
+ * Blocks the calling task until the requested event
+ * condition is satisfied or the specified timeout expires.
+ *
+ * The wait condition may be configured as WAIT_ANY or
+ * WAIT_ALL depending on the supplied options.
+ */
+nxt_kernel_status_t nxt_kernel_event_flags_wait(nxt_syscall_req_t *req);
+
+/**
+ * @brief Retrieve the current event flags value.
+ *
+ * Returns the current event bit mask without modifying
+ * the event flags object.
+ */
+nxt_kernel_status_t nxt_kernel_event_flags_get(nxt_syscall_req_t *req);
+
+/**
+ * @brief Retrieve the current event flags state.
+ *
+ * Returns implementation-specific information about
+ * the event flags object, such as current flags and
+ * object status.
+ */
+nxt_kernel_status_t nxt_kernel_event_flags_get_status(nxt_syscall_req_t *req);
+
 /* =========================================================
  * DEFAULT CALL
  * ========================================================= */

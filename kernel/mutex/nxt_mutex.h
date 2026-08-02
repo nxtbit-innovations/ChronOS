@@ -33,12 +33,6 @@ extern "C" {
 #include "nxt_task.h"
 
 
-#define NXT_NO_WAIT        (0U)
-
-#ifndef NXT_WAIT_FOREVER
-#define NXT_WAIT_FOREVER   (0xFFFFFFFFUL)
-#endif
-
 /* ============================================================================
  * Mutex State
  * ==========================================================================*/
