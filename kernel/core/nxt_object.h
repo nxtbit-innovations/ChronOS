@@ -64,6 +64,7 @@ typedef enum
     NXT_OBJECT_QUEUE,
     NXT_OBJECT_TIMER,
     NXT_OBJECT_MEMORY_POOL,
+    NXT_OBJECT_MAILBOX,
 
     /* Future */
     NXT_OBJECT_MESSAGE_QUEUE,

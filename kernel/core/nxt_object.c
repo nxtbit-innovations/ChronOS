@@ -60,7 +60,7 @@ nxt_kernel_status_t nxt_object_is_valid(
     if (object->flags & NXT_OBJECT_FLAG_DELETED)
         return NXT_KERNEL_UNSUPPORTED_OP;
     
-    if (object->type == type)
+    if (object->type != type)
         return NXT_KERNEL_INVALID_TYPE;    
 
     return NXT_KERNEL_OK;

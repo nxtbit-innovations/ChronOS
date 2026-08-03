@@ -30,6 +30,8 @@ target_sources(nxtCore
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/trace/nxt_trace_itm.c
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/trace/nxt_trace_rtt.c
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/event_flag/nxt_event_flags.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/memory/nxt_mempool.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/mailbox/nxt_mailbox.c
 
     # =========================
     # Syscall Layer
@@ -67,6 +69,8 @@ target_include_directories(nxtCore
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/mutex
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/trace
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/event_flag
+    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/memory
+    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/mailbox
 
     # Syscall headers
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/syscall
