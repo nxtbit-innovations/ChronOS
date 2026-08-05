@@ -32,6 +32,7 @@ target_sources(nxtCore
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/event_flag/nxt_event_flags.c
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/memory/nxt_mempool.c
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/mailbox/nxt_mailbox.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/queue/nxt_queue.c
 
     # =========================
     # Syscall Layer
@@ -71,6 +72,7 @@ target_include_directories(nxtCore
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/event_flag
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/memory
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/mailbox
+    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/queue
 
     # Syscall headers
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/syscall

@@ -13,6 +13,7 @@ target_sources(
     # Kernel tests
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/event_flags/test_event_flags.c
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/mutex/test_mutex.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/task/test_task.c
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/timer/test_timer.c
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/scheduler/test_scheduler.c
 

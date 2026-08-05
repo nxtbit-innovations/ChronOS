@@ -80,6 +80,8 @@ typedef enum
      * ===================================================== */
     NXT_KERNEL_SCHED_EMPTY,            /* No runnable tasks */
     NXT_KERNEL_SCHED_FAIL,             /* Scheduler internal failure */
+    NXT_KERNEL_QUEUE_EMPTY,            /* Queue empty */
+    NXT_KERNEL_QUEUE_FULL,             /* Queue full */
 
     /* =====================================================
      * MEMORY / POINTER ERRORS
