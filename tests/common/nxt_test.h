@@ -206,8 +206,7 @@ nxt_test_assert(
 
 
 #define NXT_TEST_DEFINE(name) \
-    static const nxt_test_t name \
-    NXT_SECTION_TEST
+    static const nxt_test_t name
 
 #ifdef __cplusplus
 }

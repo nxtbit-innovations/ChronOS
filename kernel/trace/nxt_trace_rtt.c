@@ -32,6 +32,7 @@
 #include "nxt_config.h"
 #include "nxt_trace_rtt.h"
 #include "nxt_kernel.h"
+#include "nxt_test_command.h"
 
 #include <stdint.h>
 #include <stdbool.h>
@@ -169,7 +170,7 @@ static void nxt_trace_rtt_init(void)
 
 /*
  * ============================================================================
- * Write RTT Data
+ * Write RTT Data - Event Buffer
  * ============================================================================
  */
 static bool nxt_trace_rtt_write(
@@ -221,6 +222,64 @@ static bool nxt_trace_rtt_write(
     // __DMB();
 
     nxt_rtt_buffer[NXT_TRACE_RTT_BUFFER_INDEX_EVENT].write = write;
+
+    return true;
+}
+
+/*
+ * ============================================================================
+ * Write RTT Data - Command Response
+ * ============================================================================
+ */
+static bool nxt_trace_rtt_write_response(
+        const uint8_t *data,
+        uint32_t length) {
+
+    if(data == NULL || length == 0U) {
+        return false;
+    }
+
+    if(!nxt_rtt_control.status.enabled) {
+        return false;
+    }
+
+    uint32_t free;
+    uint32_t write = nxt_rtt_buffer[NXT_TRACE_RTT_BUFFER_INDEX_RESPONSE].write;
+    uint32_t read  = nxt_rtt_buffer[NXT_TRACE_RTT_BUFFER_INDEX_RESPONSE].read;
+
+    if(write >= read) {
+        free = nxt_rtt_buffer[NXT_TRACE_RTT_BUFFER_INDEX_RESPONSE].size - (write - read)  - 1U;
+    }
+    else {
+        free = read - write - 1U;
+    }
+
+    if(length > free) {
+        nxt_rtt_buffer[NXT_TRACE_RTT_BUFFER_INDEX_RESPONSE].dropped += length;
+        return false;
+    }
+
+    uint32_t first = nxt_rtt_buffer[NXT_TRACE_RTT_BUFFER_INDEX_RESPONSE].size - write;
+    if(first >= length) {
+        memcpy(&nxt_rtt_buffer[NXT_TRACE_RTT_BUFFER_INDEX_RESPONSE].buffer[write], data, length);
+
+        write += length;
+        if(write >= nxt_rtt_buffer[NXT_TRACE_RTT_BUFFER_INDEX_RESPONSE].size) {
+            write = 0;
+        }
+    }
+    else {
+
+        memcpy(&nxt_rtt_buffer[NXT_TRACE_RTT_BUFFER_INDEX_RESPONSE].buffer[write], data, first);
+        memcpy(&nxt_rtt_buffer[NXT_TRACE_RTT_BUFFER_INDEX_RESPONSE].buffer[0], &data[first], length-first);
+
+        write = length-first;
+    }
+
+    /* Publish new write index */
+    // __DMB();
+
+    nxt_rtt_buffer[NXT_TRACE_RTT_BUFFER_INDEX_RESPONSE].write = write;
 
     return true;
 }
@@ -324,7 +383,33 @@ static void nxt_trace_rtt_process_command(void)
                 0,
                 0);
         break;
+    case NXT_TRACE_CMD_TEST:
 
+        nxt_test_response_t response;
+        nxt_test_command_t command;
+
+        command.sequence = cmd->sequence;
+        command.id = (nxt_test_command_id_t)cmd->param0;
+        command.param.run.test_id = cmd->param1;
+
+        bool result = nxt_test_command_process(
+                &command,
+                &response);
+
+        if(result) {
+            nxt_rtt_control.response.status = NXT_TRACE_OK;
+        }
+        else {
+            nxt_rtt_control.response.status = NXT_TRACE_ERR;
+        }
+
+        nxt_trace_rtt_write_response(
+                (const uint8_t *)&response,
+                sizeof(response));
+
+        nxt_trace_memory_barrier();
+
+        break;
     default:
 
 

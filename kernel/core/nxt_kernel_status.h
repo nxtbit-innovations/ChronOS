@@ -88,6 +88,7 @@ typedef enum
      * ===================================================== */
     NXT_KERNEL_MEM_FAIL,               /* Memory allocation failure */
     NXT_KERNEL_INVALID_PTR,            /* Pointer not valid for kernel */
+    NXT_KERNEL_NO_RESOURCE,            /* No resource available */
 
     /* =====================================================
      * SYSTEM / INTERNAL ERRORS

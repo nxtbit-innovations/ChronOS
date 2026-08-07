@@ -24,6 +24,8 @@ static uint32_t g_test_count = 0;
 
 static nxt_test_context_t g_test_ctx;
 
+extern void nxt_test_event_flags_register(void);
+
 /* ============================================================================
  * Framework
  * ========================================================================== */
@@ -33,6 +35,8 @@ void nxt_test_init(void) {
     memset(&g_test_ctx, 0, sizeof(g_test_ctx));
 
     g_test_count = 0;
+
+    nxt_test_event_flags_register();
 }
 
 NXT_SECTION_TEST
@@ -98,16 +102,14 @@ void nxt_test_assert(
 
     g_test_ctx.assert_count++;
 
-    if (condition)
-    {
+    if (condition) {
         return;
     }
 
     g_test_ctx.failure_count++;
 
     /* Record first failure only */
-    if (g_test_ctx.failure_count == 1)
-    {
+    if (g_test_ctx.failure_count == 1) {
         g_test_ctx.failed_file = file;
         g_test_ctx.failed_line = line;
     }

@@ -1,3 +1,4 @@
+
 add_library(
     nxtTests STATIC
 )
@@ -9,6 +10,7 @@ target_sources(
 
     # Test framework
     ${CMAKE_CURRENT_SOURCE_DIR}/common/nxt_test.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/common/nxt_test_task.c
 
     # Kernel tests
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/event_flags/test_event_flags.c
@@ -18,7 +20,6 @@ target_sources(
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/scheduler/test_scheduler.c
 
     # RTT control
-    ${CMAKE_CURRENT_SOURCE_DIR}/rtt/nxt_test_rtt.c
     ${CMAKE_CURRENT_SOURCE_DIR}/rtt/nxt_test_command.c
 
 )

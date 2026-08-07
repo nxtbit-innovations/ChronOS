@@ -58,6 +58,9 @@ target_sources(nxtCore
 target_include_directories(nxtCore
     PUBLIC
 
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/rtt
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/common
+    
     # Internal kernel headers (TCB, list, scheduler internal)
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/core

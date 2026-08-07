@@ -151,7 +151,10 @@ typedef enum
     NXT_TRACE_CMD_GET_ISR_STATS,
 
     /* User */
-    NXT_TRACE_CMD_USER = 0x8000
+    NXT_TRACE_CMD_USER = 0x8000,
+
+    /* Test */
+    NXT_TRACE_CMD_TEST = 0x8001
 
 } nxt_trace_command_id_t;
 
@@ -209,17 +212,19 @@ typedef enum
 {
     NXT_TRACE_OK = 0,
 
+    NXT_TRACE_ERR = -1,
+
     /* Unknown command. */
-    NXT_TRACE_ERR_INVALID_COMMAND = -1,
+    NXT_TRACE_ERR_INVALID_COMMAND = -2,
 
     /* Target busy. */
-    NXT_TRACE_ERR_BUSY = -2,
+    NXT_TRACE_ERR_BUSY = -3,
 
     /* Invalid parameter. */
-    NXT_TRACE_ERR_PARAMETER = -3,
+    NXT_TRACE_ERR_PARAMETER = -4,
 
     /* Security permission denied. */
-    NXT_TRACE_ERR_PERMISSION = -4
+    NXT_TRACE_ERR_PERMISSION = -5
 
 } nxt_trace_result_t;
 
