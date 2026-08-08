@@ -8,7 +8,12 @@
  *  - Basic mutex lock/unlock
  *  - Mutex blocking behavior
  *  - Mutex ownership hand-off
- *  - Protected shared resource access
+ *  - Recursive mutex locking
+ *  - Non-blocking try lock busy behavior
+ *  - Mutex lock timeout handling
+ *  - Multiple waiter FIFO ownership transfer
+ *  - Non-owner unlock permission denial
+ *  - Invalid mutex object handling
  *
  ******************************************************************************/
 
@@ -22,128 +27,94 @@
 /* ============================================================================
  * Configuration
  * ========================================================================== */
-/* Task priority used by the mutex test tasks. */
 #define MUTEX_TEST_TASK_PRIORITY       (3U)
-
-/* Maximum time allowed for the test to complete. */
 #define MUTEX_TEST_TIMEOUT_TICKS       (500U)
-
-/* ime that Task A holds the mutex. */
 #define MUTEX_TEST_HOLD_TICKS          (100U)
+#define MUTEX_TEST_BUSY_HOLD_TICKS     (50U)
+
 
 /* ============================================================================
  * Test Objects
  * ========================================================================== */
-/* Mutex under test. */
 static nxt_mutex_t test_mutex;
 
-/* Test task handles. */
 static nxt_test_task_handle_t mutex_task_a;
 static nxt_test_task_handle_t mutex_task_b;
+static nxt_test_task_handle_t mutex_task_c;
+static nxt_test_task_handle_t mutex_try_holder;
+static nxt_test_task_handle_t mutex_try_waiter;
+static nxt_test_task_handle_t mutex_timeout_holder;
+static nxt_test_task_handle_t mutex_timeout_waiter;
+static nxt_test_task_handle_t mutex_recursive_handle;
+static nxt_test_task_handle_t mutex_bad_unlock_handle;
+
 
 /* ============================================================================
  * Test State
  * ========================================================================== */
-
-/* Shared resource protected by the mutex. */
 static volatile uint32_t shared_counter;
-
-/* Set when Task A successfully acquires the mutex. */
 static volatile bool task_a_locked;
-
-/* Set when Task B is about to attempt the mutex. */
 static volatile bool task_b_waiting;
-
-/* Set when Task B successfully acquires the mutex. */
 static volatile bool task_b_locked;
-
-/* Set when Task A completes. */
 static volatile bool task_a_done;
-
-/* Set when Task B completes. */
 static volatile bool task_b_done;
 
-
-/* Status returned by Task A mutex lock. */
 static volatile nxt_kernel_status_t task_a_lock_status;
-
-/* Status returned by Task A mutex unlock. */
 static volatile nxt_kernel_status_t task_a_unlock_status;
-
-/* Status returned by Task B mutex lock. */
 static volatile nxt_kernel_status_t task_b_lock_status;
-
-/* Status returned by Task B mutex unlock. */
 static volatile nxt_kernel_status_t task_b_unlock_status;
+
+static volatile uint32_t mutex_acquire_order;
+static volatile uint32_t mutex_b_order;
+static volatile uint32_t mutex_c_order;
+static volatile nxt_kernel_status_t mutex_c_lock_status;
+static volatile bool mutex_c_locked;
+
+static volatile nxt_kernel_status_t mutex_try_holder_lock_status;
+static volatile nxt_kernel_status_t mutex_try_holder_unlock_status;
+static volatile nxt_kernel_status_t mutex_try_waiter_status;
+static volatile bool mutex_try_holder_locked;
+
+static volatile nxt_kernel_status_t mutex_timeout_holder_lock_status;
+static volatile nxt_kernel_status_t mutex_timeout_holder_unlock_status;
+static volatile nxt_kernel_status_t mutex_timeout_waiter_status;
+static volatile bool mutex_timeout_holder_locked;
+
+static volatile nxt_kernel_status_t mutex_recursive_first_lock_status;
+static volatile nxt_kernel_status_t mutex_recursive_second_lock_status;
+static volatile nxt_kernel_status_t mutex_recursive_first_unlock_status;
+static volatile nxt_kernel_status_t mutex_recursive_second_unlock_status;
+
+static volatile nxt_kernel_status_t mutex_bad_unlock_holder_lock_status;
+static volatile nxt_kernel_status_t mutex_bad_unlock_holder_unlock_status;
+static volatile nxt_kernel_status_t mutex_bad_unlock_status;
+static volatile bool mutex_bad_unlock_holder_locked;
 
 
 /* ============================================================================
  * Task A
  *
  * Task A acquires the mutex first and holds it for a period of time.
- *
- * Expected:
- *
- *     Task A
- *       |
- *       +-- lock mutex
- *       |
- *       +-- mark mutex owned
- *       |
- *       +-- access shared resource
- *       |
- *       +-- delay while holding mutex
- *       |
- *       +-- unlock mutex
- *       |
- *       +-- finish
- *
- * Task B should attempt to acquire the mutex while Task A owns it.
  * ========================================================================== */
-
 static void mutex_task_a_entry(void *argument)
 {
     (void)argument;
 
-    /* Acquire the mutex. */
-    task_a_lock_status = nxt_mutex_lock(
-        &test_mutex,
-        NXT_WAIT_FOREVER);
-
-    /* If the lock failed, record completion and stop the task.
-     * The main test function will report the failure.
-     */
+    task_a_lock_status = nxt_mutex_lock(&test_mutex, NXT_WAIT_FOREVER);
     if (task_a_lock_status != NXT_KERNEL_OK) {
         task_a_done = true;
-        nxt_test_task_finish(
-            &mutex_task_a);
-
+        nxt_test_task_finish(&mutex_task_a);
         nxt_test_task_idle();
         return;
     }
 
-    /* Task A now owns the mutex. */
     task_a_locked = true;
-
-    /* Access the protected resource. */
     shared_counter++;
-
-    /* Keep the mutex locked. */
     nxt_delay(MUTEX_TEST_HOLD_TICKS);
 
-    /* Release the mutex.
-     * A blocked Task B should become ready after this operation.
-     */
-    task_a_unlock_status = nxt_mutex_unlock(
-        &test_mutex);
-
-    /* Mark Task A as completed. */
+    task_a_unlock_status = nxt_mutex_unlock(&test_mutex);
     task_a_done = true;
-
-    /* Notify the test task manager. */
     nxt_test_task_finish(&mutex_task_a);
-
-    /* Test tasks must not return. */
     nxt_test_task_idle();
 }
 
@@ -152,79 +123,211 @@ static void mutex_task_a_entry(void *argument)
  * Task B
  *
  * Task B waits until Task A owns the mutex and then attempts to acquire it.
- *
- * Expected:
- *
- *     Task B
- *       |
- *       +-- wait for Task A
- *       |
- *       +-- attempt lock
- *       |
- *       +-- BLOCK
- *       |
- *       +-- Task A unlocks
- *       |
- *       +-- wake up
- *       |
- *       +-- acquire mutex
- *       |
- *       +-- access shared resource
- *       |
- *       +-- unlock mutex
- *       |
- *       +-- finish
  * ========================================================================== */
-
 static void mutex_task_b_entry(void *argument)
 {
     (void)argument;
 
-    /* Wait until Task A has definitely acquired the mutex. */
-    while (task_a_locked == false)
-    {
+    while (task_a_locked == false) {
         nxt_delay(1);
     }
 
-    /* Inform the test that Task B is about to attempt the lock. */
     task_b_waiting = true;
+    task_b_lock_status = nxt_mutex_lock(&test_mutex, NXT_WAIT_FOREVER);
 
-    /* Attempt to acquire the mutex. Task A still owns it, so Task B should block here. */
-    task_b_lock_status = nxt_mutex_lock(
-        &test_mutex,
-        NXT_WAIT_FOREVER);
-
-    /* Task B should only reach this point after Task A releases the mutex. */
-    if (task_b_lock_status != NXT_KERNEL_OK)
-    {
+    if (task_b_lock_status != NXT_KERNEL_OK) {
         task_b_done = true;
-
-        nxt_test_task_finish(
-            &mutex_task_b);
-
+        nxt_test_task_finish(&mutex_task_b);
         nxt_test_task_idle();
-
         return;
     }
 
-    /* Task B successfully acquired the mutex. */
+    mutex_acquire_order++;
+    mutex_b_order = mutex_acquire_order;
     task_b_locked = true;
-
-    /* Access the protected resource. */
     shared_counter++;
 
-    /* Release the mutex. */
-    task_b_unlock_status = nxt_mutex_unlock(
-        &test_mutex);
-
-    /* Mark Task B as completed. */
+    task_b_unlock_status = nxt_mutex_unlock(&test_mutex);
     task_b_done = true;
+    nxt_test_task_finish(&mutex_task_b);
+    nxt_test_task_idle();
+}
 
-    /* Notify the test task manager. */
-    nxt_test_task_finish(
-        &mutex_task_b);
 
-    /* Keep the test task alive until the task pool is reset. */
+/* ============================================================================
+ * Task C
+ *
+ * A second waiter to validate FIFO ownership order.
+ * ========================================================================== */
+static void mutex_task_c_entry(void *argument)
+{
+    (void)argument;
+
+    while (task_b_waiting == false) {
+        nxt_delay(1);
+    }
+
+    mutex_c_lock_status = nxt_mutex_lock(&test_mutex, NXT_WAIT_FOREVER);
+    if (mutex_c_lock_status != NXT_KERNEL_OK) {
+        nxt_test_task_finish(&mutex_task_c);
+        nxt_test_task_idle();
+        return;
+    }
+
+    mutex_acquire_order++;
+    mutex_c_order = mutex_acquire_order;
+    mutex_c_locked = true;
+    shared_counter++;
+
+    nxt_mutex_unlock(&test_mutex);
+    nxt_test_task_finish(&mutex_task_c);
+    nxt_test_task_idle();
+}
+
+
+/* ============================================================================
+ * Try lock holder
+ *
+ * Holds the mutex while a second task performs a non-blocking lock.
+ * ========================================================================== */
+static void mutex_try_holder_entry(void *argument)
+{
+    (void)argument;
+
+    mutex_try_holder_lock_status = nxt_mutex_lock(&test_mutex, NXT_WAIT_FOREVER);
+    if (mutex_try_holder_lock_status != NXT_KERNEL_OK) {
+        nxt_test_task_finish(&mutex_try_holder);
+        nxt_test_task_idle();
+        return;
+    }
+
+    mutex_try_holder_locked = true;
+    nxt_delay(MUTEX_TEST_BUSY_HOLD_TICKS);
+
+    mutex_try_holder_unlock_status = nxt_mutex_unlock(&test_mutex);
+    nxt_test_task_finish(&mutex_try_holder);
+    nxt_test_task_idle();
+}
+
+
+/* ============================================================================
+ * Try lock waiter
+ *
+ * Attempts a non-blocking lock while the mutex is held.
+ * ========================================================================== */
+static void mutex_try_waiter_entry(void *argument)
+{
+    (void)argument;
+
+    while (mutex_try_holder_locked == false) {
+        nxt_delay(1);
+    }
+
+    mutex_try_waiter_status = nxt_mutex_lock(&test_mutex, NXT_NO_WAIT);
+    nxt_test_task_finish(&mutex_try_waiter);
+    nxt_test_task_idle();
+}
+
+
+/* ============================================================================
+ * Timeout holder
+ * ========================================================================== */
+static void mutex_timeout_holder_entry(void *argument)
+{
+    (void)argument;
+
+    mutex_timeout_holder_lock_status = nxt_mutex_lock(&test_mutex, NXT_WAIT_FOREVER);
+    if (mutex_timeout_holder_lock_status != NXT_KERNEL_OK) {
+        nxt_test_task_finish(&mutex_timeout_holder);
+        nxt_test_task_idle();
+        return;
+    }
+
+    mutex_timeout_holder_locked = true;
+    nxt_delay(100);
+
+    mutex_timeout_holder_unlock_status = nxt_mutex_unlock(&test_mutex);
+    nxt_test_task_finish(&mutex_timeout_holder);
+    nxt_test_task_idle();
+}
+
+
+/* ============================================================================
+ * Timeout waiter
+ * ========================================================================== */
+static void mutex_timeout_waiter_entry(void *argument)
+{
+    (void)argument;
+
+    while (mutex_timeout_holder_locked == false) {
+        nxt_delay(1);
+    }
+
+    mutex_timeout_waiter_status = nxt_mutex_lock(&test_mutex, 50);
+    nxt_test_task_finish(&mutex_timeout_waiter);
+    nxt_test_task_idle();
+}
+
+
+/* ============================================================================
+ * Recursive lock/unlock task
+ * ========================================================================== */
+static void mutex_recursive_entry(void *argument)
+{
+    (void)argument;
+
+    mutex_recursive_first_lock_status = nxt_mutex_lock(&test_mutex, NXT_WAIT_FOREVER);
+    mutex_recursive_second_lock_status = nxt_mutex_lock(&test_mutex, NXT_WAIT_FOREVER);
+
+    if (mutex_recursive_first_lock_status == NXT_KERNEL_OK &&
+        mutex_recursive_second_lock_status == NXT_KERNEL_OK) {
+        mutex_recursive_first_unlock_status = nxt_mutex_unlock(&test_mutex);
+        mutex_recursive_second_unlock_status = nxt_mutex_unlock(&test_mutex);
+    }
+
+    nxt_test_task_finish(&mutex_recursive_handle);
+    nxt_test_task_idle();
+}
+
+
+/* ============================================================================
+ * Non-owner unlock holder task
+ * ========================================================================== */
+static void mutex_bad_unlock_holder_entry(void *argument)
+{
+    (void)argument;
+
+    mutex_bad_unlock_holder_locked = false;
+
+    mutex_bad_unlock_holder_lock_status = nxt_mutex_lock(&test_mutex, NXT_WAIT_FOREVER);
+    if (mutex_bad_unlock_holder_lock_status != NXT_KERNEL_OK) {
+        nxt_test_task_finish(&mutex_bad_unlock_handle);
+        nxt_test_task_idle();
+        return;
+    }
+
+    mutex_bad_unlock_holder_locked = true;
+    nxt_delay(50);
+
+    mutex_bad_unlock_holder_unlock_status = nxt_mutex_unlock(&test_mutex);
+    nxt_test_task_finish(&mutex_bad_unlock_handle);
+    nxt_test_task_idle();
+}
+
+
+/* ============================================================================
+ * Non-owner unlock attempt task
+ * ========================================================================== */
+static void mutex_bad_unlock_entry(void *argument)
+{
+    (void)argument;
+
+    while (mutex_bad_unlock_holder_locked == false) {
+        nxt_delay(1);
+    }
+
+    mutex_bad_unlock_status = nxt_mutex_unlock(&test_mutex);
+    nxt_test_task_finish(&mutex_bad_unlock_handle);
     nxt_test_task_idle();
 }
 
@@ -236,274 +339,235 @@ static void mutex_test_setup(void)
 {
     nxt_kernel_status_t status;
 
-    /* Reset test state. */
     shared_counter = 0U;
-
     task_a_locked = false;
     task_b_waiting = false;
     task_b_locked = false;
-
     task_a_done = false;
     task_b_done = false;
 
-    /* Reset worker task status. */
+    mutex_acquire_order = 0U;
+    mutex_b_order = 0U;
+    mutex_c_order = 0U;
+    mutex_c_locked = false;
+
+    mutex_try_holder_locked = false;
+    mutex_timeout_holder_locked = false;
+    mutex_bad_unlock_holder_locked = false;
+
     task_a_lock_status = NXT_KERNEL_ERR;
     task_a_unlock_status = NXT_KERNEL_ERR;
-
     task_b_lock_status = NXT_KERNEL_ERR;
     task_b_unlock_status = NXT_KERNEL_ERR;
+    mutex_c_lock_status = NXT_KERNEL_ERR;
+    mutex_try_holder_lock_status = NXT_KERNEL_ERR;
+    mutex_try_holder_unlock_status = NXT_KERNEL_ERR;
+    mutex_try_waiter_status = NXT_KERNEL_ERR;
+    mutex_timeout_holder_lock_status = NXT_KERNEL_ERR;
+    mutex_timeout_holder_unlock_status = NXT_KERNEL_ERR;
+    mutex_timeout_waiter_status = NXT_KERNEL_ERR;
+    mutex_recursive_first_lock_status = NXT_KERNEL_ERR;
+    mutex_recursive_second_lock_status = NXT_KERNEL_ERR;
+    mutex_recursive_first_unlock_status = NXT_KERNEL_ERR;
+    mutex_recursive_second_unlock_status = NXT_KERNEL_ERR;
+    mutex_bad_unlock_status = NXT_KERNEL_ERR;
 
-    /*
-     * Initialize the test task manager.
-     *
-     * This guarantees that the task pool starts clean for this test.
-     */
     nxt_test_task_reset();
 
-    /*
-     * Create the mutex.
-     */
-    status = nxt_mutex_create(
-        &test_mutex);
-
-    NXT_TEST_ASSERT(
-        status == NXT_KERNEL_OK);
+    status = nxt_mutex_create(&test_mutex);
+    NXT_TEST_ASSERT(status == NXT_KERNEL_OK);
 }
 
 
 /* ============================================================================
- * Test
- *
- * Verifies:
- *
- *  1. Task A successfully acquires the mutex.
- *  2. Task B attempts to acquire the mutex.
- *  3. Task B remains blocked while Task A owns the mutex.
- *  4. Task A releases the mutex.
- *  5. Task B wakes and acquires the mutex.
- *  6. Task B releases the mutex.
- *  7. Both tasks access the protected resource.
+ * Test 1: Basic blocking mutex behavior
  * ========================================================================== */
-
 static void mutex_test_blocking(void)
 {
     nxt_kernel_status_t status;
     uint32_t timeout;
 
+    status = nxt_test_task_create(&mutex_task_a, mutex_task_a_entry, NULL, MUTEX_TEST_TASK_PRIORITY);
+    NXT_TEST_ASSERT(status == NXT_KERNEL_OK);
 
-    /* ------------------------------------------------------------------------
-     * Create Task A.
-     * ---------------------------------------------------------------------- */
-
-    status = nxt_test_task_create(
-        &mutex_task_a,
-        mutex_task_a_entry,
-        NULL,
-        MUTEX_TEST_TASK_PRIORITY);
-
-    NXT_TEST_ASSERT(
-        status == NXT_KERNEL_OK);
-
-
-    /* ------------------------------------------------------------------------
-     * Create Task B.
-     * ---------------------------------------------------------------------- */
-
-    status = nxt_test_task_create(
-        &mutex_task_b,
-        mutex_task_b_entry,
-        NULL,
-        MUTEX_TEST_TASK_PRIORITY);
-
-    NXT_TEST_ASSERT(
-        status == NXT_KERNEL_OK);
-
-
-    /* ------------------------------------------------------------------------
-     * Wait for Task A to acquire the mutex.
-     * ---------------------------------------------------------------------- */
+    status = nxt_test_task_create(&mutex_task_b, mutex_task_b_entry, NULL, MUTEX_TEST_TASK_PRIORITY);
+    NXT_TEST_ASSERT(status == NXT_KERNEL_OK);
 
     timeout = MUTEX_TEST_TIMEOUT_TICKS;
-
-    while ((task_a_locked == false) &&
-           (timeout > 0U))
-    {
+    while ((task_a_locked == false) && (timeout > 0U)) {
         nxt_delay(1);
-
         timeout--;
     }
-
-    /*
-     * Task A must have acquired the mutex.
-     */
-    NXT_TEST_ASSERT(
-        task_a_locked == true);
-
-    NXT_TEST_ASSERT(
-        task_a_lock_status == NXT_KERNEL_OK);
-
-
-    /* ------------------------------------------------------------------------
-     * Wait for Task B to attempt the mutex.
-     * ---------------------------------------------------------------------- */
+    NXT_TEST_ASSERT(task_a_locked == true);
+    NXT_TEST_ASSERT(task_a_lock_status == NXT_KERNEL_OK);
 
     timeout = MUTEX_TEST_TIMEOUT_TICKS;
-
-    while ((task_b_waiting == false) &&
-           (timeout > 0U))
-    {
+    while ((task_b_waiting == false) && (timeout > 0U)) {
         nxt_delay(1);
-
         timeout--;
     }
+    NXT_TEST_ASSERT(task_b_waiting == true);
 
-    /*
-     * Task B must have reached the mutex lock operation.
-     */
-    NXT_TEST_ASSERT(
-        task_b_waiting == true);
-
-
-    /* ------------------------------------------------------------------------
-     * Verify Task B is blocked.
-     * ---------------------------------------------------------------------- */
-
-    /*
-     * Give Task B enough time to execute the lock operation.
-     *
-     * Task A is still holding the mutex.
-     */
     nxt_delay(10);
-
-    /*
-     * Task B must not have acquired the mutex yet.
-     */
-    NXT_TEST_ASSERT(
-        task_b_locked == false);
-
-    /*
-     * Task A must still be active because it is holding the mutex.
-     */
-    NXT_TEST_ASSERT(
-        task_a_done == false);
-
-
-    /* ------------------------------------------------------------------------
-     * Wait for Task A to release the mutex.
-     * ---------------------------------------------------------------------- */
+    NXT_TEST_ASSERT(task_b_locked == false);
+    NXT_TEST_ASSERT(task_a_done == false);
 
     timeout = MUTEX_TEST_TIMEOUT_TICKS;
-
-    while ((task_a_done == false) &&
-           (timeout > 0U))
-    {
+    while ((task_a_done == false) && (timeout > 0U)) {
         nxt_delay(1);
-
         timeout--;
     }
-
-    /*
-     * Task A must have completed.
-     */
-    NXT_TEST_ASSERT(
-        task_a_done == true);
-
-    /*
-     * Task A must have successfully unlocked the mutex.
-     */
-    NXT_TEST_ASSERT(
-        task_a_unlock_status == NXT_KERNEL_OK);
-
-
-    /* ------------------------------------------------------------------------
-     * Wait for Task B to acquire the mutex.
-     * ---------------------------------------------------------------------- */
+    NXT_TEST_ASSERT(task_a_done == true);
+    NXT_TEST_ASSERT(task_a_unlock_status == NXT_KERNEL_OK);
 
     timeout = MUTEX_TEST_TIMEOUT_TICKS;
-
-    while ((task_b_locked == false) &&
-           (timeout > 0U))
-    {
+    while ((task_b_done == false) && (timeout > 0U)) {
         nxt_delay(1);
-
         timeout--;
     }
-
-    /*
-     * Task B must eventually acquire the mutex.
-     */
-    NXT_TEST_ASSERT(
-        task_b_locked == true);
-
-    NXT_TEST_ASSERT(
-        task_b_lock_status == NXT_KERNEL_OK);
+    NXT_TEST_ASSERT(task_b_done == true);
+    NXT_TEST_ASSERT(task_b_lock_status == NXT_KERNEL_OK);
+    NXT_TEST_ASSERT(task_b_unlock_status == NXT_KERNEL_OK);
+    NXT_TEST_ASSERT(shared_counter == 2U);
+}
 
 
-    /* ------------------------------------------------------------------------
-     * Wait for Task B to complete.
-     * ---------------------------------------------------------------------- */
+/* ============================================================================
+ * Test 2: Recursive mutex lock/unlock
+ * ========================================================================== */
+static void mutex_test_recursive(void)
+{
+    nxt_kernel_status_t status;
 
-    timeout = MUTEX_TEST_TIMEOUT_TICKS;
+    status = nxt_test_task_create(&mutex_recursive_handle, mutex_recursive_entry, NULL, MUTEX_TEST_TASK_PRIORITY);
+    NXT_TEST_ASSERT(status == NXT_KERNEL_OK);
 
-    while ((task_b_done == false) &&
-           (timeout > 0U))
-    {
-        nxt_delay(1);
+    nxt_test_task_wait_all();
 
-        timeout--;
-    }
-
-    /*
-     * Task B must have completed.
-     */
-    NXT_TEST_ASSERT(
-        task_b_done == true);
-
-    /*
-     * Task B must have successfully unlocked the mutex.
-     */
-    NXT_TEST_ASSERT(
-        task_b_unlock_status == NXT_KERNEL_OK);
+    NXT_TEST_ASSERT(mutex_recursive_first_lock_status == NXT_KERNEL_OK);
+    NXT_TEST_ASSERT(mutex_recursive_second_lock_status == NXT_KERNEL_OK);
+    NXT_TEST_ASSERT(mutex_recursive_first_unlock_status == NXT_KERNEL_OK);
+    NXT_TEST_ASSERT(mutex_recursive_second_unlock_status == NXT_KERNEL_OK);
+}
 
 
-    /* ------------------------------------------------------------------------
-     * Verify protected resource.
-     * ---------------------------------------------------------------------- */
+/* ============================================================================
+ * Test 3: Non-blocking try-lock busy
+ * ========================================================================== */
+static void mutex_test_try_lock_busy(void)
+{
+    nxt_kernel_status_t status;
 
-    /*
-     * Task A increments once.
-     * Task B increments once.
-     */
-    NXT_TEST_ASSERT(
-        shared_counter == 2U);
+    status = nxt_test_task_create(&mutex_try_holder, mutex_try_holder_entry, NULL, MUTEX_TEST_TASK_PRIORITY);
+    NXT_TEST_ASSERT(status == NXT_KERNEL_OK);
+
+    status = nxt_test_task_create(&mutex_try_waiter, mutex_try_waiter_entry, NULL, MUTEX_TEST_TASK_PRIORITY);
+    NXT_TEST_ASSERT(status == NXT_KERNEL_OK);
+
+    nxt_test_task_wait_all();
+
+    NXT_TEST_ASSERT(mutex_try_holder_lock_status == NXT_KERNEL_OK);
+    NXT_TEST_ASSERT(mutex_try_waiter_status == NXT_KERNEL_BUSY);
+    NXT_TEST_ASSERT(mutex_try_holder_unlock_status == NXT_KERNEL_OK);
+}
+
+
+/* ============================================================================
+ * Test 4: Mutex timeout wait
+ * ========================================================================== */
+static void mutex_test_timeout(void)
+{
+    nxt_kernel_status_t status;
+
+    status = nxt_test_task_create(&mutex_timeout_holder, mutex_timeout_holder_entry, NULL, MUTEX_TEST_TASK_PRIORITY);
+    NXT_TEST_ASSERT(status == NXT_KERNEL_OK);
+
+    status = nxt_test_task_create(&mutex_timeout_waiter, mutex_timeout_waiter_entry, NULL, MUTEX_TEST_TASK_PRIORITY);
+    NXT_TEST_ASSERT(status == NXT_KERNEL_OK);
+
+    nxt_test_task_wait_all();
+
+    NXT_TEST_ASSERT(mutex_timeout_holder_lock_status == NXT_KERNEL_OK);
+    NXT_TEST_ASSERT(mutex_timeout_waiter_status == NXT_KERNEL_TIMEOUT);
+    NXT_TEST_ASSERT(mutex_timeout_holder_unlock_status == NXT_KERNEL_OK);
+}
+
+
+/* ============================================================================
+ * Test 5: FIFO order for multiple waiters
+ * ========================================================================== */
+static void mutex_test_fifo_waiters(void)
+{
+    nxt_kernel_status_t status;
+
+    status = nxt_test_task_create(&mutex_task_a, mutex_task_a_entry, NULL, MUTEX_TEST_TASK_PRIORITY);
+    NXT_TEST_ASSERT(status == NXT_KERNEL_OK);
+
+    status = nxt_test_task_create(&mutex_task_b, mutex_task_b_entry, NULL, MUTEX_TEST_TASK_PRIORITY);
+    NXT_TEST_ASSERT(status == NXT_KERNEL_OK);
+
+    status = nxt_test_task_create(&mutex_task_c, mutex_task_c_entry, NULL, MUTEX_TEST_TASK_PRIORITY);
+    NXT_TEST_ASSERT(status == NXT_KERNEL_OK);
+
+    nxt_test_task_wait_all();
+
+    NXT_TEST_ASSERT(task_a_lock_status == NXT_KERNEL_OK);
+    NXT_TEST_ASSERT(task_b_lock_status == NXT_KERNEL_OK);
+    NXT_TEST_ASSERT(mutex_c_lock_status == NXT_KERNEL_OK);
+    NXT_TEST_ASSERT(mutex_b_order == 1U);
+    NXT_TEST_ASSERT(mutex_c_order == 2U);
+    NXT_TEST_ASSERT(shared_counter == 3U);
+}
+
+
+/* ============================================================================
+ * Test 6: Non-owner unlock permission denial
+ * ========================================================================== */
+static void mutex_test_non_owner_unlock(void)
+{
+    nxt_kernel_status_t status;
+
+    status = nxt_test_task_create(&mutex_bad_unlock_handle, mutex_bad_unlock_holder_entry, NULL, MUTEX_TEST_TASK_PRIORITY);
+    NXT_TEST_ASSERT(status == NXT_KERNEL_OK);
+
+    status = nxt_test_task_create(&mutex_bad_unlock_handle, mutex_bad_unlock_entry, NULL, MUTEX_TEST_TASK_PRIORITY);
+    NXT_TEST_ASSERT(status == NXT_KERNEL_OK);
+
+    nxt_test_task_wait_all();
+
+    NXT_TEST_ASSERT(mutex_bad_unlock_holder_lock_status == NXT_KERNEL_OK);
+    NXT_TEST_ASSERT(mutex_bad_unlock_status == NXT_KERNEL_PERMISSION_DENIED);
+    NXT_TEST_ASSERT(mutex_bad_unlock_holder_lock_status == NXT_KERNEL_OK);
+}
+
+
+/* ============================================================================
+ * Test 7: Invalid mutex object handling
+ * ========================================================================== */
+static void mutex_test_invalid_object(void)
+{
+    nxt_api_status_t status;
+
+    status = nxt_mutex_lock(NULL, NXT_WAIT_FOREVER);
+    NXT_TEST_ASSERT(status == NXT_KERNEL_BAD_OBJECT);
+
+    status = nxt_mutex_create(NULL);
+    NXT_TEST_ASSERT(status == NXT_KERNEL_NULL_PTR);
 }
 
 
 /* ============================================================================
  * Teardown
  * ========================================================================== */
-
 static void mutex_test_teardown(void)
 {
-    /*
-     * Test tasks are managed by nxt_test_task.
-     *
-     * The task pool is reset so that the next test starts with a clean
-     * collection of TCBs and stacks.
-     */
     nxt_test_task_reset();
-
-    /*
-     * Mutex deletion can be added here when the kernel provides
-     * a mutex delete API.
-     */
 }
 
 
 /* ============================================================================
  * Test Registration
  * ========================================================================== */
-
 NXT_TEST_DEFINE(test_mutex_blocking)
 =
 {
@@ -514,15 +578,77 @@ NXT_TEST_DEFINE(test_mutex_blocking)
     .teardown = mutex_test_teardown
 };
 
+NXT_TEST_DEFINE(test_mutex_recursive)
+=
+{
+    .id = NXT_TEST_MUTEX_RECURSIVE,
+    .name = "mutex_recursive",
+    .setup = mutex_test_setup,
+    .run = mutex_test_recursive,
+    .teardown = mutex_test_teardown
+};
+
+NXT_TEST_DEFINE(test_mutex_try_lock_busy)
+=
+{
+    .id = NXT_TEST_MUTEX_TRY_LOCK,
+    .name = "mutex_try_lock_busy",
+    .setup = mutex_test_setup,
+    .run = mutex_test_try_lock_busy,
+    .teardown = mutex_test_teardown
+};
+
+NXT_TEST_DEFINE(test_mutex_timeout)
+=
+{
+    .id = NXT_TEST_MUTEX_TIMEOUT,
+    .name = "mutex_timeout",
+    .setup = mutex_test_setup,
+    .run = mutex_test_timeout,
+    .teardown = mutex_test_teardown
+};
+
+NXT_TEST_DEFINE(test_mutex_fifo_waiters)
+=
+{
+    .id = NXT_TEST_MUTEX_FIFO_WAITERS,
+    .name = "mutex_fifo_waiters",
+    .setup = mutex_test_setup,
+    .run = mutex_test_fifo_waiters,
+    .teardown = mutex_test_teardown
+};
+
+NXT_TEST_DEFINE(test_mutex_non_owner_unlock)
+=
+{
+    .id = NXT_TEST_MUTEX_NON_OWNER_UNLOCK,
+    .name = "mutex_non_owner_unlock",
+    .setup = mutex_test_setup,
+    .run = mutex_test_non_owner_unlock,
+    .teardown = mutex_test_teardown
+};
+
+NXT_TEST_DEFINE(test_mutex_invalid_object)
+=
+{
+    .id = NXT_TEST_MUTEX_INVALID_OBJECT,
+    .name = "mutex_invalid_object",
+    .setup = mutex_test_setup,
+    .run = mutex_test_invalid_object,
+    .teardown = mutex_test_teardown
+};
+
 
 /* ============================================================================
  * Test Initialization
  * ========================================================================== */
-
-/**
- * @brief Register mutex tests with NxTest.
- */
 void nxt_test_mutex_register(void)
 {
     NXT_REGISTER_TEST(test_mutex_blocking);
+    NXT_REGISTER_TEST(test_mutex_recursive);
+    NXT_REGISTER_TEST(test_mutex_try_lock_busy);
+    NXT_REGISTER_TEST(test_mutex_timeout);
+    NXT_REGISTER_TEST(test_mutex_fifo_waiters);
+    NXT_REGISTER_TEST(test_mutex_non_owner_unlock);
+    NXT_REGISTER_TEST(test_mutex_invalid_object);
 }

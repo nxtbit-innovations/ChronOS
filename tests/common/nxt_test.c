@@ -25,6 +25,8 @@ static uint32_t g_test_count = 0;
 static nxt_test_context_t g_test_ctx;
 
 extern void nxt_test_event_flags_register(void);
+extern void nxt_test_mutex_register(void);
+extern void nxt_test_scheduler_register(void);
 
 /* ============================================================================
  * Framework
@@ -37,6 +39,8 @@ void nxt_test_init(void) {
     g_test_count = 0;
 
     nxt_test_event_flags_register();
+    nxt_test_mutex_register();
+    nxt_test_scheduler_register();
 }
 
 NXT_SECTION_TEST

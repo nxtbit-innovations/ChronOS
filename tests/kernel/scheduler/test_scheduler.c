@@ -1,4 +1,4 @@
-﻿/******************************************************************************
+/****************************************************************************
  * @file    test_scheduler.c
  * @author  NxtCore-SRT
  *
@@ -6,102 +6,256 @@
  *
  * Tests:
  *  - Ready queue priority selection
- *  - Delay-based scheduler wakeup
+ *  - Priority Round Robin fairness
+ *  - Delay wakeup behavior
+ *  - Suspend/resume scheduling
  *
- ******************************************************************************/
+ ****************************************************************************/
 
 #include "nxt_test.h"
 #include "nxt_api.h"
 #include "nxt_scheduler.h"
 #include "nxt_kernel.h"
 #include "nxt_task.h"
+#include "nxt_test_task.h"
 
-#define SCHEDULER_TEST_STACK_SIZE    256
+#define SCHEDULER_TEST_TASK_PRIORITY_HIGH   2
+#define SCHEDULER_TEST_TASK_PRIORITY_LOW    1
+#define SCHEDULER_TEST_ROUND_ROBIN_ITER     6
+#define SCHEDULER_TEST_DELAY_MS             20
 
-static nxt_tcb_t scheduler_task_high;
-static nxt_tcb_t scheduler_task_low;
-
-static uint32_t scheduler_stack_high[SCHEDULER_TEST_STACK_SIZE];
-static uint32_t scheduler_stack_low[SCHEDULER_TEST_STACK_SIZE];
+static nxt_test_task_handle_t scheduler_high_handle;
+static nxt_test_task_handle_t scheduler_low_handle;
+static nxt_test_task_handle_t scheduler_rr_handle_a;
+static nxt_test_task_handle_t scheduler_rr_handle_b;
+static nxt_test_task_handle_t scheduler_delay_handle;
+static nxt_test_task_handle_t scheduler_suspend_handle;
 
 static volatile uint32_t scheduler_high_count;
 static volatile uint32_t scheduler_low_count;
+static volatile uint32_t scheduler_rr_count_a;
+static volatile uint32_t scheduler_rr_count_b;
+static volatile uint32_t scheduler_delay_count;
+static volatile uint32_t scheduler_suspend_count;
 
-static void scheduler_task_high_entry(void *arg)
-{
-    (void)arg;
-
-    scheduler_high_count++;
-    nxt_delay(1000);
-
-    while (1)
-    {
-        nxt_delay(1000);
-    }
-}
-
-static void scheduler_task_low_entry(void *arg)
+static void scheduler_priority_low_task(void *arg)
 {
     (void)arg;
 
     scheduler_low_count++;
+    nxt_test_task_finish(&scheduler_low_handle);
     nxt_delay(1000);
+    nxt_test_task_idle();
+}
 
-    while (1)
+static void scheduler_priority_high_task(void *arg)
+{
+    (void)arg;
+
+    scheduler_high_count++;
+    nxt_test_task_finish(&scheduler_high_handle);
+    nxt_delay(1000);
+    nxt_test_task_idle();
+}
+
+static void scheduler_rr_task_a(void *arg)
+{
+    (void)arg;
+
+    for (uint32_t i = 0; i < SCHEDULER_TEST_ROUND_ROBIN_ITER; i++)
     {
-        nxt_delay(1000);
+        scheduler_rr_count_a++;
+        nxt_delay(1);
     }
+
+    nxt_test_task_finish(&scheduler_rr_handle_a);
+    nxt_test_task_idle();
+}
+
+static void scheduler_rr_task_b(void *arg)
+{
+    (void)arg;
+
+    for (uint32_t i = 0; i < SCHEDULER_TEST_ROUND_ROBIN_ITER; i++)
+    {
+        scheduler_rr_count_b++;
+        nxt_delay(1);
+    }
+
+    nxt_test_task_finish(&scheduler_rr_handle_b);
+    nxt_test_task_idle();
+}
+
+static void scheduler_delay_task(void *arg)
+{
+    (void)arg;
+
+    nxt_delay(SCHEDULER_TEST_DELAY_MS);
+    scheduler_delay_count++;
+    nxt_test_task_finish(&scheduler_delay_handle);
+    nxt_test_task_idle();
+}
+
+static void scheduler_suspend_task(void *arg)
+{
+    (void)arg;
+
+    scheduler_suspend_count++;
+    nxt_test_task_finish(&scheduler_suspend_handle);
+    nxt_test_task_idle();
 }
 
 static void scheduler_test_setup(void)
 {
+    nxt_test_task_reset();
+
     scheduler_high_count = 0;
     scheduler_low_count = 0;
+    scheduler_rr_count_a = 0;
+    scheduler_rr_count_b = 0;
+    scheduler_delay_count = 0;
+    scheduler_suspend_count = 0;
 }
 
 static void scheduler_test_basic(void)
 {
-    nxt_api_status_t status;
+    nxt_kernel_status_t status;
     nxt_tcb_t *selected;
 
-    status = nxt_task_create(
-                &scheduler_task_low,
-                scheduler_task_low_entry,
+    status = nxt_test_task_create(
+                &scheduler_low_handle,
+                scheduler_priority_low_task,
                 NULL,
-                scheduler_stack_low,
-                SCHEDULER_TEST_STACK_SIZE,
-                1);
+                SCHEDULER_TEST_TASK_PRIORITY_LOW);
     NXT_TEST_ASSERT(status == NXT_KERNEL_OK);
 
-    status = nxt_task_create(
-                &scheduler_task_high,
-                scheduler_task_high_entry,
+    status = nxt_test_task_create(
+                &scheduler_high_handle,
+                scheduler_priority_high_task,
                 NULL,
-                scheduler_stack_high,
-                SCHEDULER_TEST_STACK_SIZE,
-                2);
+                SCHEDULER_TEST_TASK_PRIORITY_HIGH);
     NXT_TEST_ASSERT(status == NXT_KERNEL_OK);
 
     selected = nxt_scheduler_pick_highest_ready();
     NXT_TEST_ASSERT_NOT_NULL(selected);
-    NXT_TEST_ASSERT(selected->priority == 2);
+    NXT_TEST_ASSERT(selected->priority == SCHEDULER_TEST_TASK_PRIORITY_HIGH);
+}
 
-    nxt_scheduler_delay_current_task(
-            nxt_kernel_get_tick() + 1);
+static void scheduler_test_preemption(void)
+{
+    nxt_kernel_status_t status;
+
+    status = nxt_test_task_create(
+                &scheduler_low_handle,
+                scheduler_priority_low_task,
+                NULL,
+                SCHEDULER_TEST_TASK_PRIORITY_LOW);
+    NXT_TEST_ASSERT(status == NXT_KERNEL_OK);
+
+    status = nxt_test_task_create(
+                &scheduler_high_handle,
+                scheduler_priority_high_task,
+                NULL,
+                SCHEDULER_TEST_TASK_PRIORITY_HIGH);
+    NXT_TEST_ASSERT(status == NXT_KERNEL_OK);
 
     while (scheduler_high_count == 0)
     {
         nxt_delay(1);
     }
 
-    NXT_TEST_ASSERT(scheduler_high_count > 0);
+    NXT_TEST_ASSERT(scheduler_low_count == 0);
+
+    nxt_test_task_wait_all();
+    NXT_TEST_ASSERT(scheduler_high_count == 1);
+    NXT_TEST_ASSERT(scheduler_low_count == 1);
+}
+
+static void scheduler_test_priority_round_robin(void)
+{
+    nxt_kernel_status_t status;
+
+    status = nxt_test_task_create(
+                &scheduler_rr_handle_a,
+                scheduler_rr_task_a,
+                NULL,
+                SCHEDULER_TEST_TASK_PRIORITY_LOW);
+    NXT_TEST_ASSERT(status == NXT_KERNEL_OK);
+
+    status = nxt_test_task_create(
+                &scheduler_rr_handle_b,
+                scheduler_rr_task_b,
+                NULL,
+                SCHEDULER_TEST_TASK_PRIORITY_LOW);
+    NXT_TEST_ASSERT(status == NXT_KERNEL_OK);
+
+    while ((scheduler_rr_count_a + scheduler_rr_count_b) <
+           (SCHEDULER_TEST_ROUND_ROBIN_ITER * 2))
+    {
+        nxt_delay(1);
+    }
+
+    NXT_TEST_ASSERT(scheduler_rr_count_a > 0);
+    NXT_TEST_ASSERT(scheduler_rr_count_b > 0);
+
+    uint32_t diff = (scheduler_rr_count_a > scheduler_rr_count_b)
+                    ? (scheduler_rr_count_a - scheduler_rr_count_b)
+                    : (scheduler_rr_count_b - scheduler_rr_count_a);
+
+    NXT_TEST_ASSERT(diff <= 2);
+
+    nxt_test_task_wait_all();
+}
+
+static void scheduler_test_delay_wakeup(void)
+{
+    nxt_kernel_status_t status;
+
+    status = nxt_test_task_create(
+                &scheduler_delay_handle,
+                scheduler_delay_task,
+                NULL,
+                SCHEDULER_TEST_TASK_PRIORITY_LOW);
+    NXT_TEST_ASSERT(status == NXT_KERNEL_OK);
+
+    nxt_test_task_wait_all();
+    NXT_TEST_ASSERT(scheduler_delay_count == 1);
+}
+
+static void scheduler_test_suspend_resume(void)
+{
+    nxt_kernel_status_t status;
+    nxt_tcb_t *task_tcb;
+
+    status = nxt_test_task_create(
+                &scheduler_suspend_handle,
+                scheduler_suspend_task,
+                NULL,
+                SCHEDULER_TEST_TASK_PRIORITY_LOW);
+    NXT_TEST_ASSERT(status == NXT_KERNEL_OK);
+
+    task_tcb = nxt_test_task_get_tcb(&scheduler_suspend_handle);
+    NXT_TEST_ASSERT_NOT_NULL(task_tcb);
+
+    status = nxt_task_suspend(task_tcb);
+    NXT_TEST_ASSERT(status == NXT_KERNEL_OK);
+
+    nxt_delay(10);
+    NXT_TEST_ASSERT(scheduler_suspend_count == 0);
+
+    status = nxt_task_resume(task_tcb);
+    NXT_TEST_ASSERT(status == NXT_KERNEL_OK);
+
+    nxt_test_task_wait_all();
+    NXT_TEST_ASSERT(scheduler_suspend_count == 1);
 }
 
 static void scheduler_test_teardown(void)
 {
 }
 
-static const nxt_test_t test_scheduler_basic =
+NXT_TEST_DEFINE(test_scheduler_basic)
+=
 {
     .id       = NXT_TEST_SCHEDULER_BASIC,
     .name     = "scheduler_basic",
@@ -110,7 +264,51 @@ static const nxt_test_t test_scheduler_basic =
     .teardown = scheduler_test_teardown
 };
 
+NXT_TEST_DEFINE(test_scheduler_preemption)
+=
+{
+    .id       = NXT_TEST_SCHEDULER_PREEMPTION,
+    .name     = "scheduler_preemption",
+    .setup    = scheduler_test_setup,
+    .run      = scheduler_test_preemption,
+    .teardown = scheduler_test_teardown
+};
+
+NXT_TEST_DEFINE(test_scheduler_priority_rr)
+=
+{
+    .id       = NXT_TEST_SCHEDULER_PRIORITY_RR,
+    .name     = "scheduler_priority_rr",
+    .setup    = scheduler_test_setup,
+    .run      = scheduler_test_priority_round_robin,
+    .teardown = scheduler_test_teardown
+};
+
+NXT_TEST_DEFINE(test_scheduler_delay_wakeup)
+=
+{
+    .id       = NXT_TEST_SCHEDULER_DELAY_WAKEUP,
+    .name     = "scheduler_delay_wakeup",
+    .setup    = scheduler_test_setup,
+    .run      = scheduler_test_delay_wakeup,
+    .teardown = scheduler_test_teardown
+};
+
+NXT_TEST_DEFINE(test_scheduler_suspend_resume)
+=
+{
+    .id       = NXT_TEST_SCHEDULER_SUSPEND_RESUME,
+    .name     = "scheduler_suspend_resume",
+    .setup    = scheduler_test_setup,
+    .run      = scheduler_test_suspend_resume,
+    .teardown = scheduler_test_teardown
+};
+
 void nxt_test_scheduler_register(void)
 {
-    nxt_test_register(&test_scheduler_basic);
+    NXT_REGISTER_TEST(test_scheduler_basic);
+    NXT_REGISTER_TEST(test_scheduler_preemption);
+    NXT_REGISTER_TEST(test_scheduler_priority_rr);
+    NXT_REGISTER_TEST(test_scheduler_delay_wakeup);
+    NXT_REGISTER_TEST(test_scheduler_suspend_resume);
 }
