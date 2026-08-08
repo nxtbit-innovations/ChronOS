@@ -180,6 +180,7 @@ static bool nxt_cmd_list(
     (void)cmd;
 
     response->status = NXT_TEST_CMD_PASS;
+    response->length = sizeof(response->data.list);
     // response->data.list.count =  nxt_test_get_count();
 
     return true;
@@ -212,6 +213,7 @@ static bool nxt_cmd_run(
     ctx = nxt_test_get_context();
 
     response->status = NXT_TEST_CMD_PASS;
+    response->length = sizeof(response->data.result);
 
 
     response->data.result.test_id = id;
@@ -267,10 +269,10 @@ static bool nxt_cmd_run_all(
     }
 
     response->status = NXT_TEST_CMD_PASS;
-
-    // response->data.summary.total  = total;
-    // response->data.summary.passed = passed;
-    // response->data.summary.failed = failed;
+    response->length = sizeof(response->data.stats);
+    response->data.stats.total_tests  = total;
+    response->data.stats.passed = passed;
+    response->data.stats.failed = failed;
 
     return true;
 }
