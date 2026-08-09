@@ -46,7 +46,7 @@ nxt_mailbox_create(
     nxt_kernel_status_t status;
 
     status = nxt_object_init(
-                &mailbox->object,
+                &mailbox->obj_header,
                 NXT_OBJECT_MAILBOX,
                 NXT_PRIV_KERNEL,
                 NXT_PERM_NONE,
@@ -65,6 +65,11 @@ nxt_mailbox_create(
 
     /* Initialize wait list, Blocking support will use this later. */
     nxt_list_init(&mailbox->wait_list);
+
+    status = nxt_object_register(&mailbox->obj_header);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
 
     return NXT_KERNEL_OK;
 }
@@ -91,7 +96,7 @@ nxt_mailbox_send(
     nxt_kernel_status_t status;
 
     status = nxt_object_is_valid(
-                &mailbox->object,
+                &mailbox->obj_header,
                 NXT_OBJECT_MAILBOX);
 
     if (status != NXT_KERNEL_OK) {
@@ -136,7 +141,7 @@ nxt_mailbox_receive(
     nxt_kernel_status_t status;
 
     status = nxt_object_is_valid(
-                &mailbox->object,
+                &mailbox->obj_header,
                 NXT_OBJECT_MAILBOX);
     if (status != NXT_KERNEL_OK) {
         return status;

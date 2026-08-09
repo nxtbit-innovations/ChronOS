@@ -28,6 +28,7 @@
  */
 
 #include "nxt_api_section.h"
+#include "nxt_object.h"
 #include "nxt_trace_backend.h"
 #include "nxt_config.h"
 #include "nxt_trace_rtt.h"
@@ -508,6 +509,92 @@ static bool nxt_trace_rtt_handle_set_event_mask(
 
     return true;
 }
+
+/* ============================================================================
+ * Send Object List
+ * ============================================================================
+ */
+static bool nxt_trace_rtt_send_object_list(
+    const nxt_trace_command_t *command,
+    nxt_object_type_t type)
+{
+    nxt_object_header_t *object;
+
+    bool message_result;
+
+    /* Find first object of requested type. */
+    object = nxt_object_get_first(type);
+
+    /* Send every matching object. */
+    while (object != NULL)
+    {
+        message_result = nxt_trace_rtt_write_message(
+            NXT_TRACE_MESSAGE_OBJECT_INFO,
+            NXT_TRACE_MESSAGE_FLAG_NONE,
+            command->sequence,
+            object,
+            sizeof(nxt_object_header_t)
+        );
+
+        if (!message_result) {
+            nxt_trace_rtt_command_error(NXT_TRACE_ERR);
+            return false;
+        }
+
+        object = nxt_object_get_next(
+            object,
+            type
+        );
+    }
+
+    /* Complete command */
+    nxt_trace_rtt_command_complete(
+        NXT_TRACE_OK,
+        0U,
+        NXT_TRACE_MESSAGE_OBJECT_INFO
+    );
+
+    return true;
+}
+
+/* ============================================================================
+ * Get Task List Command Handler
+ * ============================================================================ */
+static bool nxt_trace_rtt_handle_get_task_list(
+    const nxt_trace_command_t *command)
+{ 
+    return nxt_trace_rtt_send_object_list(command, NXT_OBJECT_TASK);
+}
+
+/* ============================================================================
+ * Get Task List Command Handler
+ * ============================================================================ */
+static bool nxt_trace_rtt_handle_get_mutex_list (
+    const nxt_trace_command_t *command)
+{
+    return nxt_trace_rtt_send_object_list(command, NXT_OBJECT_MUTEX);
+}
+
+/* ============================================================================
+ * Get Task List Command Handler
+ * ============================================================================ */
+static bool nxt_trace_rtt_handle_get_timer_list (
+    const nxt_trace_command_t *command)
+{
+
+    return nxt_trace_rtt_send_object_list(command, NXT_OBJECT_TIMER);
+}
+
+/* ============================================================================
+ * Get Task List Command Handler
+ * ============================================================================ */
+static bool nxt_trace_rtt_handle_get_queue_list (
+    const nxt_trace_command_t *command)
+{
+
+    return nxt_trace_rtt_send_object_list(command, NXT_OBJECT_QUEUE);
+}
+
 /* ============================================================================
  * Command Table Entry
  * ============================================================================ */
@@ -531,6 +618,11 @@ nxt_trace_rtt_command_table[] =
     [NXT_TRACE_CMD_STOP]         = { NXT_TRACE_CMD_STOP,         nxt_trace_rtt_handle_stop },
     [NXT_TRACE_CMD_CLEAR_BUFFER] = { NXT_TRACE_CMD_CLEAR_BUFFER, nxt_trace_rtt_handle_clear_buffer },
     [NXT_TRACE_CMD_TEST]         = { NXT_TRACE_CMD_TEST,         nxt_trace_rtt_handle_test },
+    [NXT_TRACE_CMD_GET_TASK_LIST] = { NXT_TRACE_CMD_GET_TASK_LIST, nxt_trace_rtt_handle_get_task_list },
+    [NXT_TRACE_CMD_GET_MUTEX_LIST] = { NXT_TRACE_CMD_GET_MUTEX_LIST, nxt_trace_rtt_handle_get_mutex_list },
+    // [NXT_TRACE_CMD_GET_SEMAPHORE_LIST] = { NXT_TRACE_CMD_GET_SEMAPHORE_LIST, nxt_trace_rtt_handle_get_semaphore_list },
+    [NXT_TRACE_CMD_GET_TIMER_LIST] = { NXT_TRACE_CMD_GET_TIMER_LIST, nxt_trace_rtt_handle_get_timer_list },
+    [NXT_TRACE_CMD_GET_QUEUE_LIST] = { NXT_TRACE_CMD_GET_QUEUE_LIST, nxt_trace_rtt_handle_get_queue_list },
 };
 
 #define NXT_TRACE_RTT_COMMAND_COUNT  (sizeof(nxt_trace_rtt_command_table) \
@@ -544,15 +636,11 @@ static nxt_trace_rtt_command_handler_t
 nxt_trace_rtt_find_handler(
     nxt_trace_command_id_t command_id)
 {
-    size_t index;
-
-    for (index = 0U; index < NXT_TRACE_RTT_COMMAND_COUNT; index++) {
-        if (nxt_trace_rtt_command_table[index].id == command_id) {
-            return nxt_trace_rtt_command_table[index].handler;
-        }
+    if ((uint32_t)command_id >= NXT_TRACE_RTT_COMMAND_COUNT) {
+        return NULL;
     }
 
-    return NULL;
+    return nxt_trace_rtt_command_table[command_id].handler;
 }
 
 /* ============================================================================

@@ -76,6 +76,7 @@ nxt_mempool_create(
     uint32_t block_size)
 {
     uint32_t i;
+    nxt_kernel_status_t status;
 
     nxt_mempool_node_t *node;
 
@@ -92,7 +93,7 @@ nxt_mempool_create(
     block_size = nxt_mempool_align_size(block_size);
 
     nxt_object_init(
-        &pool->object,
+        &pool->obj_header,
         NXT_OBJECT_MEMORY_POOL,
         NXT_PRIV_KERNEL,
         NXT_PERM_NONE,
@@ -122,6 +123,11 @@ nxt_mempool_create(
 
     node->next = NULL;
 
+    status = nxt_object_register(&pool->obj_header);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+
     return NXT_KERNEL_OK;
 }
 
@@ -138,7 +144,7 @@ nxt_mempool_destroy(
         return NXT_KERNEL_NULL_PTR;
     }
 
-    return nxt_object_destroy(&pool->object);
+    return nxt_object_destroy(&pool->obj_header);
 }
 
 /*==============================================================================

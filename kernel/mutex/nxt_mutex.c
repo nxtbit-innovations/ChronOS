@@ -173,6 +173,11 @@ nxt_kernel_status_t __nxt_internal_mutex_init(nxt_mutex_t *mutex)
     mutex->owner_original_priority = 0;
 #endif
 
+    status = nxt_object_register(&mutex->obj_header);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    
     return NXT_KERNEL_OK;
 }
 

@@ -238,6 +238,7 @@ nxt_test_task_create(
             &task->tcb,
             nxt_test_task_wrapper,
             task,
+            (uint8_t*)"Task",
             task->stack,
             NXT_TEST_TASK_STACK_SIZE,
             priority);

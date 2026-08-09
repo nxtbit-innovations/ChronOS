@@ -83,6 +83,7 @@ void nxt_idle_task_create(void)
         &g_idle_tcb,
         nxt_idle_task,
         NULL,
+        "Idle Task",
         g_idle_stack,
         NXT_IDLE_STACK_SIZE,
         NXT_IDLE_PRIORITY,

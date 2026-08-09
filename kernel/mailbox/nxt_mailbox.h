@@ -96,7 +96,7 @@ nxt_mailbox_stats_t;
 typedef struct
 {
     /* Common kernel object */
-    nxt_object_header_t object;
+    nxt_object_header_t obj_header;
 
     /* User supplied message storage */
     void *buffer;

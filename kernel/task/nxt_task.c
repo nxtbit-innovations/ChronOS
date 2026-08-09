@@ -68,6 +68,7 @@ nxt_kernel_status_t __nxt_internal_task_create(
     nxt_tcb_t *tcb,
     void     (*entry)(void *),
     void      *arg,
+    uint8_t   *name,
     uint32_t  *stack_mem,
     uint32_t   stack_size_words,
     uint32_t   priority,
@@ -77,6 +78,7 @@ nxt_kernel_status_t __nxt_internal_task_create(
 {
     nxt_kernel_status_t status;
 
+    /*  Validate parameters */
     if (tcb == NULL || stack_mem == NULL)
         return NXT_KERNEL_INVALID_PARAM;
 
@@ -98,6 +100,7 @@ nxt_kernel_status_t __nxt_internal_task_create(
 
     uint32_t *stack_top = stack_mem + stack_size_words;
 
+    /* Initialize common kernel object header */
     status = nxt_object_init(
         (nxt_object_header_t*)&tcb->obj_header, 
         NXT_OBJECT_TASK, 
@@ -110,15 +113,24 @@ nxt_kernel_status_t __nxt_internal_task_create(
         return status;
     }
 
+    /* Set object name */
+    if (name != NULL){
+        nxt_object_set_name((nxt_object_header_t*)&tcb->obj_header, name);
+    }
+
+    /* Initialize task properties */
     tcb->stack_base = stack_mem;
     tcb->stack_size = stack_size_words;
     tcb->priority   = priority;
 
+    /* Initialize stack protection pattern */
     nxt_stack_init_pattern(stack_mem, stack_size_words);
 
+    /* Initialize scheduler timing */
     tcb->time_quota = NXT_DEFAULT_TIME_SLICE;
     tcb->time_slice = tcb->time_quota;
 
+    /* Build initial CPU context */
     tcb->sp = nxt_task_init_stack(stack_top, entry, arg);
 
     tcb->state = NXT_TASK_SUSPENDED;
@@ -127,6 +139,20 @@ nxt_kernel_status_t __nxt_internal_task_create(
     if (status != NXT_KERNEL_OK)
         return status;
 
+    /* Register task in global object registry. */
+    status = nxt_object_register(&tcb->obj_header);
+    if (status != NXT_KERNEL_OK)
+    {
+        /*
+         * TODO:
+         *
+         * Remove the task from the scheduler here if the scheduler
+         * provides a corresponding remove operation.
+         */
+        return status;
+    }
+
+    /* Task is now fully created and ready. */
     tcb->state = NXT_TASK_READY;
 
     return NXT_KERNEL_OK;

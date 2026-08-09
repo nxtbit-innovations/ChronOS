@@ -169,6 +169,11 @@ nxt_kernel_status_t __nxt_internal_timer_create (
     timer->callback    = callback;
     timer->argument    =  argument;
 
+    status = nxt_object_register(&timer->obj_header);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+
     return NXT_KERNEL_OK;
 }
 
@@ -193,7 +198,7 @@ nxt_kernel_status_t __nxt_internal_timer_delete(nxt_timer_t *timer)
 
     timer->state = NXT_TIMER_STOPPED;
 
-    return NXT_KERNEL_OK;
+    return nxt_object_destroy(&timer->obj_header);
 }
 
 /*

@@ -62,6 +62,7 @@ static void task_test_create(void)
                 &task_create_tcb,
                 task_create_entry,
                 NULL,
+                (uint8_t*)"Task",
                 task_create_stack,
                 TASK_TEST_STACK_SIZE,
                 1);
@@ -85,6 +86,7 @@ static void task_test_delay(void)
                 &task_delay_tcb,
                 task_delay_entry,
                 NULL,
+                (uint8_t*)"Task",
                 task_delay_stack,
                 TASK_TEST_STACK_SIZE,
                 1);

@@ -52,7 +52,7 @@ nxt_queue_validate(
     }
 
     return nxt_object_is_valid(
-                &queue->object,
+                &queue->obj_header,
                 NXT_OBJECT_QUEUE);
 }
 
@@ -79,7 +79,7 @@ nxt_queue_create(
     nxt_kernel_status_t status;
 
     status = nxt_object_init(
-                    &queue->object,
+                    &queue->obj_header,
                     NXT_OBJECT_QUEUE,
             NXT_PRIV_KERNEL,
             NXT_PERM_NONE,
@@ -108,6 +108,11 @@ nxt_queue_create(
     nxt_list_init(&queue->send_wait_list);
     nxt_list_init(&queue->receive_wait_list);
 
+    status = nxt_object_register(&queue->obj_header);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+
     return NXT_KERNEL_OK;
 }
 
@@ -129,7 +134,7 @@ nxt_queue_destroy(
     }
 
     /* Mark object as deleted. */
-    return nxt_object_destroy(&queue->object);
+    return nxt_object_destroy(&queue->obj_header);
 }
 
 

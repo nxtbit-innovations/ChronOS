@@ -94,7 +94,7 @@ typedef struct
 typedef struct
 {
     /* Common kernel object header */
-    nxt_object_header_t object;
+    nxt_object_header_t obj_header;
 
     /* User supplied memory region */
     void *memory;

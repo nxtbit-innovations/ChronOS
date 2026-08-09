@@ -87,7 +87,7 @@ typedef struct
     /**
      * Common kernel object header.
      */
-    nxt_object_header_t object;
+    nxt_object_header_t obj_header;
 
     /*----------------------------------------------------------------------
      * Queue Storage

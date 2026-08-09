@@ -151,6 +151,7 @@ nxt_kernel_status_t nxt_kernel_task_create(nxt_syscall_req_t *req)
         params->tcb,
         params->entry,
         params->arg,
+        params->name,
         params->stack,
         params->stack_size_words,
         params->priority,

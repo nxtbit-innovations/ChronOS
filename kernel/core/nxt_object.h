@@ -11,6 +11,7 @@
  *  - Runtime object validation
  *  - Object type identification
  *  - Unique object IDs
+ *  - Object names
  *  - Future security ownership
  *  - Future capability permissions
  *  - Future kernel object enumeration
@@ -39,6 +40,7 @@ extern "C" {
 #include <stdint.h>
 #include <stdbool.h>
 #include "nxt_kernel_status.h"
+#include "nxt_list.h"
 
 /* ============================================================================
  * CONFIGURATION
@@ -47,6 +49,9 @@ extern "C" {
 
 #define NXT_OBJECT_MAGIC        (0x4E58544FUL)     /* "NXTO" */
 
+#ifndef NXT_OBJECT_NAME_MAX_LEN
+#define NXT_OBJECT_NAME_MAX_LEN 16u
+#endif
 /* ============================================================================
  * OBJECT TYPES
  * ============================================================================
@@ -110,6 +115,9 @@ typedef struct
     /* Unique kernel object ID */
     uint32_t id;
 
+    /* Object name */
+    uint8_t name[NXT_OBJECT_NAME_MAX_LEN];
+
     /* Future owner (task/process) */
     void *owner;
 
@@ -119,13 +127,27 @@ typedef struct
     /* Future capability/permission mask */
     uint32_t permissions;
 
+    /* This is only for linking the object into a list */
+    nxt_list_node_t registry_node;
+
 } nxt_object_header_t;
 
 /* ============================================================================
- * API
+ * OBJECT SYSTEM
  * ============================================================================
  */
 
+/**
+ * @brief Initialize the global object registry.
+ *
+ * Must be called once during kernel initialization.
+ */
+void nxt_object_system_init(void);
+
+/* ============================================================================
+ * OBJECT LIFECYCLE
+ * ============================================================================
+ */
 /**
  * Initialize an object header.
  */
@@ -135,6 +157,25 @@ nxt_kernel_status_t  nxt_object_init(
     uint32_t privilege,
     uint32_t permission,
     uint16_t flags);
+
+/**
+ * Register an initialized kernel object.
+ */
+nxt_kernel_status_t nxt_object_register(
+    nxt_object_header_t *object);
+
+/**
+ * Remove an object from the global object registry.
+ */
+nxt_kernel_status_t nxt_object_unregister(
+    nxt_object_header_t *object);
+
+/**
+ * Set object name
+ */
+nxt_kernel_status_t nxt_object_set_name(
+    nxt_object_header_t *object,
+    const char *name);
 
 /**
  * Validate object.
@@ -150,11 +191,32 @@ nxt_kernel_status_t  nxt_object_destroy(
     nxt_object_header_t *object);
 
 /**
+ * Find an object by its unique ID.
+ */
+nxt_object_header_t *nxt_object_find(
+    uint32_t id);
+
+
+/**
  * Returns object ID.
  */
 nxt_kernel_status_t nxt_object_get_id(
     const nxt_object_header_t *object,
     uint32_t *id_out);
+
+/**
+ * Get the first registered object of a given type.
+ */
+nxt_object_header_t *nxt_object_get_first(
+    nxt_object_type_t type);
+
+
+/**
+ * Get the next registered object of a given type.
+ */
+nxt_object_header_t *nxt_object_get_next(
+    const nxt_object_header_t *current,
+    nxt_object_type_t type);
 
 #ifdef __cplusplus
 }

@@ -184,6 +184,11 @@ nxt_kernel_status_t __nxt_internal_event_flags_init(
     nxt_list_init(
             &event->wait_list);
 
+    status = nxt_object_register(&event->obj_header);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+
     return NXT_KERNEL_OK;
 }
 
@@ -196,6 +201,7 @@ nxt_kernel_status_t __nxt_internal_event_flags_delete(
 {
     nxt_tcb_t *task;
     nxt_list_node_t *node;
+    nxt_kernel_status_t status;
 
     if (!nxt_event_flags_validate(event)) {
         return NXT_KERNEL_BAD_OBJECT;
@@ -229,6 +235,11 @@ nxt_kernel_status_t __nxt_internal_event_flags_delete(
 
     /* Invalidate object */
     event->obj_header.magic = 0;
+
+    status = nxt_object_unregister(&event->obj_header);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
 
     nxt_kernel_exit_critical(
             irq_state);
