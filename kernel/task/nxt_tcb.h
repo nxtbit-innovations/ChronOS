@@ -29,6 +29,7 @@ typedef enum
     NXT_WAIT_STATE_IDLE = 0,
     NXT_WAIT_STATE_MUTEX_WAITING,
     NXT_WAIT_STATE_EVENT_FLAGS_WAITING,
+    NXT_WAIT_STATE_SEMAPHORE_WAITING,
 } nxt_wait_state_t;
 
 /* Forward declaration */

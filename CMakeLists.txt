@@ -33,6 +33,8 @@ target_sources(nxtCore
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/memory/nxt_mempool.c
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/mailbox/nxt_mailbox.c
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/queue/nxt_queue.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/semaphore/nxt_semaphore.c
+
 
     # =========================
     # Syscall Layer
@@ -76,6 +78,7 @@ target_include_directories(nxtCore
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/memory
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/mailbox
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/queue
+    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/semaphore
 
     # Syscall headers
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/syscall
