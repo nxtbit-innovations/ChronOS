@@ -1,15 +1,15 @@
 /*
  * ============================================================================
- * File: nxt_trace_rtt.h
+ * File: nxt_channel_rtt.h
  *
  * Description:
- *     NxTrace RTT transport interface.
+ *     NxtChannel RTT transport interface.
  *
  *     This file defines the shared memory protocol between:
  * Ownership:
  *     Target owns:
  *          - write index
- *          - trace buffer content
+ *          - rtt buffer content
  *          - response/status fields
  *     Host owns:
  *          - read index
@@ -20,36 +20,27 @@
  *     - ISR safe
  *     - Debugger discoverable
  *     - Version extensible
- * ============================================================================
- */
-
-#ifndef NXT_TRACE_RTT_H
-#define NXT_TRACE_RTT_H
-
+ * ============================================================================ */
+#ifndef NXT_CHANNEL_RTT_H
+#define NXT_CHANNEL_RTT_H
 
 #include <stdint.h>
 #include <stddef.h>
-
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-
-/*
- * ============================================================================
+/* ============================================================================
  * Configuration
- * ============================================================================
- */
-#define NXT_TRACE_RTT_MAX_BUFFER     4U
+ * ============================================================================ */
+#define NXT_CHANNEL_RTT_MAX_BUFFER    4U
+#define NXT_CHANNEL_RTT_NAME_SIZE     16U
 
 
-
-/*
- * ============================================================================
+/* ============================================================================
  * RTT Buffer Mode
- * ============================================================================
- */
+ * ============================================================================ */
 typedef enum
 {
     /* Writer stops when buffer is full. Not recommended for RTOS tracing. */
@@ -57,19 +48,13 @@ typedef enum
 
     /* New events are dropped when buffer is full. */
     NXT_TRACE_RTT_DROP = 1
-
 } nxt_trace_rtt_mode_t;
 
 
-/*
- * ============================================================================
+/* ============================================================================
  * Trace Buffer Descriptor
  * ============================================================================
  * Circular buffer shared between target and host.
- *
- *           TARGET                 HOST
- *          write  ------------>
- *          read   <------------
  */
 
 typedef struct
@@ -104,9 +89,7 @@ typedef struct
  * ============================================================================
  * Host writes commands here.
  * Target periodically checks and executes them.
- *
  */
-
 typedef enum
 {
     NXT_TRACE_CMD_NONE = 0,
@@ -369,4 +352,4 @@ typedef struct
 #endif
 
 
-#endif /* NXT_TRACE_RTT_H */
+#endif /* NXT_CHANNEL_RTT_H */

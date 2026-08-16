@@ -29,12 +29,15 @@
 
 #include "nxt_api_section.h"
 #include "nxt_object.h"
-#include "nxt_trace_backend.h"
+// #include "nxt_trace_backend.h"
 #include "nxt_config.h"
-#include "nxt_trace_rtt.h"
+#include "nxt_channel_rtt.h"
 #include "nxt_kernel.h"
+// #include "nxt_trace_message.h"
+
+#if NXT_CONFIG_TEST_ENABLE
 #include "nxt_test_command.h"
-#include "nxt_trace_message.h"
+#endif
 
 #include <stdint.h>
 #include <stdbool.h>
@@ -332,6 +335,7 @@ static bool nxt_trace_rtt_write_message(
     const void *payload,
     uint32_t payload_length)
 {
+#if 0
     nxt_trace_message_header_t header;
 
     memset(&header, 0, sizeof(header));
@@ -364,7 +368,7 @@ static bool nxt_trace_rtt_write_message(
             return false;
         }
     }
-
+#endif
     return true;
 }
 
@@ -445,6 +449,7 @@ static bool nxt_trace_rtt_handle_clear_buffer(
     return true;
 }
 
+#if NXT_CONFIG_TEST_ENABLE
 /* ============================================================================
  * Test Command Handler
  * ============================================================================ */
@@ -498,6 +503,7 @@ static bool nxt_trace_rtt_handle_test(
 
     return test_result;
 }
+#endif // !NXT_CONFIG_TEST_ENABLE
 
 /* ============================================================================
  * Set Event Mask Command Handler
@@ -617,7 +623,9 @@ nxt_trace_rtt_command_table[] =
     [NXT_TRACE_CMD_START]        = { NXT_TRACE_CMD_START,        nxt_trace_rtt_handle_start },
     [NXT_TRACE_CMD_STOP]         = { NXT_TRACE_CMD_STOP,         nxt_trace_rtt_handle_stop },
     [NXT_TRACE_CMD_CLEAR_BUFFER] = { NXT_TRACE_CMD_CLEAR_BUFFER, nxt_trace_rtt_handle_clear_buffer },
+#if NXT_CONFIG_TEST_ENABLE
     [NXT_TRACE_CMD_TEST]         = { NXT_TRACE_CMD_TEST,         nxt_trace_rtt_handle_test },
+#endif // !NXT_CONFIG_TEST_ENABLE
     [NXT_TRACE_CMD_GET_TASK_LIST] = { NXT_TRACE_CMD_GET_TASK_LIST, nxt_trace_rtt_handle_get_task_list },
     [NXT_TRACE_CMD_GET_MUTEX_LIST] = { NXT_TRACE_CMD_GET_MUTEX_LIST, nxt_trace_rtt_handle_get_mutex_list },
     // [NXT_TRACE_CMD_GET_SEMAPHORE_LIST] = { NXT_TRACE_CMD_GET_SEMAPHORE_LIST, nxt_trace_rtt_handle_get_semaphore_list },
@@ -693,10 +701,10 @@ static void nxt_trace_rtt_process_command(void)
 
     /* Publish command receipt. */
     rsp->sequence = last_sequence;
-    rsp->status = NXT_TRACE_CMD_RECEIVED;
-    rsp->result = NXT_TRACE_OK;
-    rsp->data0 = 0U;
-    rsp->data1 = 0U;
+    rsp->status   = NXT_TRACE_CMD_RECEIVED;
+    rsp->result   = NXT_TRACE_OK;
+    rsp->data0    = 0U;
+    rsp->data1    = 0U;
 
     printf("New Command Process id:%d, %d-%d\r\n", cmd->id, cmd->sequence, last_sequence);
 

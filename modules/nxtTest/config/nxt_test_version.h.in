@@ -1,0 +1,38 @@
+/******************************************************************************
+ * @file    nxt_test_version.h.in
+ * @brief   NxtTest version information.
+ *
+ * This file is configured by CMake and should not be edited manually.
+ *
+ * NxtTest version:
+ *   @NXT_TEST_VERSION@
+ *
+ ******************************************************************************/
+
+#ifndef NXT_TEST_VERSION_H
+#define NXT_TEST_VERSION_H
+
+/* -------------------------------------------------------------------------- */
+/* Version components                                                         */
+/* -------------------------------------------------------------------------- */
+
+#define NXT_TEST_VERSION_MAJOR    @NXT_TEST_VERSION_MAJOR@
+#define NXT_TEST_VERSION_MINOR    @NXT_TEST_VERSION_MINOR@
+#define NXT_TEST_VERSION_PATCH    @NXT_TEST_VERSION_PATCH@
+
+/* -------------------------------------------------------------------------- */
+/* Version string                                                             */
+/* -------------------------------------------------------------------------- */
+
+#define NXT_TEST_VERSION          "@NXT_TEST_VERSION@"
+
+/* -------------------------------------------------------------------------- */
+/* Version helpers                                                            */
+/* -------------------------------------------------------------------------- */
+
+#define NXT_TEST_VERSION_HEX \
+    ((NXT_TEST_VERSION_MAJOR << 16) | \
+     (NXT_TEST_VERSION_MINOR << 8)  | \
+     (NXT_TEST_VERSION_PATCH))
+
+#endif /* NXT_TEST_VERSION_H */

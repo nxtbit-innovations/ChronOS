@@ -13,6 +13,7 @@
 #include "nxt_timer.h"
 #include "nxt_trace.h"
 #include "nxt_event_flags.h"
+#include "nxt_scheduler_policy.h"
 
 /* =========================================================
  * INTERNAL KERNEL STATE

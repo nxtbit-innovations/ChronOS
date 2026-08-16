@@ -1,0 +1,113 @@
+/******************************************************************************
+ * @file    nxt_version.h.in
+ * @author  NxtCore-SRT
+ * @brief   NxtCore-SRT version information.
+ *
+ * @details
+ * This file is a CMake template used to generate the NxtCore-SRT version
+ * header. Version values are substituted during the CMake configuration
+ * stage.
+ *
+ * The generated header provides:
+ *  - Major version number
+ *  - Minor version number
+ *  - Patch version number
+ *  - Version string
+ *  - Encoded version number
+ *
+ * Versioning follows Semantic Versioning:
+ *      MAJOR.MINOR.PATCH
+ *
+ * @note DO NOT EDIT THE GENERATED FILE DIRECTLY.
+ *
+ *****************************************************************************/
+
+#ifndef NXT_VERSION_H
+#define NXT_VERSION_H
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* ============================================================================
+ * Version Information
+ * ============================================================================ */
+/**
+ * @brief Major version number.
+ *
+ * Incremented when incompatible API or ABI changes are introduced.
+ */
+#define NXT_VERSION_MAJOR    @NXT_VERSION_MAJOR@
+
+
+/**
+ * @brief Minor version number.
+ *
+ * Incremented when backward-compatible functionality is added.
+ */
+#define NXT_VERSION_MINOR    @NXT_VERSION_MINOR@
+
+
+/**
+ * @brief Patch version number.
+ *
+ * Incremented for backward-compatible bug fixes.
+ */
+#define NXT_VERSION_PATCH    @NXT_VERSION_PATCH@
+
+
+/**
+ * @brief NxtCore-SRT version string.
+ *
+ * Example:
+ *      "0.1.0"
+ */
+#define NXT_VERSION_STRING   "@NXT_VERSION@"
+
+
+/**
+ * @brief NxtCore-SRT product name.
+ */
+#define NXT_VERSION_NAME     "NxtCore-SRT"
+
+
+/**
+ * @brief Complete NxtCore-SRT identification string.
+ *
+ * Example:
+ *      "NxtCore-SRT 0.1.0"
+ */
+#define NXT_VERSION_FULL     NXT_VERSION_NAME " " NXT_VERSION_STRING
+
+
+/* ============================================================================
+ * Version Code
+ * ============================================================================ */
+/**
+ * @brief Encode a semantic version into a numeric value.
+ *
+ * Version encoding:
+ *      MAJOR * 10000 + MINOR * 100 + PATCH
+ *
+ * Example: 1.2.3 -> 10203
+ */
+#define NXT_VERSION_ENCODE(major, minor, patch) \
+    (((major) * 10000U) + \
+     ((minor) * 100U)  + \
+     (patch))
+
+
+/**
+ * @brief Current NxtCore-SRT version encoded as a numeric value.
+ */
+#define NXT_VERSION_CODE \
+    NXT_VERSION_ENCODE(NXT_VERSION_MAJOR, \
+                       NXT_VERSION_MINOR, \
+                       NXT_VERSION_PATCH)
+
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* NXT_VERSION_H */

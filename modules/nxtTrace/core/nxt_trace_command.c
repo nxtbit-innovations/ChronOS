@@ -1,0 +1,713 @@
+/**
+ * ============================================================================
+ * @file    nxt_trace_command.c
+ *
+ * @brief   NxtTrace Command Processing
+ *
+ * ============================================================================
+ *
+ * This file implements the NxtTrace command subsystem.
+ *
+ * Responsibilities:
+ *
+ *      - Command sequence management
+ *      - Command validation
+ *      - Command dispatch
+ *      - Command handlers
+ *      - Command response generation
+ *
+ * This module is completely independent from the communication transport.
+ *
+ * It does NOT know whether a command arrived through:
+ *
+ *      - RTT
+ *      - UART
+ *      - USB
+ *      - ITM
+ *
+ * The caller is responsible for receiving the command bytes.
+ *
+ * ============================================================================
+ */
+
+#include "nxt_trace_command.h"
+
+#include "nxt_trace.h"
+#include "nxt_object.h"
+
+#if NXT_CONFIG_TEST_ENABLE
+#include "nxt_test_command.h"
+#endif
+
+#include <string.h>
+
+
+/*
+ * ============================================================================
+ * Internal State
+ * ============================================================================
+ */
+
+/*
+ * Last successfully received command sequence.
+ *
+ * A sequence number is used to detect duplicate commands.
+ */
+static uint32_t
+nxt_trace_last_sequence;
+
+
+/*
+ * Latest command response.
+ */
+static nxt_trace_response_t
+nxt_trace_response;
+
+
+/*
+ * ============================================================================
+ * Forward Declarations
+ * ============================================================================
+ */
+
+static bool
+nxt_trace_command_handle_start(
+    const nxt_trace_command_t *command);
+
+static bool
+nxt_trace_command_handle_stop(
+    const nxt_trace_command_t *command);
+
+static bool
+nxt_trace_command_handle_clear_buffer(
+    const nxt_trace_command_t *command);
+
+static bool
+nxt_trace_command_handle_set_event_mask(
+    const nxt_trace_command_t *command);
+
+static bool
+nxt_trace_command_handle_get_task_list(
+    const nxt_trace_command_t *command);
+
+static bool
+nxt_trace_command_handle_get_mutex_list(
+    const nxt_trace_command_t *command);
+
+static bool
+nxt_trace_command_handle_get_timer_list(
+    const nxt_trace_command_t *command);
+
+static bool
+nxt_trace_command_handle_get_queue_list(
+    const nxt_trace_command_t *command);
+
+#if NXT_CONFIG_TEST_ENABLE
+
+static bool
+nxt_trace_command_handle_test(
+    const nxt_trace_command_t *command);
+
+#endif
+
+
+/*
+ * ============================================================================
+ * Command Table
+ * ============================================================================
+ */
+
+typedef struct
+{
+    /* Command identifier. */
+    nxt_trace_command_id_t id;
+
+    /* Command handler. */
+    nxt_trace_command_handler_t handler;
+
+} nxt_trace_command_entry_t;
+
+
+/*
+ * Static command dispatch table.
+ */
+static const nxt_trace_command_entry_t
+nxt_trace_command_table[NXT_TRACE_CMD_COUNT] =
+{
+    [NXT_TRACE_CMD_NONE] =
+    {
+        NXT_TRACE_CMD_NONE,
+        NULL
+    },
+
+    [NXT_TRACE_CMD_START] =
+    {
+        NXT_TRACE_CMD_START,
+        nxt_trace_command_handle_start
+    },
+
+    [NXT_TRACE_CMD_STOP] =
+    {
+        NXT_TRACE_CMD_STOP,
+        nxt_trace_command_handle_stop
+    },
+
+    [NXT_TRACE_CMD_CLEAR_BUFFER] =
+    {
+        NXT_TRACE_CMD_CLEAR_BUFFER,
+        nxt_trace_command_handle_clear_buffer
+    },
+
+#if NXT_CONFIG_TEST_ENABLE
+
+    [NXT_TRACE_CMD_TEST] =
+    {
+        NXT_TRACE_CMD_TEST,
+        nxt_trace_command_handle_test
+    },
+
+#endif
+
+    [NXT_TRACE_CMD_SET_EVENT_MASK] =
+    {
+        NXT_TRACE_CMD_SET_EVENT_MASK,
+        nxt_trace_command_handle_set_event_mask
+    },
+
+    [NXT_TRACE_CMD_GET_TASK_LIST] =
+    {
+        NXT_TRACE_CMD_GET_TASK_LIST,
+        nxt_trace_command_handle_get_task_list
+    },
+
+    [NXT_TRACE_CMD_GET_MUTEX_LIST] =
+    {
+        NXT_TRACE_CMD_GET_MUTEX_LIST,
+        nxt_trace_command_handle_get_mutex_list
+    },
+
+    [NXT_TRACE_CMD_GET_TIMER_LIST] =
+    {
+        NXT_TRACE_CMD_GET_TIMER_LIST,
+        nxt_trace_command_handle_get_timer_list
+    },
+
+    [NXT_TRACE_CMD_GET_QUEUE_LIST] =
+    {
+        NXT_TRACE_CMD_GET_QUEUE_LIST,
+        nxt_trace_command_handle_get_queue_list
+    }
+};
+
+
+/*
+ * ============================================================================
+ * Internal Response Helper
+ * ============================================================================
+ */
+
+static void
+nxt_trace_command_complete(
+    uint32_t sequence,
+    nxt_trace_result_t result,
+    uint32_t data0,
+    uint32_t data1)
+{
+    nxt_trace_response.sequence = sequence;
+
+    nxt_trace_response.result = (int32_t)result;
+
+    nxt_trace_response.data0 = data0;
+
+    nxt_trace_response.data1 = data1;
+
+    /*
+     * Publish the response state last.
+     */
+    nxt_trace_response.status =
+        (result == NXT_TRACE_RESULT_OK)
+        ? NXT_TRACE_CMD_DONE
+        : NXT_TRACE_CMD_ERROR;
+}
+
+
+/*
+ * ============================================================================
+ * Command Initialization
+ * ============================================================================
+ */
+
+void
+nxt_trace_command_init(void)
+{
+    nxt_trace_last_sequence = 0U;
+
+    memset(
+        &nxt_trace_response,
+        0,
+        sizeof(nxt_trace_response));
+
+    nxt_trace_response.status =
+        NXT_TRACE_CMD_IDLE;
+}
+
+
+/*
+ * ============================================================================
+ * Sequence Validation
+ * ============================================================================
+ */
+
+bool
+nxt_trace_command_is_new(
+    uint32_t sequence)
+{
+    return (sequence != nxt_trace_last_sequence);
+}
+
+
+/*
+ * ============================================================================
+ * Get Last Sequence
+ * ============================================================================
+ */
+
+uint32_t
+nxt_trace_command_get_sequence(void)
+{
+    return nxt_trace_last_sequence;
+}
+
+
+/*
+ * ============================================================================
+ * Command Dispatch
+ * ============================================================================
+ */
+
+static nxt_trace_command_handler_t
+nxt_trace_command_find_handler(
+    nxt_trace_command_id_t id)
+{
+    if ((uint32_t)id >= NXT_TRACE_CMD_COUNT)
+    {
+        return NULL;
+    }
+
+    return nxt_trace_command_table[id].handler;
+}
+
+
+/*
+ * ============================================================================
+ * Process Command
+ * ============================================================================
+ */
+
+bool
+nxt_trace_command_process(
+    const nxt_trace_command_t *command)
+{
+    nxt_trace_command_handler_t handler;
+
+    if (command == NULL)
+    {
+        return false;
+    }
+
+    /*
+     * Ignore duplicate commands.
+     */
+    if (!nxt_trace_command_is_new(command->sequence))
+    {
+        return false;
+    }
+
+    /*
+     * Store sequence immediately.
+     */
+    nxt_trace_last_sequence = command->sequence;
+
+    /*
+     * Mark command as received.
+     */
+    nxt_trace_response.sequence =
+        command->sequence;
+
+    nxt_trace_response.status =
+        NXT_TRACE_CMD_RECEIVED;
+
+    nxt_trace_response.result =
+        NXT_TRACE_RESULT_OK;
+
+    nxt_trace_response.data0 = 0U;
+    nxt_trace_response.data1 = 0U;
+
+
+    /*
+     * Find command handler.
+     */
+    handler =
+        nxt_trace_command_find_handler(
+            (nxt_trace_command_id_t)command->id);
+
+
+    if (handler == NULL)
+    {
+        nxt_trace_command_complete(
+            command->sequence,
+            NXT_TRACE_RESULT_INVALID_COMMAND,
+            0U,
+            0U);
+
+        return false;
+    }
+
+
+    /*
+     * Execute command.
+     */
+    return handler(command);
+}
+
+
+/*
+ * ============================================================================
+ * Get Response
+ * ============================================================================
+ */
+
+const nxt_trace_response_t *
+nxt_trace_command_get_response(void)
+{
+    return &nxt_trace_response;
+}
+
+
+/*
+ * ============================================================================
+ * Clear Response
+ * ============================================================================
+ */
+
+void
+nxt_trace_command_clear_response(void)
+{
+    memset(
+        &nxt_trace_response,
+        0,
+        sizeof(nxt_trace_response));
+
+    nxt_trace_response.status =
+        NXT_TRACE_CMD_IDLE;
+}
+
+
+/*
+ * ============================================================================
+ * START
+ * ============================================================================
+ */
+
+static bool
+nxt_trace_command_handle_start(
+    const nxt_trace_command_t *command)
+{
+    (void)command;
+
+    /*
+     * Enable trace collection.
+     */
+    nxt_trace_enable();
+
+    nxt_trace_command_complete(
+        command->sequence,
+        NXT_TRACE_RESULT_OK,
+        0U,
+        0U);
+
+    return true;
+}
+
+
+/*
+ * ============================================================================
+ * STOP
+ * ============================================================================
+ */
+
+static bool
+nxt_trace_command_handle_stop(
+    const nxt_trace_command_t *command)
+{
+    (void)command;
+
+    /*
+     * Disable trace collection.
+     */
+    nxt_trace_disable();
+
+    nxt_trace_command_complete(
+        command->sequence,
+        NXT_TRACE_RESULT_OK,
+        0U,
+        0U);
+
+    return true;
+}
+
+
+/*
+ * ============================================================================
+ * CLEAR BUFFER
+ * ============================================================================
+ */
+
+static bool
+nxt_trace_command_handle_clear_buffer(
+    const nxt_trace_command_t *command)
+{
+    /*
+     * For now the trace buffer itself is cleared by the
+     * NxtTrace core.
+     *
+     * A dedicated API can be added later:
+     *
+     *      nxt_trace_clear();
+     */
+
+    (void)command;
+
+    nxt_trace_command_complete(
+        command->sequence,
+        NXT_TRACE_RESULT_OK,
+        0U,
+        0U);
+
+    return true;
+}
+
+
+/*
+ * ============================================================================
+ * SET EVENT MASK
+ * ============================================================================
+ */
+
+static bool
+nxt_trace_command_handle_set_event_mask(
+    const nxt_trace_command_t *command)
+{
+    /*
+     * Event mask implementation can be added when
+     * NxtTrace event filtering is implemented.
+     */
+
+    (void)command;
+
+    nxt_trace_command_complete(
+        command->sequence,
+        NXT_TRACE_RESULT_NOT_SUPPORTED,
+        0U,
+        0U);
+
+    return false;
+}
+
+
+/*
+ * ============================================================================
+ * OBJECT LIST HELPER
+ * ============================================================================
+ *
+ * Sends information about objects of a particular type.
+ *
+ * IMPORTANT:
+ *
+ * This function does not transmit directly.
+ *
+ * The resulting object information is exposed through the command
+ * response mechanism.
+ *
+ * If multiple objects need to be returned, a dedicated response
+ * streaming API should be added later.
+ */
+
+static bool
+nxt_trace_command_get_object_list(
+    const nxt_trace_command_t *command,
+    nxt_object_type_t type)
+{
+    nxt_object_header_t *object;
+
+    object = nxt_object_get_first(type);
+
+    if (object == NULL)
+    {
+        nxt_trace_command_complete(
+            command->sequence,
+            NXT_TRACE_RESULT_OK,
+            0U,
+            0U);
+
+        return true;
+    }
+
+    /*
+     * Return the first object for now.
+     *
+     * A future object-list response protocol should stream
+     * all objects through the selected communication channel.
+     */
+    nxt_trace_command_complete(
+        command->sequence,
+        NXT_TRACE_RESULT_OK,
+        object->id,
+        object->type);
+
+    return true;
+}
+
+
+/*
+ * ============================================================================
+ * GET TASK LIST
+ * ============================================================================
+ */
+
+static bool
+nxt_trace_command_handle_get_task_list(
+    const nxt_trace_command_t *command)
+{
+    return nxt_trace_command_get_object_list(
+        command,
+        NXT_OBJECT_TASK);
+}
+
+
+/*
+ * ============================================================================
+ * GET MUTEX LIST
+ * ============================================================================
+ */
+
+static bool
+nxt_trace_command_handle_get_mutex_list(
+    const nxt_trace_command_t *command)
+{
+    return nxt_trace_command_get_object_list(
+        command,
+        NXT_OBJECT_MUTEX);
+}
+
+
+/*
+ * ============================================================================
+ * GET TIMER LIST
+ * ============================================================================
+ */
+
+static bool
+nxt_trace_command_handle_get_timer_list(
+    const nxt_trace_command_t *command)
+{
+    return nxt_trace_command_get_object_list(
+        command,
+        NXT_OBJECT_TIMER);
+}
+
+
+/*
+ * ============================================================================
+ * GET QUEUE LIST
+ * ============================================================================
+ */
+
+static bool
+nxt_trace_command_handle_get_queue_list(
+    const nxt_trace_command_t *command)
+{
+    return nxt_trace_command_get_object_list(
+        command,
+        NXT_OBJECT_QUEUE);
+}
+
+
+/*
+ * ============================================================================
+ * TEST COMMAND
+ * ============================================================================
+ */
+
+#if NXT_CONFIG_TEST_ENABLE
+
+static bool
+nxt_trace_command_handle_test(
+    const nxt_trace_command_t *command)
+{
+    nxt_test_command_t test_command;
+
+    nxt_test_response_t test_response;
+
+    bool result;
+
+
+    /*
+     * Clear command/response structures.
+     */
+    memset(
+        &test_command,
+        0,
+        sizeof(test_command));
+
+    memset(
+        &test_response,
+        0,
+        sizeof(test_response));
+
+
+    /*
+     * Translate NxtTrace command into NxtTest command.
+     */
+    test_command.sequence =
+        command->sequence;
+
+    test_command.id =
+        (nxt_test_command_id_t)command->param0;
+
+    test_command.param.run.test_id =
+        command->param1;
+
+
+    /*
+     * Execute test command.
+     */
+    result =
+        nxt_test_command_process(
+            &test_command,
+            &test_response);
+
+
+    /*
+     * Return basic result through the generic response.
+     *
+     * Detailed test response data should eventually be
+     * transmitted through the response channel.
+     */
+    nxt_trace_command_complete(
+        command->sequence,
+
+        result
+            ? NXT_TRACE_RESULT_OK
+            : NXT_TRACE_RESULT_ERROR,
+
+        sizeof(test_response),
+
+        0U);
+
+
+    return result;
+}
+
+#endif /* NXT_CONFIG_TEST_ENABLE */
+
