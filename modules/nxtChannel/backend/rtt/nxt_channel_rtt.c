@@ -530,37 +530,35 @@ nxt_channel_rtt_buffer_write(
  */
 static uint32_t
 nxt_channel_rtt_write(
-    nxt_channel_id_t id, 
+    nxt_channel_id_t id,
     const uint8_t *data,
     uint32_t length)
 {
-    /*
-     * Do not generate trace data when tracing is disabled.
-     */
+
     if (nxt_channel_rtt_control.status.enabled == 0U) {
         return 0U;
     }
 
-    if (id == NXT_CHANNEL_ID_TRACE) {
-        return nxt_channel_rtt_buffer_write(
-            &nxt_channel_rtt_buffers[
-                NXT_CHANNEL_RTT_BUFFER_EVENT
-            ],
-            data,
-            length
-        );
-    }
-    else if (id == NXT_CHANNEL_ID_CONTROL) {
-        return nxt_channel_rtt_buffer_write(
-            &nxt_channel_rtt_buffers[
-                NXT_CHANNEL_RTT_BUFFER_RESPONSE
-            ],
-            data,
-            length
-        );    
-    }
-    else {
-        return 0;
+    switch (id)
+    {
+        case NXT_CHANNEL_ID_TRACE:
+            return nxt_channel_rtt_buffer_write(
+                &nxt_channel_rtt_buffers[
+                    NXT_CHANNEL_RTT_BUFFER_EVENT
+                ],
+                data,
+                length
+            );
+        case NXT_CHANNEL_ID_CONTROL:
+            return nxt_channel_rtt_buffer_write(
+                &nxt_channel_rtt_buffers[
+                    NXT_CHANNEL_RTT_BUFFER_RESPONSE
+                ],
+                data,
+                length
+            );
+        default:
+            return 0U;
     }
 }
 
@@ -579,6 +577,9 @@ uint32_t nxt_channel_rtt_read(
         return 0U;
     }
 
+    /* Ensure command fields are visible before consuming them. */
+    nxt_channel_rtt_memory_barrier();
+
     /*
      * Check whether the host has submitted a new command.
      */
@@ -587,28 +588,46 @@ uint32_t nxt_channel_rtt_read(
         return 0U;
     }
 
-    /*
-     * Copy the command from the shared control block.
-     */
-    memcpy(
-        &command,
-        (const void *)&nxt_channel_rtt_control.command,
-        sizeof(command));
 
-    /*
-     * Remember that this sequence has been consumed.
-     */
+    /* Copy the command from the shared control block. */
+    memcpy(&command, (const void *)&nxt_channel_rtt_control.command, sizeof(command));
+
+    /* Remember that this sequence has been consumed. */
     nxt_channel_rtt_last_sequence = command.sequence;
 
-    /*
-     * Return command to the upper layer.
-     */
-    memcpy(
-        data,
-        &command,
-        sizeof(command));
+    /* Return command to the upper layer. */
+    memcpy(data, &command, sizeof(command));
 
     return sizeof(command);
+}
+
+static nxt_channel_status_t
+nxt_channel_rtt_response(
+    nxt_channel_id_t channel_id,
+    uint32_t result,
+    uint32_t data0,
+    uint32_t data1)
+{
+    if (channel_id != NXT_CHANNEL_ID_CONTROL)
+    {
+        return NXT_CHANNEL_STATUS_ERROR;
+    }
+
+    /* Associate the response with the command that was executed. */
+    nxt_channel_rtt_control.response.sequence =
+        nxt_channel_rtt_control.command.sequence;
+
+    nxt_channel_rtt_control.response.result = result;
+    nxt_channel_rtt_control.response.data0  =  data0;
+    nxt_channel_rtt_control.response.data1  = data1;
+
+    nxt_channel_rtt_memory_barrier();
+
+    /* Finally publish completion. */
+    nxt_channel_rtt_control.response.status =
+        NXT_CHANNEL_RTT_CMD_DONE;
+
+    return NXT_CHANNEL_STATUS_OK;
 }
 
 /*
@@ -961,6 +980,9 @@ nxt_channel_rtt_ops =
 
     .rx_available =
         NULL,
+
+    .response =
+        nxt_channel_rtt_response,
 
     .capabilities =
           NXT_CHANNEL_CAP_WRITE

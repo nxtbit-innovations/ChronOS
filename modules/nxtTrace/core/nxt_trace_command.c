@@ -34,6 +34,10 @@
 
 #include "nxt_trace.h"
 #include "nxt_object.h"
+#include "nxt_trace_message.h"
+#include "nxt_channel.h"
+#include <stdbool.h>
+#include <stdio.h>
 
 #if NXT_CONFIG_TEST_ENABLE
 #include "nxt_test_command.h"
@@ -316,19 +320,6 @@ nxt_trace_command_process(
     }
 
     /*
-     * Ignore duplicate commands.
-     */
-    if (!nxt_trace_command_is_new(command->sequence))
-    {
-        return false;
-    }
-
-    /*
-     * Store sequence immediately.
-     */
-    nxt_trace_last_sequence = command->sequence;
-
-    /*
      * Mark command as received.
      */
     nxt_trace_response.sequence =
@@ -351,6 +342,7 @@ nxt_trace_command_process(
         nxt_trace_command_find_handler(
             (nxt_trace_command_id_t)command->id);
 
+    printf("Handler id: %d \r\n", command->id);
 
     if (handler == NULL)
     {
@@ -514,6 +506,56 @@ nxt_trace_command_handle_set_event_mask(
     return false;
 }
 
+/*
+ * ============================================================================
+ * Write Response Message
+ * ============================================================================
+ */
+static bool nxt_trace_write_message(
+    uint16_t type,
+    uint32_t flags,
+    uint32_t sequence,
+    const void *payload,
+    uint32_t payload_length)
+{
+    nxt_trace_message_header_t header;
+    uint32_t  written;
+
+    memset(&header, 0, sizeof(header));
+
+    header.magic = NXT_TRACE_MESSAGE_MAGIC;
+    header.version = NXT_TRACE_MESSAGE_VERSION;
+    header.type = type;
+    header.flags = flags;
+    header.sequence = sequence;
+    header.payload_length = payload_length;
+
+    /*
+     * Important:
+     *
+     * Ideally reserve the complete message in the circular buffer before
+     * publishing anything. Do not publish the header separately from the
+     * payload.
+     */
+
+    written = nxt_channel_write(
+        NXT_CHANNEL_ID_CONTROL,
+        (const uint8_t *)&header,
+        sizeof(header)
+    );
+
+    printf("Written 1: %d \r\n", written);
+    printf("Written payload: %d \r\n", payload_length);
+    if ((payload != NULL) && (payload_length != 0U)) {
+        written = nxt_channel_write(
+            NXT_CHANNEL_ID_CONTROL,
+            (const uint8_t *)payload,
+            payload_length
+        );
+        printf("Written 2: %d \r\n", written);
+    }
+    return true;
+}
 
 /*
  * ============================================================================
@@ -534,31 +576,43 @@ nxt_trace_command_handle_set_event_mask(
  */
 
 static bool
-nxt_trace_command_get_object_list(
+nxt_trace_command_send_object_list(
     const nxt_trace_command_t *command,
     nxt_object_type_t type)
 {
     nxt_object_header_t *object;
+    bool message_result; 
 
     object = nxt_object_get_first(type);
 
-    if (object == NULL)
+    /* Send every matching object. */
+    while (object != NULL)
     {
-        nxt_trace_command_complete(
+        printf("sending object: %d \r\n", object->id);
+        message_result = nxt_trace_write_message(
+            NXT_TRACE_MESSAGE_OBJECT_INFO,
+            NXT_TRACE_MESSAGE_FLAG_NONE,
             command->sequence,
-            NXT_TRACE_RESULT_OK,
-            0U,
-            0U);
+            object,
+            sizeof(nxt_object_header_t)
+        );
 
-        return true;
+        if (!message_result) {
+            nxt_trace_command_complete(
+                command->sequence,
+                NXT_TRACE_RESULT_ERROR,
+                object->id,
+                object->type);
+            return false;
+        }
+
+        object = nxt_object_get_next(
+            object,
+            type
+        );
     }
 
-    /*
-     * Return the first object for now.
-     *
-     * A future object-list response protocol should stream
-     * all objects through the selected communication channel.
-     */
+    /* Complete the response */
     nxt_trace_command_complete(
         command->sequence,
         NXT_TRACE_RESULT_OK,
@@ -579,7 +633,7 @@ static bool
 nxt_trace_command_handle_get_task_list(
     const nxt_trace_command_t *command)
 {
-    return nxt_trace_command_get_object_list(
+    return nxt_trace_command_send_object_list(
         command,
         NXT_OBJECT_TASK);
 }
@@ -595,7 +649,7 @@ static bool
 nxt_trace_command_handle_get_mutex_list(
     const nxt_trace_command_t *command)
 {
-    return nxt_trace_command_get_object_list(
+    return nxt_trace_command_send_object_list(
         command,
         NXT_OBJECT_MUTEX);
 }
@@ -611,7 +665,7 @@ static bool
 nxt_trace_command_handle_get_timer_list(
     const nxt_trace_command_t *command)
 {
-    return nxt_trace_command_get_object_list(
+    return nxt_trace_command_send_object_list(
         command,
         NXT_OBJECT_TIMER);
 }
@@ -627,7 +681,7 @@ static bool
 nxt_trace_command_handle_get_queue_list(
     const nxt_trace_command_t *command)
 {
-    return nxt_trace_command_get_object_list(
+    return nxt_trace_command_send_object_list(
         command,
         NXT_OBJECT_QUEUE);
 }

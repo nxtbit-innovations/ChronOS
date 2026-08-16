@@ -283,6 +283,22 @@ typedef struct
         nxt_channel_id_t channel_id
     );
 
+    /**
+     * Set command response
+     *
+     * @param channel_id Logical channel endpoint.
+     * @param result     Command result
+     * @param data0      data 0
+     * @param data1      data 1
+     */
+    nxt_channel_status_t
+    (*response)(
+        nxt_channel_id_t channel_id,
+        uint32_t result,
+        uint32_t data0,
+        uint32_t data1
+    );
+
 
     /**
      * Physical channel capability bitmap.
@@ -410,6 +426,15 @@ nxt_channel_rx_available(
     nxt_channel_id_t channel_id
 );
 
+/**
+ * Response for the command
+ */
+nxt_channel_status_t
+nxt_channel_response(
+    nxt_channel_id_t channel_id,
+    uint32_t result,
+    uint32_t data0,
+    uint32_t data1);
 
 /**
  * Get the physical channel capabilities associated with a logical channel.

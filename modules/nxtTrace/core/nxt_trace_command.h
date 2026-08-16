@@ -63,9 +63,6 @@ typedef enum
     /* Clear trace/communication buffer. */
     NXT_TRACE_CMD_CLEAR_BUFFER,
 
-    /* Execute NxtTest command. */
-    NXT_TRACE_CMD_TEST,
-
     /* Configure trace event mask. */
     NXT_TRACE_CMD_SET_EVENT_MASK,
 
@@ -75,11 +72,17 @@ typedef enum
     /* Request mutex information. */
     NXT_TRACE_CMD_GET_MUTEX_LIST,
 
+    /* Request mutex information. */
+    NXT_TRACE_CMD_GET_SEMAPHORE_LIST,
+
     /* Request timer information. */
     NXT_TRACE_CMD_GET_TIMER_LIST,
 
     /* Request queue information. */
     NXT_TRACE_CMD_GET_QUEUE_LIST,
+
+    /* Execute NxtTest command. */
+    NXT_TRACE_CMD_TEST,
 
     /* Number of command identifiers. */
     NXT_TRACE_CMD_COUNT
@@ -156,10 +159,10 @@ typedef enum
 typedef struct
 {
     /* Command sequence number. */
-    uint32_t sequence;
+    uint32_t id;
 
     /* Command identifier. */
-    uint32_t id;
+    uint32_t sequence;
 
     /* Command-specific parameter 0. */
     uint32_t param0;

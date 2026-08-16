@@ -45,6 +45,7 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include <stdio.h>
 #include <string.h>
 
 
@@ -95,7 +96,7 @@ nxt_trace_init(void)
     /*
      * Initialize the selected communication channel.
      */
-    status = nxt_channel_init(NXT_CHANNEL_ID_TRACE | NXT_CHANNEL_ID_CONTROL);
+    status = nxt_channel_init(NXT_CHANNEL_ID_CONTROL);
 
 
     /*
@@ -305,16 +306,23 @@ nxt_trace_flush(void)
         (uint8_t *)&command,
         sizeof(command));
 
+    
+
     /* No complete command available. */
     if (received != sizeof(command)) {
         return;
     }
 
+    printf("Command: \r\n");
+    printf("  Id : %u \r\n", command.id);
+    printf("  Sequence  : %u \r\n", command.sequence);
+    printf("  Param0   : %u \r\n", command.param0);
+    printf("  Param1   : %u \r\n", command.param1);
+
     /* ========================================================================
      * Execute Command
      * ======================================================================== */
     (void)nxt_trace_command_process(&command);
-
 
     /* ========================================================================
      * Send Command Response
@@ -324,12 +332,19 @@ nxt_trace_flush(void)
         return;
     }
 
+    printf("Response: \r\n");
+    printf("  Sequence : %u \r\n", response->status);
+    printf("  Command  : %u \r\n", response->sequence);
+    printf("  Status   : %u \r\n", response->result);
+    printf("  Length   : %u \r\n", response->data0);
 
     /* Send the generated response through the generic channel. */
-    (void)nxt_channel_write(
+    nxt_channel_response(
         NXT_CHANNEL_ID_CONTROL,
-        (const uint8_t *)response,
-        sizeof(*response));
+        response->result,
+        response->data0,
+        response->data1
+    );
 }
 
 

@@ -354,6 +354,42 @@ nxt_channel_rx_available(
     return channel->ops->rx_available(channel_id);
 }
 
+/*
+ * ============================================================================
+ * Command Response
+ * ============================================================================
+ */
+nxt_channel_status_t
+nxt_channel_response(
+    nxt_channel_id_t channel_id,
+    uint32_t result,
+    uint32_t data0,
+    uint32_t data1)
+{
+    nxt_channel_t *channel;
+
+    channel = nxt_channel_find(channel_id);
+
+    if (channel == NULL) {
+        return NXT_CHANNEL_STATUS_ERROR;
+    }
+
+    if (channel->ops == NULL) {
+        return NXT_CHANNEL_STATUS_ERROR;
+    }
+
+    if (channel->ops->response == NULL) {
+        return NXT_CHANNEL_STATUS_NOT_SUPPORTED;
+    }
+
+    return channel->ops->response(
+        channel_id,
+        result,
+        data0,
+        data1
+    );
+}
+
 
 /* ============================================================================
  * Channel Lookup
