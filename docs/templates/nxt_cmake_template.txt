@@ -1,0 +1,156 @@
+# ============================================================================
+# <Module Name>
+# ============================================================================
+#
+# @file    CMakeLists.txt
+# @brief   CMake build configuration for the <Module Name> module.
+#
+# <Module Name> provides:
+#
+#   - <Feature 1>
+#   - <Feature 2>
+#   - <Feature 3>
+#
+# IMPORTANT:
+#
+#   This module does NOT create a separate static library.
+#
+#   Module sources are added directly to the existing nxtCore target.
+#
+#   Final build artifact:
+#
+#       libnxtCore.a
+#
+# ============================================================================
+
+
+# ============================================================================
+# Version
+# ============================================================================
+
+set(
+    NXT_<MODULE>_VERSION_MAJOR
+    0
+    CACHE STRING
+    "<Module Name> major version"
+)
+
+set(
+    NXT_<MODULE>_VERSION_MINOR
+    1
+    CACHE STRING
+    "<Module Name> minor version"
+)
+
+set(
+    NXT_<MODULE>_VERSION_PATCH
+    0
+    CACHE STRING
+    "<Module Name> patch version"
+)
+
+set(
+    NXT_<MODULE>_VERSION
+    "${NXT_<MODULE>_VERSION_MAJOR}.${NXT_<MODULE>_VERSION_MINOR}.${NXT_<MODULE>_VERSION_PATCH}"
+)
+
+
+# ============================================================================
+# Generated Files
+# ============================================================================
+#
+# Keep this section only when the module has generated headers.
+#
+# ============================================================================
+
+# set(
+#     NXT_<MODULE>_GENERATED_DIR
+#     ${CMAKE_CURRENT_BINARY_DIR}/generated
+# )
+
+# file(
+#     MAKE_DIRECTORY
+#     ${NXT_<MODULE>_GENERATED_DIR}
+# )
+
+# configure_file(
+#     ${CMAKE_CURRENT_SOURCE_DIR}/config/nxt_<module>_version.h.in
+#     ${NXT_<MODULE>_GENERATED_DIR}/nxt_<module>_version.h
+#     @ONLY
+# )
+
+
+# ============================================================================
+# Sources
+# ============================================================================
+
+target_sources(
+    nxtCore
+
+    PRIVATE
+
+        ${CMAKE_CURRENT_SOURCE_DIR}/core/<module>.c
+)
+
+
+# ============================================================================
+# Optional Sources
+# ============================================================================
+#
+# Add optional source files here using the project's configuration mechanism.
+#
+# Example:
+#
+# if(NXT_CONFIG_<FEATURE>)
+#
+#     target_sources(
+#         nxtCore
+#
+#         PRIVATE
+#
+#             ${CMAKE_CURRENT_SOURCE_DIR}/<path>/<file>.c
+#     )
+#
+# endif()
+
+
+# ============================================================================
+# Include Directories
+# ============================================================================
+
+target_include_directories(
+    nxtCore
+
+    PRIVATE
+
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/core
+)
+
+
+# ============================================================================
+# Compile Definitions
+# ============================================================================
+
+target_compile_definitions(
+    nxtCore
+
+    PRIVATE
+
+        NXT_<MODULE>_VERSION_MAJOR=${NXT_<MODULE>_VERSION_MAJOR}
+        NXT_<MODULE>_VERSION_MINOR=${NXT_<MODULE>_VERSION_MINOR}
+        NXT_<MODULE>_VERSION_PATCH=${NXT_<MODULE>_VERSION_PATCH}
+)
+
+
+# ============================================================================
+# Configuration Summary
+# ============================================================================
+
+message(STATUS "")
+message(STATUS "------------------------------------------------------------")
+message(STATUS "<Module Name> Configuration")
+message(STATUS "------------------------------------------------------------")
+message(STATUS "Version : ${NXT_<MODULE>_VERSION}")
+message(STATUS "------------------------------------------------------------")
+message(STATUS "")

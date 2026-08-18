@@ -77,7 +77,10 @@ void nxt_kernel_init(void)
     nxt_timeout_init();
     nxt_cpu_stats_init();
     nxt_port_init();   // PendSV priority setup, etc.
+    
+#if NXT_CONFIG_TRACE_ENABLE
     nxt_trace_init();
+#endif
 
     NXTRACE_EVENT_SIMPLE(NXT_TRACE_EVENT_KERNEL_INIT);
     
@@ -99,7 +102,9 @@ void nxt_kernel_start(void)
     /* Update kernel state */
     g_nxt_kernel_state = NXT_KERNEL_STARTED;
 
+#if NXT_CONFIG_TRACE_ENABLE
     nxt_trace_enable();
+#endif
 
     NXTRACE_EVENT_SIMPLE(NXT_TRACE_EVENT_KERNEL_START);
 

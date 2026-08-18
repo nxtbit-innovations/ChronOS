@@ -27,20 +27,12 @@
 #           +---- USB
 #           +---- CAN
 #
-# Dependency:
-#
-#       NxtTrace
-#           |
-#           v
-#       NxtChannel
-#           |
-#           v
-#       Channel Backend
-#
 # IMPORTANT:
-#
-#   NxtTrace is an optional module.
-#   NxtCore does NOT depend on NxtTrace.
+#   NxtTrace is built as part of the NxtCore library.
+#   NxtTrace does NOT create a separate static library.
+#   All NxtTrace sources are added directly to the nxtCore target.
+#   Final build artifact:
+#       libnxtCore.a
 #
 # ============================================================================
 
@@ -48,48 +40,38 @@
 # ============================================================================
 # NxtTrace Configuration
 # ============================================================================
-
-set(
-    NXT_CONFIG_TRACE
-    1
-    CACHE BOOL
-    "Enable NxtTrace"
-)
-
+#
+# NxtTrace enable/disable configuration is controlled by:
+#
+#       config/nxt_config.h
+#
+# CMake only uses the configuration value to determine whether the NxtTrace
+# source files should be included in the NxtCore build.
+#
+# ============================================================================
 
 # ============================================================================
 # NxtTrace Version
 # ============================================================================
 
-set(
-    NXT_TRACE_VERSION_MAJOR
-    0
-    CACHE STRING
-    "NxtTrace major version"
-)
-
-set(
-    NXT_TRACE_VERSION_MINOR
-    1
-    CACHE STRING
-    "NxtTrace minor version"
-)
-
-set(
-    NXT_TRACE_VERSION_PATCH
-    0
-    CACHE STRING
-    "NxtTrace patch version"
-)
+set(NXT_TRACE_VERSION_MAJOR 0 CACHE STRING "NxtTrace major version")
+set(NXT_TRACE_VERSION_MINOR 1 CACHE STRING "NxtTrace minor version")
+set(NXT_TRACE_VERSION_PATCH 0 CACHE STRING "NxtTrace patch version")
 
 set(
     NXT_TRACE_VERSION
     "${NXT_TRACE_VERSION_MAJOR}.${NXT_TRACE_VERSION_MINOR}.${NXT_TRACE_VERSION_PATCH}"
 )
 
-
 # ============================================================================
-# Generated Files
+# Generated Version Header
+# ============================================================================
+#
+# Generates:
+#     nxt_trace_version.h
+#
+# This header allows NxtTrace source code and applications to access the
+# NxtTrace module version.
 # ============================================================================
 
 set(
@@ -108,117 +90,53 @@ configure_file(
     @ONLY
 )
 
-
 # ============================================================================
-# Source Files
+# NxtTrace Sources
 # ============================================================================
+if(NXT_CONFIG_TRACE_ENABLE)
+    target_sources(
+        nxtCore
 
-set(
-    NXT_TRACE_SOURCES
+        PRIVATE
+            # ----------------------------------------------------------------
+            # Trace Core
+            # ----------------------------------------------------------------
+            ${CMAKE_CURRENT_SOURCE_DIR}/core/nxt_trace.c
+            ${CMAKE_CURRENT_SOURCE_DIR}/core/nxt_trace_command.c
+    )
 
-    # ------------------------------------------------------------------------
-    # Trace Core
-    # ------------------------------------------------------------------------
-    ${CMAKE_CURRENT_SOURCE_DIR}/core/nxt_trace.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/core/nxt_trace_command.c
-)
+    # ========================================================================
+    # Include Directories
+    # ========================================================================
+    target_include_directories(
+        nxtCore
 
-# ============================================================================
-# NxtTrace Library
-# ============================================================================
+        PRIVATE
+            # ----------------------------------------------------------------
+            # Public NxtTrace headers
+            # ----------------------------------------------------------------
+            ${CMAKE_CURRENT_SOURCE_DIR}/include
 
-add_library(
-    nxtTrace
-    STATIC
-)
+            # ----------------------------------------------------------------
+            # Internal NxtTrace implementation
+            # ----------------------------------------------------------------
+            ${CMAKE_CURRENT_SOURCE_DIR}/core
 
-target_sources(
-    nxtTrace
-    PRIVATE
-        ${NXT_TRACE_SOURCES}
-)
+            # ----------------------------------------------------------------
+            # Generated NxtTrace headers
+            # ----------------------------------------------------------------
+            ${NXT_TRACE_GENERATED_DIR}
+    )
 
+    # ========================================================================
+    # Compile Definitions
+    # ========================================================================
+    target_compile_definitions(
+        nxtCore
 
-# ============================================================================
-# Public Alias
-# ============================================================================
-
-add_library(
-    NxtCore::Trace
-    ALIAS
-    nxtTrace
-)
-
-
-# ============================================================================
-# Include Directories
-# ============================================================================
-
-target_include_directories(
-    nxtTrace
-
-    PUBLIC
-
-        # Public NxtTrace API
-        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-
-        # Generated headers
-        $<BUILD_INTERFACE:${NXT_TRACE_GENERATED_DIR}>
-
-    PRIVATE
-
-        # Internal implementation
-        ${CMAKE_CURRENT_SOURCE_DIR}/core
-)
-
-
-# ============================================================================
-# Dependencies
-# ============================================================================
-#
-# NxtTrace uses NxtChannel for communication.
-#
-# NxtTrace does NOT directly depend on RTT, ITM, UART, etc.
-#
-# The selected communication backend is an implementation detail of
-# NxtChannel.
-#
-# ============================================================================
-
-target_link_libraries(
-    nxtTrace
-    PUBLIC
-        nxtChannel
-)
-
-
-# ============================================================================
-# Compile Definitions
-# ============================================================================
-
-target_compile_definitions(
-    nxtTrace
-
-    PRIVATE
-
-        NXT_TRACE_VERSION_MAJOR=${NXT_TRACE_VERSION_MAJOR}
-        NXT_TRACE_VERSION_MINOR=${NXT_TRACE_VERSION_MINOR}
-        NXT_TRACE_VERSION_PATCH=${NXT_TRACE_VERSION_PATCH}
-)
-
-
-# ============================================================================
-# Size Report
-# ============================================================================
-
-add_custom_command(
-    TARGET nxtTrace
-    POST_BUILD
-
-    COMMAND
-        ${CMAKE_SIZE}
-        $<TARGET_FILE:nxtTrace>
-
-    COMMENT
-        "NxtTrace size:"
-)
+        PRIVATE
+            NXT_TRACE_VERSION_MAJOR=${NXT_TRACE_VERSION_MAJOR}
+            NXT_TRACE_VERSION_MINOR=${NXT_TRACE_VERSION_MINOR}
+            NXT_TRACE_VERSION_PATCH=${NXT_TRACE_VERSION_PATCH}
+    )
+endif()

@@ -296,7 +296,7 @@ bool nxt_trace_read(nxt_trace_event_t *event);
  *
  */
 
-#if 1
+#if NXT_CONFIG_TRACE_ENABLE
 
 
 #define NXTRACE_EVENT(id,obj,p0,p1)          \
