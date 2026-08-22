@@ -205,6 +205,20 @@ nxt_kernel_status_t nxt_object_get_id(
     uint32_t *id_out);
 
 /**
+ * Set the owning task or kernel context for an object.
+ */
+nxt_kernel_status_t nxt_object_set_owner(
+    nxt_object_header_t *object,
+    void *owner);
+
+/**
+ * Check whether the current context owns the object.
+ */
+bool nxt_object_is_owned_by(
+    const nxt_object_header_t *object,
+    const void *owner);
+
+/**
  * Get the first registered object of a given type.
  */
 nxt_object_header_t *nxt_object_get_first(

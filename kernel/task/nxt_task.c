@@ -118,6 +118,18 @@ nxt_kernel_status_t __nxt_internal_task_create(
         nxt_object_set_name((nxt_object_header_t*)&tcb->obj_header, name);
     }
 
+    /* Assign ownership to the creating task when available.
+     * Kernel-created or bootstrap tasks keep owner NULL and are treated as
+     * privileged system objects.
+     */
+    {
+        nxt_tcb_t *creator = nxt_scheduler_get_current();
+
+        if (creator != NULL && privilege == NXT_PRIV_USER) {
+            nxt_object_set_owner(&tcb->obj_header, creator);
+        }
+    }
+
     /* Initialize task properties */
     tcb->stack_base = stack_mem;
     tcb->stack_size = stack_size_words;

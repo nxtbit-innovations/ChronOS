@@ -450,7 +450,8 @@
 #define NXT_CONFIG_TEST_ENABLE            @NXT_CONFIG_TEST_ENABLE@
 
 
-#if NXT_CONFIG_TEST_ENABLE
+// #if NXT_CONFIG_TEST_ENABLE
+#if 1
 
 
 /*
@@ -511,6 +512,12 @@
  * @brief Enable Timer test suite.
  */
 #define NXT_CONFIG_TEST_TIMER             @NXT_CONFIG_TEST_TIMER@
+
+
+/**
+ * @brief Enable Security validation test suite.
+ */
+#define NXT_CONFIG_TEST_SECURITY          @NXT_CONFIG_TEST_SECURITY@
 
 
 /**

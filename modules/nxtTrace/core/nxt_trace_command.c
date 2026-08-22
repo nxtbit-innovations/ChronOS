@@ -39,13 +39,17 @@
 #include <stdbool.h>
 #include <stdio.h>
 
-#if NXT_CONFIG_TEST_ENABLE
+// #if NXT_CONFIG_TEST_ENABLE
+#if 1
 #include "nxt_test_command.h"
 #endif
 
 #include <string.h>
 
+#define NXT_TEST_MESSAGE_DATA_SIZE    1024U
 
+
+static uint8_t  g_msg_data[NXT_TEST_MESSAGE_DATA_SIZE];
 /*
  * ============================================================================
  * Internal State
@@ -106,8 +110,8 @@ static bool
 nxt_trace_command_handle_get_queue_list(
     const nxt_trace_command_t *command);
 
-#if NXT_CONFIG_TEST_ENABLE
-
+// #if NXT_CONFIG_TEST_ENABLE
+#if 1
 static bool
 nxt_trace_command_handle_test(
     const nxt_trace_command_t *command);
@@ -162,7 +166,8 @@ nxt_trace_command_table[NXT_TRACE_CMD_COUNT] =
         nxt_trace_command_handle_clear_buffer
     },
 
-#if NXT_CONFIG_TEST_ENABLE
+// #if NXT_CONFIG_TEST_ENABLE
+#if 1
 
     [NXT_TRACE_CMD_TEST] =
     {
@@ -342,7 +347,7 @@ nxt_trace_command_process(
         nxt_trace_command_find_handler(
             (nxt_trace_command_id_t)command->id);
 
-    printf("Handler id: %d \r\n", command->id);
+    printf("Handler id: %d - p0:%d, p1:%d \r\n", command->id, command->param0, command->param1);
 
     if (handler == NULL)
     {
@@ -693,54 +698,53 @@ nxt_trace_command_handle_get_queue_list(
  * ============================================================================
  */
 
-#if NXT_CONFIG_TEST_ENABLE
-
+// #if NXT_CONFIG_TEST_ENABLE
+#if 1
 static bool
 nxt_trace_command_handle_test(
     const nxt_trace_command_t *command)
 {
     nxt_test_command_t test_command;
-
     nxt_test_response_t test_response;
+
+    uint16_t msg_length = 0;
 
     bool result;
 
+    /* Clear command/response structures. */
+    memset(&test_command,  0, sizeof(test_command));
+    memset(&test_response, 0, sizeof(test_response));
+    memset(&g_msg_data,    0, sizeof(g_msg_data));
 
-    /*
-     * Clear command/response structures.
-     */
-    memset(
-        &test_command,
-        0,
-        sizeof(test_command));
+    /* Translate NxtTrace command into NxtTest command. */
+    test_command.sequence = command->sequence;
+    test_command.id = (nxt_test_command_id_t)command->param0;
+    test_command.param.run.test_id = command->param1;
 
-    memset(
-        &test_response,
-        0,
-        sizeof(test_response));
-
-
-    /*
-     * Translate NxtTrace command into NxtTest command.
-     */
-    test_command.sequence =
-        command->sequence;
-
-    test_command.id =
-        (nxt_test_command_id_t)command->param0;
-
-    test_command.param.run.test_id =
-        command->param1;
-
-
-    /*
-     * Execute test command.
-     */
-    result =
-        nxt_test_command_process(
+    /* Execute test command. */
+    result = nxt_test_command_process(
             &test_command,
-            &test_response);
+            &test_response,
+            g_msg_data,
+            &msg_length);
 
+    if( msg_length > 0u) {
+        result = nxt_trace_write_message(
+            NXT_TRACE_MESSAGE_TEST_RESPONSE,
+            NXT_TRACE_MESSAGE_FLAG_NONE,
+            command->sequence,
+            g_msg_data,
+            msg_length
+        );
+    } else{
+        result = nxt_trace_write_message(
+            NXT_TRACE_MESSAGE_TEST_RESPONSE,
+            NXT_TRACE_MESSAGE_FLAG_NONE,
+            command->sequence,
+            &test_response,
+            sizeof(test_response)
+        );        
+    }
 
     /*
      * Return basic result through the generic response.
@@ -750,18 +754,13 @@ nxt_trace_command_handle_test(
      */
     nxt_trace_command_complete(
         command->sequence,
-
         result
             ? NXT_TRACE_RESULT_OK
             : NXT_TRACE_RESULT_ERROR,
-
         sizeof(test_response),
-
         0U);
-
 
     return result;
 }
 
 #endif /* NXT_CONFIG_TEST_ENABLE */
-

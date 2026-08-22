@@ -67,6 +67,7 @@ typedef struct
 typedef enum
 {
     NXT_TEST_CMD_PASS = 0,
+    NXT_TEST_CMD_OK,
     NXT_TEST_CMD_INVALID,
     NXT_TEST_CMD_FAILED,
     NXT_TEST_CMD_BUSY,
@@ -135,7 +136,9 @@ void nxt_test_command_init(void);
  */
 bool nxt_test_command_process(
   const nxt_test_command_t  *command,
-        nxt_test_response_t *response);
+        nxt_test_response_t *response,
+        uint8_t  *data,
+        uint16_t *length);
 
 
 #ifdef __cplusplus

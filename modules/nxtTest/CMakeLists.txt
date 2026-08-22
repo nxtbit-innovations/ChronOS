@@ -95,7 +95,6 @@ configure_file(
 
 if(NXT_CONFIG_TEST_ENABLE)
 
-
     # ========================================================================
     # Test Framework
     # ========================================================================
@@ -111,6 +110,7 @@ if(NXT_CONFIG_TEST_ENABLE)
 
             ${CMAKE_CURRENT_SOURCE_DIR}/core/nxt_test.c
             ${CMAKE_CURRENT_SOURCE_DIR}/core/nxt_test_task.c
+            ${CMAKE_CURRENT_SOURCE_DIR}/transport/rtt/nxt_test_command.c
     )
 
 
@@ -200,6 +200,23 @@ if(NXT_CONFIG_TEST_ENABLE)
 
 
     # ========================================================================
+    # Security / Validation Tests
+    # ========================================================================
+
+    if(NXT_CONFIG_TEST_SECURITY)
+
+        target_sources(
+            nxtCore
+
+            PRIVATE
+
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/security/test_security.c
+        )
+
+    endif()
+
+
+    # ========================================================================
     # Include Directories
     # ========================================================================
 
@@ -246,7 +263,7 @@ if(NXT_CONFIG_TEST_ENABLE)
             # RTT / test transport
             # ----------------------------------------------------------------
 
-            ${CMAKE_CURRENT_SOURCE_DIR}/rtt
+            ${CMAKE_CURRENT_SOURCE_DIR}/transport/rtt
     )
 
 
@@ -281,6 +298,7 @@ if(NXT_CONFIG_TEST_ENABLE)
     message(STATUS "Scheduler     : ${NXT_CONFIG_TEST_SCHEDULER}")
     message(STATUS "Task          : ${NXT_CONFIG_TEST_TASK}")
     message(STATUS "Timer         : ${NXT_CONFIG_TEST_TIMER}")
+    message(STATUS "Security      : ${NXT_CONFIG_TEST_SECURITY}")
     message(STATUS "------------------------------------------------------------")
     message(STATUS "")
 

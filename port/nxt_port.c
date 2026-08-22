@@ -3,13 +3,12 @@
  * @file    nxt_port.c
  * @brief   NxtCore-SRT Cortex-M4 Architecture Port
  * ============================================================================
- *
  * Architecture:
  *      ARM Cortex-M4
  *
  * Current Target:
  *      STM32F401RE
- *
+ * 
  * Responsibilities
  * ----------------------------------------------------------------------------
  *  • Processor initialization
@@ -33,7 +32,6 @@
  */
 
 #include "nxt_port.h"
-
 #include "nxt_config.h"
 
 #include "stm32f401xe.h"
@@ -96,7 +94,8 @@ void nxt_trigger_context_switch(void)
 
 void nxt_port_trace_init(void)
 {
-#if NXT_CONFIG_TRACE_ENABLE
+// #if NXT_CONFIG_TRACE_ENABLE
+#if 1
 
     SystemCoreClockUpdate();
 

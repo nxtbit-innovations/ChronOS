@@ -254,6 +254,41 @@ nxt_kernel_status_t nxt_object_get_id(
 }
 
 /* ============================================================================
+ * SET OWNER
+ * ============================================================================
+ */
+nxt_kernel_status_t nxt_object_set_owner(
+    nxt_object_header_t *object,
+    void *owner)
+{
+    if (object == NULL)
+        return NXT_KERNEL_NULL_PTR;
+
+    object->owner = owner;
+    return NXT_KERNEL_OK;
+}
+
+/* ============================================================================
+ * IS OWNED BY
+ * ============================================================================
+ */
+bool nxt_object_is_owned_by(
+    const nxt_object_header_t *object,
+    const void *owner)
+{
+    if (object == NULL)
+        return false;
+
+    if (object->owner == NULL)
+        return true;
+
+    if (owner == NULL)
+        return false;
+
+    return object->owner == owner;
+}
+
+/* ============================================================================
  * GET FIRST OBJECT
  * ============================================================================
  */

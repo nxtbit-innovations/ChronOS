@@ -63,6 +63,13 @@ set(
     "${NXT_TRACE_VERSION_MAJOR}.${NXT_TRACE_VERSION_MINOR}.${NXT_TRACE_VERSION_PATCH}"
 )
 
+message(STATUS "nxtTrace NXT_ENABLE_TESTS       : ${NXT_ENABLE_TESTS}")
+if(NXT_ENABLE_TESTS)
+    set(NXT_CONFIG_TEST_ENABLE  1 CACHE BOOL "NxtTrace Test Enabled")
+endif()
+
+message(STATUS "nxtTrace NXT_CONFIG_TEST_ENABLE       : ${NXT_CONFIG_TEST_ENABLE}")
+
 # ============================================================================
 # Generated Version Header
 # ============================================================================

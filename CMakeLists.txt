@@ -430,6 +430,12 @@ set(NXT_CONFIG_TEST_TIMER
     "Enable Timer tests"
 )
 
+set(NXT_CONFIG_TEST_SECURITY
+    1
+    CACHE BOOL
+    "Enable Security validation tests"
+)
+
 
 # ============================================================================
 # Generated Configuration

@@ -27,6 +27,9 @@ static nxt_test_context_t g_test_ctx;
 extern void nxt_test_event_flags_register(void);
 extern void nxt_test_mutex_register(void);
 extern void nxt_test_scheduler_register(void);
+extern void nxt_test_task_register(void);
+extern void nxt_test_timer_register(void);
+extern void nxt_test_security_register(void);
 
 /* ============================================================================
  * Framework
@@ -41,6 +44,9 @@ void nxt_test_init(void) {
     nxt_test_event_flags_register();
     nxt_test_mutex_register();
     nxt_test_scheduler_register();
+    nxt_test_task_register();
+    nxt_test_timer_register();
+    nxt_test_security_register();
 }
 
 NXT_SECTION_TEST
@@ -90,6 +96,14 @@ NXT_SECTION_TEST
 const nxt_test_context_t *nxt_test_get_context(void)
 {
     return &g_test_ctx;
+}
+
+NXT_SECTION_TEST
+void nxt_test_reset_context(void) 
+{
+    if (g_test_ctx.status != NXT_TEST_RUNNING){
+        memset(&g_test_ctx, 0, sizeof(g_test_ctx));
+    }
 }
 
 /* ============================================================================
@@ -158,4 +172,13 @@ void nxt_test_run(nxt_test_id_t id)
     }
 
     g_test_ctx.end_tick = nxt_kernel_get_tick();
+}
+
+/* ============================================================================
+ * Get Registered Tests count
+ * ========================================================================== */
+NXT_SECTION_TEST
+uint32_t nxt_test_get_count(void)
+{
+    return g_test_count;
 }

@@ -24,7 +24,6 @@ static void nxt_syscall_dispatch(nxt_syscall_req_t *req, uint32_t exec_return)
     nxt_kernel_status_t status;
 
     if (req == NULL){
-        req->ret = NXT_KERNEL_INVALID_PARAM;
         return;
     }
     

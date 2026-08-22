@@ -91,6 +91,14 @@ typedef enum
     NXT_TEST_TIMER_BASIC,
     NXT_TEST_TIMER_PERIODIC,
 
+    /* Security / validation */
+    NXT_TEST_SECURITY_NULL_REQUEST,
+    NXT_TEST_SECURITY_BAD_MAGIC,
+    NXT_TEST_SECURITY_BAD_VERSION,
+    NXT_TEST_SECURITY_BAD_SIZE,
+    NXT_TEST_SECURITY_INVALID_ID,
+    NXT_TEST_SECURITY_OBJECT_OWNER,
+
     NXT_TEST_MAX
 
 } nxt_test_id_t;
@@ -179,10 +187,22 @@ nxt_test_run(
         nxt_test_id_t id);
 
 /**
+ * @brief Get test count
+ */
+uint32_t 
+nxt_test_get_count(void);
+
+/**
  * @brief Get current runtime context.
  */
 const nxt_test_context_t *
 nxt_test_get_context(void);
+
+/**
+ * @brief Get current runtime context.
+ */
+void 
+nxt_test_reset_context(void);
 
 /* ============================================================================
  * Internal Assertion API

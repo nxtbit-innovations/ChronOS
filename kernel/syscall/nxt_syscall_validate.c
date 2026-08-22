@@ -1,6 +1,9 @@
 #include "nxt_syscall.h"
 #include "nxt_syscall_priv.h"
 #include "nxt_scheduler.h"
+#include "nxt_mutex.h"
+#include "nxt_timer.h"
+#include "nxt_event_flags.h"
 
 
 /* need to move this define to port specific header /port/ */
@@ -11,6 +14,156 @@
 /* Example memory region (update for your MCU) */
 #define USER_RAM_START 0x20000000
 #define USER_RAM_END   0x2001FFFF
+
+static bool nxt_syscall_pointer_is_valid(const void *ptr)
+{
+    if (ptr == NULL) {
+        return false;
+    }
+
+    if (((uintptr_t)ptr & 0x3UL) != 0UL) {
+        return false;
+    }
+
+    return true;
+}
+
+static bool nxt_syscall_object_is_valid_for_type(const void *ptr, uint32_t object_type)
+{
+    const nxt_object_header_t *obj;
+
+    if (!nxt_syscall_pointer_is_valid(ptr)) {
+        return false;
+    }
+
+    obj = (const nxt_object_header_t *)ptr;
+
+    if (obj->magic != NXT_OBJECT_MAGIC) {
+        return false;
+    }
+
+    if (obj->type != object_type) {
+        return false;
+    }
+
+    if (obj->flags & NXT_OBJECT_FLAG_DELETED) {
+        return false;
+    }
+
+    return true;
+}
+
+static bool nxt_syscall_security_check_object_access(const nxt_syscall_req_t *req)
+{
+    nxt_tcb_t *current_tcb;
+
+    if (req == NULL) {
+        return false;
+    }
+
+    current_tcb = nxt_scheduler_get_current();
+
+    switch (req->id)
+    {
+        case NXT_SYSCALL_TASK_CREATE:
+        {
+            const nxt_task_create_params_t *params =
+                (const nxt_task_create_params_t *)req->args.a;
+
+            if (!nxt_syscall_pointer_is_valid(params)) {
+                return false;
+            }
+
+            if (params->tcb == NULL || params->entry == NULL ||
+                params->stack == NULL || params->stack_size_words == 0U) {
+                return false;
+            }
+
+            return true;
+        }
+
+        case NXT_SYSCALL_TASK_DELETE:
+        case NXT_SYSCALL_TASK_SUSPEND:
+        case NXT_SYSCALL_TASK_RESUME:
+            if (!nxt_syscall_object_is_valid_for_type((void *)req->args.a, NXT_OBJECT_TASK)) {
+                return false;
+            }
+
+            if ((current_tcb != NULL) &&
+                (current_tcb->obj_header.privilege != NXT_PRIV_KERNEL))
+            {
+                const nxt_tcb_t *target = (const nxt_tcb_t *)req->args.a;
+                if (!nxt_object_is_owned_by(&target->obj_header, current_tcb) &&
+                    target->obj_header.owner != NULL) {
+                    return false;
+                }
+            }
+            return true;
+
+        case NXT_SYSCALL_MUTEX_CREATE:
+        case NXT_SYSCALL_MUTEX_LOCK:
+        case NXT_SYSCALL_MUTEX_UNLOCK:
+            if (!nxt_syscall_object_is_valid_for_type((void *)req->args.a, NXT_OBJECT_MUTEX)) {
+                return false;
+            }
+            if ((current_tcb != NULL) &&
+                (current_tcb->obj_header.privilege != NXT_PRIV_KERNEL))
+            {
+                const nxt_mutex_t *mutex = (const nxt_mutex_t *)req->args.a;
+                if (!nxt_object_is_owned_by(&mutex->obj_header, current_tcb) &&
+                    mutex->obj_header.owner != NULL) {
+                    return false;
+                }
+            }
+            return true;
+
+        case NXT_SYSCALL_TIMER_CREATE:
+            return nxt_syscall_pointer_is_valid((void *)req->args.a);
+
+        case NXT_SYSCALL_TIMER_DELETE:
+        case NXT_SYSCALL_TIMER_START:
+        case NXT_SYSCALL_TIMER_RESTART:
+        case NXT_SYSCALL_TIMER_STOP:
+        case NXT_SYSCALL_TIMER_CHANGE_PERIOD:
+        case NXT_SYSCALL_TIMER_GET_STATUS:
+        case NXT_SYSCALL_TIMER_GET_REMAINING:
+            if (!nxt_syscall_object_is_valid_for_type((void *)req->args.a, NXT_OBJECT_TIMER)) {
+                return false;
+            }
+            if ((current_tcb != NULL) &&
+                (current_tcb->obj_header.privilege != NXT_PRIV_KERNEL))
+            {
+                const nxt_timer_t *timer = (const nxt_timer_t *)req->args.a;
+                if (!nxt_object_is_owned_by(&timer->obj_header, current_tcb) &&
+                    timer->obj_header.owner != NULL) {
+                    return false;
+                }
+            }
+            return true;
+
+        case NXT_SYSCALL_EVENT_FLAGS_CREATE:
+        case NXT_SYSCALL_EVENT_FLAGS_SET:
+        case NXT_SYSCALL_EVENT_FLAGS_CLEAR:
+        case NXT_SYSCALL_EVENT_FLAGS_WAIT:
+        case NXT_SYSCALL_EVENT_FLAGS_GET:
+            if (!nxt_syscall_object_is_valid_for_type((void *)req->args.a, NXT_OBJECT_EVENT_FLAGS)) {
+                return false;
+            }
+            if ((current_tcb != NULL) &&
+                (current_tcb->obj_header.privilege != NXT_PRIV_KERNEL))
+            {
+                const nxt_event_flags_t *event = (const nxt_event_flags_t *)req->args.a;
+                if (!nxt_object_is_owned_by(&event->obj_header, current_tcb) &&
+                    event->obj_header.owner != NULL) {
+                    return false;
+                }
+            }
+            return true;
+
+        default:
+            return true;
+    }
+}
 
 NXT_SECTION_SYSCALL
 bool nxt_syscall_security_check_permission(
@@ -154,14 +307,10 @@ nxt_kernel_status_t nxt_syscall_validate(
         return NXT_KERNEL_PERMISSION_DENIED;
     }
 
-    /*
-     * Validate memory belongs to task
-     */
-    // if(!nxt_mpu_user_access_check(req,
-    //                               sizeof(nxt_syscall_req_t)))
-    // {
-    //     return NXT_ERR_MEMORY;
-    // }
+    /* Validate object ownership and pointer integrity */
+    if(!nxt_syscall_security_check_object_access(req)) {
+        return NXT_KERNEL_INVALID_PTR;
+    }
 
     return NXT_KERNEL_OK;
 }
