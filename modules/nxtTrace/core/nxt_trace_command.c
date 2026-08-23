@@ -36,11 +36,11 @@
 #include "nxt_object.h"
 #include "nxt_trace_message.h"
 #include "nxt_channel.h"
+
 #include <stdbool.h>
 #include <stdio.h>
 
-// #if NXT_CONFIG_TEST_ENABLE
-#if 1
+#if CONFIG_NXT_TEST_ENABLE
 #include "nxt_test_command.h"
 #endif
 
@@ -110,8 +110,7 @@ static bool
 nxt_trace_command_handle_get_queue_list(
     const nxt_trace_command_t *command);
 
-// #if NXT_CONFIG_TEST_ENABLE
-#if 1
+#if CONFIG_NXT_TEST_ENABLE
 static bool
 nxt_trace_command_handle_test(
     const nxt_trace_command_t *command);
@@ -166,8 +165,7 @@ nxt_trace_command_table[NXT_TRACE_CMD_COUNT] =
         nxt_trace_command_handle_clear_buffer
     },
 
-// #if NXT_CONFIG_TEST_ENABLE
-#if 1
+#if CONFIG_NXT_TEST_ENABLE
 
     [NXT_TRACE_CMD_TEST] =
     {
@@ -698,8 +696,7 @@ nxt_trace_command_handle_get_queue_list(
  * ============================================================================
  */
 
-// #if NXT_CONFIG_TEST_ENABLE
-#if 1
+#if CONFIG_NXT_TEST_ENABLE
 static bool
 nxt_trace_command_handle_test(
     const nxt_trace_command_t *command)

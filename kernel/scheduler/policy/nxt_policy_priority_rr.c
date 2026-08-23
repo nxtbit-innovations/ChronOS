@@ -67,8 +67,9 @@
 
 #include "nxt_scheduler.h"
 #include "nxt_tcb.h"
+#include "nxt_config_internal.h"
 
-#if (NXT_CONFIG_SCHEDULER_POLICY == NXT_SCHED_POLICY_PRIORITY_RR)
+#if (CONFIG_NXT_SCHEDULER_POLICY == NXT_SCHED_POLICY_PRIORITY_RR)
 
 /*
  * ============================================================================

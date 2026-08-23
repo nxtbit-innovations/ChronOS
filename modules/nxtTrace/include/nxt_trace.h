@@ -54,7 +54,7 @@ extern "C" {
 #include <stdint.h>
 #include <stdbool.h>
 
-#include "nxt_config.h"
+#include "nxt_config_internal.h"
 #include "nxt_object.h"
 
 
@@ -296,8 +296,7 @@ bool nxt_trace_read(nxt_trace_event_t *event);
  *
  */
 
-// #if NXT_CONFIG_TRACE_ENABLE
-#if 1
+#if CONFIG_NXT_TRACE_ENABLE
 
 
 #define NXTRACE_EVENT(id,obj,p0,p1)          \

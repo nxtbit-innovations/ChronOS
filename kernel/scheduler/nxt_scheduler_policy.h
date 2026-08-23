@@ -6,7 +6,7 @@ extern "C" {
 #endif
 
 #include "nxt_tcb.h"
-#include "nxt_config.h"
+#include "nxt_config_internal.h"
 
 /* =========================================================
  * NXT RTOS Scheduler Policies

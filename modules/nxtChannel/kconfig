@@ -1,0 +1,99 @@
+# ============================================================================
+# NxtChannel
+# ============================================================================
+#
+# @file    Kconfig
+# @brief   Configuration options for the NxtChannel module.
+#
+# NxtChannel provides a hardware-independent communication channel
+# abstraction for NxtCore modules.
+#
+# Supported channel backends:
+#
+#   - SEGGER RTT
+#   - UART
+#   - ARM ITM / SWO
+#
+# ============================================================================
+
+
+# ============================================================================
+# NxtChannel
+# ============================================================================
+
+menu "NxtChannel"
+
+
+# ============================================================================
+# Channel Backends
+# ============================================================================
+
+menu "Channel Backends"
+
+
+# ----------------------------------------------------------------------------
+# SEGGER RTT
+# ----------------------------------------------------------------------------
+
+config NXT_CHANNEL_RTT
+    bool "Enable SEGGER RTT backend"
+    default y
+    help
+        Enable the SEGGER RTT backend for NxtChannel.
+
+        The target must provide the required SEGGER RTT
+        implementation.
+
+
+# ----------------------------------------------------------------------------
+# UART
+# ----------------------------------------------------------------------------
+
+config NXT_CHANNEL_UART
+    bool "Enable UART backend"
+    default n
+    help
+        Enable the UART backend for NxtChannel.
+
+        UART hardware configuration is provided by the
+        platform or board layer.
+
+
+# ----------------------------------------------------------------------------
+# ARM ITM / SWO
+# ----------------------------------------------------------------------------
+
+config NXT_CHANNEL_ITM
+    bool "Enable ARM ITM / SWO backend"
+    default n
+    help
+        Enable the ARM ITM / SWO backend for NxtChannel.
+
+        The target architecture must provide the required
+        ARM ITM support.
+
+endmenu
+
+
+# ============================================================================
+# Channel Configuration
+# ============================================================================
+
+menu "Channel Configuration"
+
+config NXT_CHANNEL_MAX_CHANNELS
+    int "Maximum number of channels"
+    range 1 32
+    default 4
+    help
+        Maximum number of channels that can be registered
+        with NxtChannel.
+
+endmenu
+
+
+# ============================================================================
+# NxtChannel
+# ============================================================================
+
+endmenu

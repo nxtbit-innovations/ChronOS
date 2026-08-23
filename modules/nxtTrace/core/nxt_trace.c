@@ -40,9 +40,9 @@
 #include "nxt_api_section.h"
 #include "nxt_kernel.h"
 #include "nxt_port.h"
-#include "nxt_channel.h"
 #include "nxt_trace_command.h"
 
+#include "nxt_channel.h"
 #include <stdint.h>
 #include <stdbool.h>
 #include <stdio.h>

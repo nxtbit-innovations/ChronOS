@@ -45,7 +45,7 @@ extern "C" {
 #include "nxt_kernel_status.h"
 #include "nxt_tcb.h"
 #include "nxt_list.h"
-#include "nxt_config.h"
+#include "nxt_config_internal.h"
 
 /* ============================================================================
  * CONFIGURATION

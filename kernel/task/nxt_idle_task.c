@@ -56,8 +56,7 @@ static void nxt_idle_task(void *arg)
         /*--------------------------------------------------------------
          * Event Trace
          *-------------------------------------------------------------*/
-// #if NXT_CONFIG_TRACE_ENABLE
-#if 1
+#if CONFIG_NXT_TRACE_ENABLE
         nxt_trace_flush();
 #endif
 

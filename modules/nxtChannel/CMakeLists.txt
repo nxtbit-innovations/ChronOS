@@ -42,234 +42,166 @@
 #                         NxtCore Port
 #
 # IMPORTANT:
-#
 #   NxtChannel is built as part of the NxtCore library.
-#
 #   NxtChannel does NOT create a separate static library.
-#
 #   All NxtChannel sources are added directly to the nxtCore target.
-#
 #   Final build artifact:
-#
 #       libnxtCore.a
-#
 # ============================================================================
-
-
 # ============================================================================
 # NxtChannel Version
 # ============================================================================
 
-set(
-    NXT_CHANNEL_VERSION_MAJOR
-    0
-    CACHE STRING
-    "NxtChannel major version"
-)
-
-set(
-    NXT_CHANNEL_VERSION_MINOR
-    1
-    CACHE STRING
-    "NxtChannel minor version"
-)
-
-set(
-    NXT_CHANNEL_VERSION_PATCH
-    0
-    CACHE STRING
-    "NxtChannel patch version"
-)
+set(NXT_CHANNEL_VERSION_MAJOR 0 CACHE STRING "NxtChannel major version")
+set(NXT_CHANNEL_VERSION_MINOR 1 CACHE STRING "NxtChannel minor version")
+set(NXT_CHANNEL_VERSION_PATCH 0 CACHE STRING "NxtChannel patch version")
 
 set(
     NXT_CHANNEL_VERSION
     "${NXT_CHANNEL_VERSION_MAJOR}.${NXT_CHANNEL_VERSION_MINOR}.${NXT_CHANNEL_VERSION_PATCH}"
 )
 
+# ============================================================================
+# NxtChannel Core
+# ============================================================================
+target_sources(
+    nxtCore
 
-set(
-    NXT_CONFIG_CHANNEL_RTT
-    1
-    CACHE BOOL
-    "NxtChannel patch version"
+    PRIVATE
+        # ----------------------------------------------------------------
+        # Channel Core
+        # ----------------------------------------------------------------
+        ${CMAKE_CURRENT_SOURCE_DIR}/core/nxt_channel.c
 )
 
-# ============================================================================
-# Core Sources
-# ============================================================================
 
-if(NXT_CONFIG_CHANNEL_ENABLE)
-
+# ========================================================================
+# Channel Backends
+# ========================================================================
+# ------------------------------------------------------------------------
+# RTT Backend
+# ------------------------------------------------------------------------
+if(CONFIG_NXT_CHANNEL_RTT)
+    message(STATUS "NxtChannel: enabling RTT backend")
     target_sources(
         nxtCore
 
         PRIVATE
-
-            # ----------------------------------------------------------------
-            # Channel Core
-            # ----------------------------------------------------------------
-
-            ${CMAKE_CURRENT_SOURCE_DIR}/core/nxt_channel.c
+            ${CMAKE_CURRENT_SOURCE_DIR}/backend/rtt/nxt_channel_rtt.c
     )
-
-
-    # ========================================================================
-    # Channel Backends
-    # ========================================================================
-
-    # ------------------------------------------------------------------------
-    # RTT Backend
-    # ------------------------------------------------------------------------
-
-    if(NXT_CONFIG_CHANNEL_RTT)
-
-        message(STATUS "NxtChannel: enabling RTT backend")
-
-        target_sources(
-            nxtCore
-
-            PRIVATE
-
-                ${CMAKE_CURRENT_SOURCE_DIR}/backend/rtt/nxt_channel_rtt.c
-        )
-
-        target_compile_definitions(
-            nxtCore
-
-            PRIVATE
-                NXT_CHANNEL_HAS_RTT=1
-        )
-
-    endif()
-
-
-    # ------------------------------------------------------------------------
-    # UART Backend
-    # ------------------------------------------------------------------------
-
-    if(NXT_CONFIG_CHANNEL_UART)
-
-        message(STATUS "NxtChannel: enabling UART backend")
-
-        target_sources(
-            nxtCore
-
-            PRIVATE
-
-                ${CMAKE_CURRENT_SOURCE_DIR}/backend/uart/nxt_channel_uart.c
-        )
-
-        target_compile_definitions(
-            nxtCore
-
-            PRIVATE
-                NXT_CHANNEL_HAS_UART=1
-        )
-
-    endif()
-
-
-    # ------------------------------------------------------------------------
-    # ITM / SWO Backend
-    # ------------------------------------------------------------------------
-
-    if(NXT_CONFIG_CHANNEL_ITM)
-
-        message(STATUS "NxtChannel: enabling ITM backend")
-
-        target_sources(
-            nxtCore
-
-            PRIVATE
-
-                ${CMAKE_CURRENT_SOURCE_DIR}/backend/itm/nxt_channel_itm.c
-        )
-
-        target_compile_definitions(
-            nxtCore
-
-            PRIVATE
-                NXT_CHANNEL_HAS_ITM=1
-        )
-
-    endif()
-
-
-    # ========================================================================
-    # Include Directories
-    # ========================================================================
-
-    target_include_directories(
-        nxtCore
-
-        PRIVATE
-
-            # ----------------------------------------------------------------
-            # Public Channel API
-            # ----------------------------------------------------------------
-
-            ${CMAKE_CURRENT_SOURCE_DIR}/include
-
-            # ----------------------------------------------------------------
-            # Channel Core
-            # ----------------------------------------------------------------
-
-            ${CMAKE_CURRENT_SOURCE_DIR}/core
-
-            # ----------------------------------------------------------------
-            # Backend Base
-            # ----------------------------------------------------------------
-
-            ${CMAKE_CURRENT_SOURCE_DIR}/backend
-
-            # ----------------------------------------------------------------
-            # RTT Backend
-            # ----------------------------------------------------------------
-
-            ${CMAKE_CURRENT_SOURCE_DIR}/backend/rtt
-
-            # ----------------------------------------------------------------
-            # UART Backend
-            # ----------------------------------------------------------------
-
-            ${CMAKE_CURRENT_SOURCE_DIR}/backend/uart
-
-            # ----------------------------------------------------------------
-            # ITM Backend
-            # ----------------------------------------------------------------
-
-            ${CMAKE_CURRENT_SOURCE_DIR}/backend/itm
-    )
-
-
-    # ========================================================================
-    # Version Compile Definitions
-    # ========================================================================
 
     target_compile_definitions(
         nxtCore
 
         PRIVATE
+            NXT_CHANNEL_HAS_RTT=1
+    )
+endif()
 
-            NXT_CHANNEL_VERSION_MAJOR=${NXT_CHANNEL_VERSION_MAJOR}
-            NXT_CHANNEL_VERSION_MINOR=${NXT_CHANNEL_VERSION_MINOR}
-            NXT_CHANNEL_VERSION_PATCH=${NXT_CHANNEL_VERSION_PATCH}
+# ------------------------------------------------------------------------
+# UART Backend
+# ------------------------------------------------------------------------
+if(CONFIG_NXT_CHANNEL_UART)
+    message(STATUS "NxtChannel: enabling UART backend")
+    target_sources(
+        nxtCore
+
+        PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/backend/uart/nxt_channel_uart.c
     )
 
+    target_compile_definitions(
+        nxtCore
 
-    # ========================================================================
-    # Configuration Summary
-    # ========================================================================
-
-    message(STATUS "")
-    message(STATUS "------------------------------------------------------------")
-    message(STATUS "NxtChannel Configuration")
-    message(STATUS "------------------------------------------------------------")
-    message(STATUS "Version : ${NXT_CHANNEL_VERSION}")
-    message(STATUS "RTT     : ${NXT_CONFIG_CHANNEL_RTT}")
-    message(STATUS "UART    : ${NXT_CONFIG_CHANNEL_UART}")
-    message(STATUS "ITM     : ${NXT_CONFIG_CHANNEL_ITM}")
-    message(STATUS "------------------------------------------------------------")
-    message(STATUS "")
-
+        PRIVATE
+            NXT_CHANNEL_HAS_UART=1
+    )
 endif()
+
+# ------------------------------------------------------------------------
+# ITM / SWO Backend
+# ------------------------------------------------------------------------
+if(CONFIG_NXT_CHANNEL_ITM)
+    message(STATUS "NxtChannel: enabling ITM backend")
+
+    target_sources(
+        nxtCore
+
+        PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/backend/itm/nxt_channel_itm.c
+    )
+
+    target_compile_definitions(
+        nxtCore
+
+        PRIVATE
+            NXT_CHANNEL_HAS_ITM=1
+    )
+endif()
+
+
+# ========================================================================
+# Include Directories
+# ========================================================================
+
+target_include_directories(
+    nxtCore
+
+    PRIVATE
+        # ----------------------------------------------------------------
+        # Public Channel API
+        # ----------------------------------------------------------------
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+
+        # ----------------------------------------------------------------
+        # Channel Core
+        # ----------------------------------------------------------------
+        ${CMAKE_CURRENT_SOURCE_DIR}/core
+
+        # ----------------------------------------------------------------
+        # Backend Base
+        # ----------------------------------------------------------------
+        ${CMAKE_CURRENT_SOURCE_DIR}/backend
+
+        # ----------------------------------------------------------------
+        # RTT Backend
+        # ----------------------------------------------------------------
+        ${CMAKE_CURRENT_SOURCE_DIR}/backend/rtt
+
+        # ----------------------------------------------------------------
+        # UART Backend
+        # ----------------------------------------------------------------
+        ${CMAKE_CURRENT_SOURCE_DIR}/backend/uart
+
+        # ----------------------------------------------------------------
+        # ITM Backend
+        # ----------------------------------------------------------------
+        ${CMAKE_CURRENT_SOURCE_DIR}/backend/itm
+)
+
+# ========================================================================
+# Version Compile Definitions
+# ========================================================================
+target_compile_definitions(
+    nxtCore
+
+    PRIVATE
+        NXT_CHANNEL_VERSION_MAJOR=${NXT_CHANNEL_VERSION_MAJOR}
+        NXT_CHANNEL_VERSION_MINOR=${NXT_CHANNEL_VERSION_MINOR}
+        NXT_CHANNEL_VERSION_PATCH=${NXT_CHANNEL_VERSION_PATCH}
+)
+
+
+# ========================================================================
+# Configuration Summary
+# ========================================================================
+message(STATUS "")
+message(STATUS "------------------------------------------------------------")
+message(STATUS "NxtChannel Configuration")
+message(STATUS "------------------------------------------------------------")
+message(STATUS "Version : ${NXT_CHANNEL_VERSION}")
+message(STATUS "RTT     : ${CONFIG_NXT_CHANNEL_RTT}")
+message(STATUS "UART    : ${CONFIG_NXT_CHANNEL_UART}")
+message(STATUS "ITM     : ${CONFIG_NXT_CHANNEL_ITM}")
+message(STATUS "------------------------------------------------------------")
+message(STATUS "")

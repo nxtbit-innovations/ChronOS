@@ -34,20 +34,13 @@
 #   Final build artifact:
 #       libnxtCore.a
 #
-# ============================================================================
-
-
-# ============================================================================
-# NxtTrace Configuration
-# ============================================================================
+# CONFIGURATION:
 #
-# NxtTrace enable/disable configuration is controlled by:
-#
-#       config/nxt_config.h
-#
-# CMake only uses the configuration value to determine whether the NxtTrace
-# source files should be included in the NxtCore build.
-#
+#   NxtTrace configuration is owned by Kconfig.
+#   This CMake file consumes the generated CONFIG_* values and controls:
+#       - Source selection
+#       - Include directories
+#       - Compile definitions
 # ============================================================================
 
 # ============================================================================
@@ -62,13 +55,6 @@ set(
     NXT_TRACE_VERSION
     "${NXT_TRACE_VERSION_MAJOR}.${NXT_TRACE_VERSION_MINOR}.${NXT_TRACE_VERSION_PATCH}"
 )
-
-message(STATUS "nxtTrace NXT_ENABLE_TESTS       : ${NXT_ENABLE_TESTS}")
-if(NXT_ENABLE_TESTS)
-    set(NXT_CONFIG_TEST_ENABLE  1 CACHE BOOL "NxtTrace Test Enabled")
-endif()
-
-message(STATUS "nxtTrace NXT_CONFIG_TEST_ENABLE       : ${NXT_CONFIG_TEST_ENABLE}")
 
 # ============================================================================
 # Generated Version Header
@@ -100,50 +86,96 @@ configure_file(
 # ============================================================================
 # NxtTrace Sources
 # ============================================================================
-if(NXT_CONFIG_TRACE_ENABLE)
-    target_sources(
-        nxtCore
+target_sources(
+    nxtCore
 
-        PRIVATE
-            # ----------------------------------------------------------------
-            # Trace Core
-            # ----------------------------------------------------------------
-            ${CMAKE_CURRENT_SOURCE_DIR}/core/nxt_trace.c
-            ${CMAKE_CURRENT_SOURCE_DIR}/core/nxt_trace_command.c
-    )
+    PRIVATE
+        # ----------------------------------------------------------------
+        # Trace Core
+        # ----------------------------------------------------------------
+        ${CMAKE_CURRENT_SOURCE_DIR}/core/nxt_trace.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/core/nxt_trace_command.c
+)
 
-    # ========================================================================
-    # Include Directories
-    # ========================================================================
-    target_include_directories(
-        nxtCore
+# ========================================================================
+# Include Directories
+# ========================================================================
+target_include_directories(
+    nxtCore
 
-        PRIVATE
-            # ----------------------------------------------------------------
-            # Public NxtTrace headers
-            # ----------------------------------------------------------------
-            ${CMAKE_CURRENT_SOURCE_DIR}/include
+    PRIVATE
+        # ----------------------------------------------------------------
+        # Public NxtTrace headers
+        # ----------------------------------------------------------------
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
 
-            # ----------------------------------------------------------------
-            # Internal NxtTrace implementation
-            # ----------------------------------------------------------------
-            ${CMAKE_CURRENT_SOURCE_DIR}/core
+        # ----------------------------------------------------------------
+        # Internal NxtTrace implementation
+        # ----------------------------------------------------------------
+        ${CMAKE_CURRENT_SOURCE_DIR}/core
 
-            # ----------------------------------------------------------------
-            # Generated NxtTrace headers
-            # ----------------------------------------------------------------
-            ${NXT_TRACE_GENERATED_DIR}
-    )
+        # ----------------------------------------------------------------
+        # Generated NxtTrace headers
+        # ----------------------------------------------------------------
+        ${NXT_TRACE_GENERATED_DIR}
+)
 
-    # ========================================================================
-    # Compile Definitions
-    # ========================================================================
+# ========================================================================
+# Compile Definitions
+# ========================================================================
+target_compile_definitions(
+    nxtCore
+
+    PRIVATE
+        NXT_TRACE_VERSION_MAJOR=${NXT_TRACE_VERSION_MAJOR}
+        NXT_TRACE_VERSION_MINOR=${NXT_TRACE_VERSION_MINOR}
+        NXT_TRACE_VERSION_PATCH=${NXT_TRACE_VERSION_PATCH}
+)
+
+# ============================================================================
+# Optional Trace Features
+# ============================================================================
+if(CONFIG_NXT_TRACE_TIMESTAMP_DWT)
     target_compile_definitions(
         nxtCore
 
         PRIVATE
-            NXT_TRACE_VERSION_MAJOR=${NXT_TRACE_VERSION_MAJOR}
-            NXT_TRACE_VERSION_MINOR=${NXT_TRACE_VERSION_MINOR}
-            NXT_TRACE_VERSION_PATCH=${NXT_TRACE_VERSION_PATCH}
+            NXT_TRACE_TIMESTAMP_DWT
     )
 endif()
+
+if(CONFIG_NXT_TRACE_COMMANDS)
+    target_compile_definitions(
+        nxtCore
+
+        PRIVATE
+            NXT_TRACE_COMMANDS
+    )
+endif()
+
+if(CONFIG_NXT_TRACE_DIAGNOSTICS)
+    target_compile_definitions(
+        nxtCore
+
+        PRIVATE
+            NXT_TRACE_DIAGNOSTICS
+    )
+endif()
+
+# ============================================================================
+# Configuration Summary
+# ============================================================================
+message(STATUS "")
+message(STATUS "------------------------------------------------------------")
+message(STATUS "NxtTrace Configuration")
+message(STATUS "------------------------------------------------------------")
+message(STATUS "Version              : ${NXT_TRACE_VERSION}")
+message(STATUS "Enabled              : ${CONFIG_NXT_TRACE_ENABLE}")
+message(STATUS "DWT Timestamp        : ${CONFIG_NXT_TRACE_TIMESTAMP_DWT}")
+message(STATUS "Command Processing   : ${CONFIG_NXT_TRACE_COMMANDS}")
+message(STATUS "Diagnostics          : ${CONFIG_NXT_TRACE_DIAGNOSTICS}")
+message(STATUS "Event Buffer         : ${CONFIG_NXT_TRACE_EVENT_BUFFER_SIZE}")
+message(STATUS "Response Buffer      : ${CONFIG_NXT_TRACE_RESPONSE_BUFFER_SIZE}")
+message(STATUS "Maximum Events       : ${CONFIG_NXT_TRACE_MAX_EVENTS}")
+message(STATUS "------------------------------------------------------------")
+message(STATUS "")
