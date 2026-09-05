@@ -111,5 +111,23 @@ config NXT_TRACE_DIAGNOSTICS
       This option is intended primarily for development and
       debugging builds.
 
+# ============================================================================
+# Trace Tick
+# ============================================================================
+
+config NXT_TRACE_TICK_ENABLE
+    bool "Enable kernel tick tracing"
+    depends on NXT_TRACE_ENABLE
+    default n
+    help
+      Generate periodic kernel TICK trace events.
+
+config NXT_TRACE_TICK_PERIOD
+    int "Kernel tick trace period"
+    depends on NXT_TRACE_TICK_ENABLE
+    default 1000
+    range 1 4294967295
+    help
+      Number of kernel ticks between TICK trace events.
 
 endmenu

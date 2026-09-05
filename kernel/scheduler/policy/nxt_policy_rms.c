@@ -88,18 +88,36 @@
  * ============================================================================
  */
 
+/******************************************************************************
+ * @file    nxt_policy_rms.c
+ * @author  NxtCore-SRT
+ * @brief   Rate-monotonic scheduling policy placeholder.
+ *
+ * @details
+ * This file defines the RMS policy callback table and the minimal runtime
+ * behavior used until a full periodic task model is added.
+ *
+ * Responsibilities:
+ *   - expose the RMS policy interface to the scheduler core
+ *   - provide task lifecycle callbacks for RMS
+ *   - select the highest-priority runnable task for the current framework
+ *
+ * Design notes:
+ *   - priority assignment based on period is a future enhancement
+ *   - the current implementation behaves like a fixed-priority scheduler
+ ******************************************************************************/
+
 #include "nxt_scheduler_policy.h"
 
 #include "nxt_scheduler.h"
 #include "nxt_tcb.h"
 
-#if (NXT_CONFIG_SCHEDULER_POLICY == NXT_SCHED_POLICY_RMS)
 
-/*
- * ============================================================================
- * Internal Functions
- * ============================================================================
- */
+#if (CONFIG_NXT_SCHEDULER_POLICY == NXT_SCHED_POLICY_RMS)
+
+/* ============================================================================
+ * Private Function Declarations
+ * ============================================================================ */
 
 static void nxt_policy_rms_init(void);
 
@@ -115,11 +133,11 @@ static void nxt_policy_rms_tick(void);
 
 static void nxt_policy_rms_time_slice_expired(void);
 
+/* ============================================================================
+ * Public Functions
+ * ============================================================================ */
+
 /*
- * ============================================================================
- * Initialize
- * ============================================================================
- *
  * Called when the scheduler starts.
  *
  * Future implementation may:

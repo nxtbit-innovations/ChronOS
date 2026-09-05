@@ -340,7 +340,7 @@ nxt_trace_flush(void)
 static uint32_t
 nxt_trace_get_timestamp(void)
 {
-#if defined(NXT_CONFIG_TRACE_TIMESTAMP_DWT)
+#if defined(CONFIG_NXT_TRACE_TIMESTAMP_DWT)
 
     /*
      * DWT cycle counter / platform timestamp.

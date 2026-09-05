@@ -103,6 +103,8 @@ typedef enum
     NXT_TRACE_EVENT_TASK_SUSPEND,
     NXT_TRACE_EVENT_TASK_RESUME,
     NXT_TRACE_EVENT_TASK_SWITCH,
+    NXT_TRACE_EVENT_TASK_ROTATE,
+    NXT_TRACE_EVENT_TASK_DELAY,
 
     /* ------------------------------------------------------------------------
      * Synchronization Events

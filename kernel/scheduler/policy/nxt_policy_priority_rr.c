@@ -1,67 +1,21 @@
-/**
- * ============================================================================
+/******************************************************************************
  * @file    nxt_policy_priority_rr.c
- * @brief   NxtCore-SRT Priority Round Robin Scheduler Policy
- * ============================================================================
+ * @author  NxtCore-SRT
+ * @brief   Priority round-robin scheduler policy implementation.
  *
- * This module implements the Priority + Round Robin scheduling algorithm.
+ * @details
+ * This policy selects the highest-priority ready task and rotates tasks within
+ * the same priority level using round-robin time slicing.
  *
- * Scheduling behavior:
- * -------------------------------------------------------------------------
- * 1. Priority scheduling
- *      Higher priority tasks always execute before lower priority tasks.
+ * Responsibilities:
+ *   - choose the next runnable task within the active priority band
+ *   - provide policy lifecycle callbacks for task changes and ticks
+ *   - rotate equal-priority tasks when the time slice expires
  *
- *      Example:
- *          Priority 7
- *          ----------
- *          Task A
- *
- *          Priority 3
- *          ----------
- *          Task B
- *          CPU: A A A A
- * --------------------------------------------------------------------------
- * 2. Round Robin scheduling
- *      Tasks with the SAME priority share CPU using time slicing.
- *
- *      Example:
- *
- *          Priority 5
- *          ----------
- *          Task A
- *          Task B
- *          Task C
- *
- *          CPU: A B C A B
- * --------------------------------------------------------------------------
- * 3. Lower priority starvation behavior
- *      This scheduler intentionally follows strict priority rules.
- *
- *      Example:
- *
- *          Priority 10:
- *              Task A (never blocks)
- *          Priority 1:
- *              Task B
- *      Result:
- *              Task B never runs.
- *
- *      Solutions:
- *          - Priority aging policy
- *          - Time partitioning
- *          - Fair scheduler
- * --------------------------------------------------------------------------
- * Design:
- *      Scheduler Core:
- *          - Maintains task states
- *          - Maintains ready queues
- *          - Handles context switch
- *
- *      Policy Layer:
- *          - Select next task
- *          - Handle time slice expiry
- * ============================================================================
- */
+ * Design notes:
+ *   - ready queues remain under scheduler ownership
+ *   - this policy uses the scheduler's RR helper functions for fairness
+ ******************************************************************************/
 
 #include "nxt_scheduler_policy.h"
 
@@ -69,13 +23,12 @@
 #include "nxt_tcb.h"
 #include "nxt_config_internal.h"
 
+
 #if (CONFIG_NXT_SCHEDULER_POLICY == NXT_SCHED_POLICY_PRIORITY_RR)
 
-/*
- * ============================================================================
- * Internal Functions
- * ============================================================================
- */
+/* ============================================================================
+ * Private Function Declarations
+ * ============================================================================ */
 static void nxt_policy_priority_rr_init(void);
 
 static nxt_tcb_t * nxt_policy_priority_rr_select_next(void);
@@ -91,10 +44,11 @@ static void nxt_policy_priority_rr_tick(void);
 static void nxt_policy_priority_rr_time_slice_expired(void);
 
 
+/* ============================================================================
+ * Public Functions
+ * ============================================================================ */
+
 /*
- * ============================================================================
- * Initialize
- * ============================================================================
  * Called when scheduler starts.
  *
  * Priority RR does not require private data.

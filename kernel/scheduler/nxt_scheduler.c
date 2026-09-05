@@ -1,43 +1,32 @@
-/**
- * ============================================================================
+/******************************************************************************
  * @file    nxt_scheduler.c
- * @brief   NxtCore-SRT Scheduler Implementation
- * ============================================================================
+ * @author  NxtCore-SRT
+ * @brief   Core scheduler implementation.
  *
- * This file implements the core scheduler functionality.
+ * @details
+ * This file implements the kernel scheduler state machine, ready queues,
+ * task state transitions, delay handling, and context-switch requests.
  *
- * Scheduler responsibilities:
+ * Responsibilities:
+ *   - maintain the scheduler control block and ready lists
+ *   - select and switch to the next runnable task
+ *   - manage delayed and suspended tasks
+ *   - trigger the platform-specific context switch
  *
- *  - Maintain scheduler state
- *  - Manage ready queues
- *  - Select next runnable task
- *  - Handle task state transitions
- *  - Manage delayed and suspended tasks
- *  - Trigger context switching
- *
- * The scheduler does not:
- *
- *  - Save CPU registers
- *  - Restore CPU registers
- *  - Handle architecture specific context switching
- *
- * Context switching is implemented in:
- *
- *      nxt_port.c
- *
- * ============================================================================
- */
+ * Design notes:
+ *   - queue ownership and state transitions are kept in the scheduler core
+ *   - scheduling policy selection is delegated to nxt_scheduler_policy.c
+ ******************************************************************************/
+
 #include "nxt_scheduler.h"
 #include "nxt_scheduler_policy.h"
 
 #include "nxt_priority.h"
-
 #include "nxt_tcb.h"
 #include "nxt_list.h"
 #include "nxt_config.h"
 
 #include "nxt_port.h"
-
 #include "nxt_stack.h"
 #include "nxt_panic.h"
 #include "nxt_trace.h"
@@ -45,105 +34,211 @@
 #include <stddef.h>
 #include <string.h>
 
-/*
- * ============================================================================
- * Scheduler Control Object
- * ============================================================================
+/* ============================================================================
+ * Private Definitions
+ * ========================================================================== */
+
+/**
+ * @brief Set a priority in the READY bitmap.
  *
- * Single scheduler instance.
+ * @param[in] priority
+ *     Priority to mark as READY.
+ */
+#define NXT_SCHEDULER_READY_SET(priority)                         \
+    (g_scheduler.ready_bitmap |= (1U << (priority)))
+
+
+/**
+ * @brief Clear a priority from the READY bitmap.
  *
- * Future SMP: This can become: scheduler_cpu[CPU_ID]
+ * @param[in] priority
+ *     Priority to clear.
+ */
+#define NXT_SCHEDULER_READY_CLEAR(priority)                       \
+    (g_scheduler.ready_bitmap &= ~(1U << (priority)))
+
+
+/**
+ * @brief Check whether a priority contains READY tasks.
  *
+ * @param[in] priority
+ *     Priority to check.
+ *
+ * @return
+ *     Non-zero if READY tasks exist at the specified priority.
+ */
+#define NXT_SCHEDULER_READY_CHECK(priority)                       \
+    (g_scheduler.ready_bitmap & (1U << (priority)))
+
+
+/* ============================================================================
+ * Private Variables
+ * ========================================================================== */
+
+/**
+ * @brief Global scheduler control block.
+ *
+ * NxtCore-SRT currently uses a single scheduler instance.
+ *
+ * Future SMP implementations can replace this with one scheduler instance
+ * per CPU.
  */
 static nxt_scheduler_control_t g_scheduler;
 
-/* These pointers are accessed by architecture specific
- * context switch code. 
+
+/**
+ * @brief Current task pointer exposed to architecture-specific code.
+ *
+ * During a context switch this represents the task being switched out.
  */
 nxt_tcb_t volatile *nxt_current_tcb = NULL;
-nxt_tcb_t volatile *nxt_next_tcb    = NULL;
 
+
+/**
+ * @brief Next task pointer exposed to architecture-specific code.
+ *
+ * During a context switch this represents the task being switched in.
+ */
+nxt_tcb_t volatile *nxt_next_tcb = NULL;
 
 /* ============================================================================
- * Internal Macros
- * ============================================================================
+ * Private Function Declarations
+ * ========================================================================== */
+
+/**
+ * @brief Determine whether any READY task exists.
+ *
+ * @return
+ *     true if at least one READY priority exists.
  */
-
-/* Ready bitmap operations */
-#define READY_SET(p)      (g_scheduler.ready_bitmap |=  (1U << (p)))
-#define READY_CLR(p)      (g_scheduler.ready_bitmap &= ~(1U << (p)))
-#define READY_CHECK(p)    (g_scheduler.ready_bitmap &   (1U << (p)))
-
-
-/* ============================================================================
- * Internal Function Prototypes
- * ============================================================================
- */
-static bool 
+static bool
 nxt_scheduler_has_ready_tasks(void);
 
-static int32_t 
+
+/**
+ * @brief Find the highest READY priority.
+ *
+ * @return
+ *     Highest READY priority.
+ *
+ * @retval -1
+ *     No READY task exists.
+ */
+static int32_t
 nxt_scheduler_highest_ready_priority(void);
 
-static void    
+
+/**
+ * @brief Insert a task into its READY queue.
+ *
+ * @param[in] tcb
+ *     Task to insert.
+ */
+static void
 nxt_scheduler_ready_insert(nxt_tcb_t *tcb);
 
-static void    
+
+/**
+ * @brief Remove a task from its READY queue.
+ *
+ * @param[in] tcb
+ *     Task to remove.
+ */
+static void
 nxt_scheduler_ready_remove(nxt_tcb_t *tcb);
 
 
-/* ============================================================================
- * Scheduler Initialization
- * ============================================================================ */
 /**
- * @brief Initialize scheduler.
+ * @brief Insert a task into the delayed list.
  *
- * Initializes:
- *
- *  • Scheduler control block
- *  • Ready queues
- *  • Delayed list
- *  • Suspended list
- *  • Scheduler state
+ * @param[in] tcb
+ *     Task to insert.
  */
-void nxt_scheduler_init(void)
+static void
+nxt_scheduler_delay_insert(nxt_tcb_t *tcb);
+
+
+/**
+ * @brief Remove a task from the delayed list.
+ *
+ * @param[in] tcb
+ *     Task to remove.
+ */
+static void
+nxt_scheduler_delay_remove(nxt_tcb_t *tcb);
+
+
+/**
+ * @brief Insert a task into the suspended list.
+ *
+ * @param[in] tcb
+ *     Task to insert.
+ */
+static void
+nxt_scheduler_suspend_insert(nxt_tcb_t *tcb);
+
+
+/**
+ * @brief Remove a task from the suspended list.
+ *
+ * @param[in] tcb
+ *     Task to remove.
+ */
+static void
+nxt_scheduler_suspend_remove(nxt_tcb_t *tcb);
+
+
+/* ============================================================================
+ * Scheduler Lifecycle
+ * ========================================================================== */
+
+/**
+ * @brief Initialize the scheduler.
+ *
+ * Initializes the scheduler control block, task queues, READY bitmap,
+ * scheduler state, architecture-visible task pointers, and the selected
+ * scheduling policy.
+ */
+void
+nxt_scheduler_init(void)
 {
     memset(&g_scheduler,0,sizeof(g_scheduler));
 
     /* Initialize ready queues. */
-    for (int i = 0; i < NXT_MAX_PRIORITY; i++) {
-        nxt_list_init(&g_scheduler.ready_list[i]);
+    for (uint32_t priority = 0; priority < NXT_MAX_PRIORITY; priority++) {
+        nxt_list_init(&g_scheduler.ready_list[priority]);
     }
 
-    /* Initialize blocked queues. */
+     /* Initialize delayed and suspended lists */
     nxt_list_init(&g_scheduler.delayed_list);
     nxt_list_init(&g_scheduler.suspended_list);
 
-    /* Initialize scheduler state. */
+    /* Initialize scheduler state */
     g_scheduler.state        = NXT_SCHEDULER_INITIALIZED;
     g_scheduler.ready_bitmap = 0u;
     g_scheduler.next_tcb     = NULL;
     g_scheduler.current_tcb  = NULL;
     g_scheduler.idle_tcb     = NULL;
 
-    /* Initialize port visible pointers. */
+    /* Initialize architecture-visible task pointers */
     nxt_current_tcb = NULL;
     nxt_next_tcb    = NULL;
 
-    /* Initialize selected policy. */
+    /* Initialize the configured scheduling policy. */
     nxt_scheduler_policy_init();
 
 }
 
-/* ============================================================================
- * Scheduler Start
- * ============================================================================ */
 /**
- * @brief Start scheduler.
+ * @brief Start the scheduler.
  *
- * Starts the scheduler
+ * Selects the first runnable task using the configured scheduler policy.
+ *
+ * If no READY task exists, the scheduler remains stopped and no context
+ * switch is requested.
  */
-void nxt_scheduler_start(void)
+void
+nxt_scheduler_start(void)
 {
     nxt_tcb_t *selected = NULL;
 
@@ -163,6 +258,7 @@ void nxt_scheduler_start(void)
 
     selected->state         = NXT_TASK_RUNNING;
     g_scheduler.current_tcb = selected;
+    g_scheduler.next_tcb    = NULL;
     g_scheduler.state       = NXT_SCHEDULER_RUNNING;
 
     nxt_current_tcb = selected;
@@ -177,33 +273,52 @@ void nxt_scheduler_start(void)
     // );
 }
 
-/* =========================================================
- * GET CURRENT TASK
- * ========================================================= */
-nxt_tcb_t* nxt_scheduler_get_current(void)
+/* ============================================================================
+ * Scheduler State
+ * ========================================================================== */
+
+/**
+ * @brief Get the currently running task.
+ *
+ * @return
+ *     Pointer to the currently running TCB.
+ *
+ * @retval NULL
+ *     No task is currently running.
+ */
+nxt_tcb_t *
+nxt_scheduler_get_current(void)
 {
     return g_scheduler.current_tcb;
 }
 
 
-/* ============================================================================
- * Scheduler State
- * ============================================================================
+/**
+ * @brief Determine whether the scheduler is running.
+ *
+ * @return
+ *     true if the scheduler is in the RUNNING state.
  */
-bool nxt_scheduler_is_running(void){
+bool
+nxt_scheduler_is_running(void)
+{
     return (g_scheduler.state == NXT_SCHEDULER_RUNNING);
 }
 
+/* ============================================================================
+ * Time Slice Management
+ * ========================================================================== */
+
 /**
- * @brief Process task time slice.
+ * @brief Update the current task time slice.
  *
- * The scheduler does not decide
- * what happens when the slice expires.
+ * Decrements the current task's remaining time slice. When the time slice
+ * expires, the task's quota is reloaded and the scheduling policy is notified.
  *
- * Policy decides.
- *
+ * The policy determines whether the expiration causes a task rotation.
  */
-void nxt_scheduler_update_time_slice(void)
+void
+nxt_scheduler_update_time_slice(void)
 {
     nxt_tcb_t *current = nxt_scheduler_get_current();
 
@@ -214,40 +329,63 @@ void nxt_scheduler_update_time_slice(void)
     if(current->time_quota == 0)
         return;
 
-    /* Up time_slice value */
+    /* Decrement the time_slice value */
     if(current->time_slice > 0)
         current->time_slice--;
 
-    if (current->time_slice == 0) {
-
-        /* Reload timeslice */
-        current->time_slice = current->time_quota;
-
-        /* perform policy time slice expired logic*/
-        nxt_scheduler_policy_time_slice_expired();
-
-        /* Request context switch */
-        nxt_scheduler_schedule();
+    if (current->time_slice != 0U)
+    {
+        return;
     }
+
+    /* Reload the task's time slice */
+    current->time_slice = current->time_quota;
+
+    /*
+     * The policy decides what happens when the time slice expires.
+     *
+     * For Priority-RR this rotates the current task to the tail of its
+     * priority queue.
+     */
+    nxt_scheduler_policy_time_slice_expired();
+
+    /* Select the task according to the new queue state */
+    nxt_scheduler_schedule();
 }
 
 
-/* =========================================================
- * SCHEDULER CORE
- * ========================================================= */
+/* ============================================================================
+ * Scheduler Execution
+ * ========================================================================== */
 
-void nxt_scheduler_schedule(void)
+/**
+ * @brief Perform task scheduling.
+ *
+ * Selects the next task using the configured scheduling policy and, when
+ * required, performs the scheduler-side portion of a context switch.
+ *
+ * The architecture-specific context switch is requested after leaving the
+ * scheduler critical section.
+ */
+void
+nxt_scheduler_schedule(void)
 {
-    uint32_t irq_state = nxt_kernel_enter_critical();
+    uint32_t irq_state;
+    nxt_tcb_t *prev;
+    nxt_tcb_t *next;
 
-    nxt_tcb_t *prev = g_scheduler.current_tcb;
-    nxt_tcb_t *next = nxt_scheduler_policy_select_next();
+    irq_state = nxt_kernel_enter_critical();
 
+    prev = g_scheduler.current_tcb;
+    next = nxt_scheduler_policy_select_next();
+
+    /* No runnable task was selected, or the current task remains selected */
     if (!next || next == prev){
         nxt_kernel_exit_critical(irq_state);
         return;
     }
 
+    /* Process the task being switched out. */
     if (prev != NULL){
         /* Update stack usage statistics */
         nxt_stack_update_usage(prev);
@@ -266,6 +404,7 @@ void nxt_scheduler_schedule(void)
     
     /* Activate next task */
     next->state = NXT_TASK_RUNNING;
+
     nxt_cpu_stats_task_switch_in(next);
 
     NXTRACE_EVENT(
@@ -275,74 +414,82 @@ void nxt_scheduler_schedule(void)
         next->obj_header.id
     );
 
-    
-
+    /*
+     * The architecture layer uses these pointers to perform the actual
+     * context switch.
+     */
     nxt_current_tcb = prev;
     nxt_next_tcb    = next;
 
     g_scheduler.current_tcb = next;
     g_scheduler.next_tcb = NULL;
 
-
     nxt_kernel_exit_critical(irq_state);
 
-    /* Trigger architecture switch. */
+    /* Trigger the architecture-specific context switch. */
     nxt_trigger_context_switch();
 }
 
-/* =========================================================
- * Internal Helper Functions
- * ========================================================= */
+/* ============================================================================
+ * Private Scheduler Queries
+ * ========================================================================== */
+
 /**
  * @brief Determine whether any READY task exists.
  *
- * @retval true
- *     At least one ready queue contains a task.
+ * @return
+ *     true if at least one READY priority exists.
  *
- * @retval false
- *     No runnable task exists.
+ * @return
+ *     false if no READY task exists.
  */
-static bool nxt_scheduler_has_ready_tasks(void)
+static bool
+nxt_scheduler_has_ready_tasks(void)
 {
-    for (int p = 0; p < NXT_MAX_PRIORITY; p++)
-    {
-        if (g_scheduler.ready_list[p].head != NULL)
-            return true;
-    }
-    return false;
+    return (g_scheduler.ready_bitmap != 0U);
 }
 
 /**
- * @brief Return the highest READY priority.
+ * @brief Find the highest READY priority.
  *
- * Uses the scheduler ready bitmap.
+ * Priorities are searched from highest to lowest.
  *
- * @return Priority number.
+ * @return
+ *     Highest READY priority.
  *
  * @retval -1
- *     No READY task.
+ *     No READY task exists.
  */
-static int32_t nxt_scheduler_highest_ready_priority(void)
+static int32_t
+nxt_scheduler_highest_ready_priority(void)
 {
-    for (int p = NXT_MAX_PRIORITY - 1; p >= 0; p--)
+    for (int32_t  p = NXT_MAX_PRIORITY - 1; p >= 0; p--)
     {
-        if (READY_CHECK(p))
+        if (NXT_SCHEDULER_READY_CHECK(p))
             return p;
     }
     return -1;
 }
 
+/* ============================================================================
+ * Task Selection
+ * ========================================================================== */
+
 /**
- * @brief Return the highest hightest ready task
+ * @brief Select the highest-priority READY task.
  *
- * Uses the scheduler ready list.
+ * The READY bitmap is used to locate the highest READY priority, after which
+ * the head of that priority queue is returned.
  *
- * @return highest ready task.
+ * @return
+ *     Pointer to the highest-priority READY task.
  *
  * @retval NULL
- *     No READY task.
+ *     No READY task exists.
  */
-nxt_tcb_t* nxt_scheduler_pick_highest_ready(void){
+nxt_tcb_t *
+nxt_scheduler_pick_highest_ready(void)
+{
     nxt_priority_t p = nxt_scheduler_highest_ready_priority();
 
     if (p < 0)
@@ -359,49 +506,78 @@ nxt_tcb_t* nxt_scheduler_pick_highest_ready(void){
 
 
 /* ============================================================================
- * Ready Queue Helpers
- * ============================================================================ */
+ * READY Queue Management
+ * ========================================================================== */
+
 /**
  * @brief Insert a task into its READY queue.
  *
- * The task is appended to the end of the priority queue
- * to preserve Round Robin ordering.
+ * Tasks are appended to the tail of their priority queue. This preserves
+ * Round-Robin ordering when a task becomes READY again.
+ *
+ * @param[in] tcb
+ *     Task to insert.
  */
-static inline void nxt_scheduler_ready_insert(nxt_tcb_t *tcb)
+static void
+nxt_scheduler_ready_insert(nxt_tcb_t *tcb)
 {
+
+    if (tcb == NULL)
+        return;
     
     nxt_list_push_back(
         &g_scheduler.ready_list[tcb->priority],
         &tcb->ready_node);
 
-    READY_SET(tcb->priority);
+    NXT_SCHEDULER_READY_SET(tcb->priority);
 
     tcb->state = NXT_TASK_READY;
+
+    NXTRACE_EVENT(
+        NXT_TRACE_EVENT_TASK_READY,
+        &tcb->obj_header,
+        tcb->priority,
+        0
+    );
 }
 
 
 /**
  * @brief Remove a task from its READY queue.
  *
- * If the queue becomes empty, the corresponding bitmap
- * bit is cleared.
+ * The READY bitmap is cleared when the task's priority queue becomes empty.
+ *
+ * @param[in] tcb
+ *     Task to remove.
  */
-static inline void nxt_scheduler_ready_remove(nxt_tcb_t *tcb)
+static void
+nxt_scheduler_ready_remove(nxt_tcb_t *tcb)
 {
     nxt_list_remove(
         &g_scheduler.ready_list[tcb->priority],
         &tcb->ready_node);
 
     if (g_scheduler.ready_list[tcb->priority].head == NULL) {
-        READY_CLR(tcb->priority);
+        NXT_SCHEDULER_READY_CLEAR(tcb->priority);
     }
 }
 
+/* ============================================================================
+ * DELAY Queue Management
+ * ========================================================================== */
+
 /**
- * @brief Insert task into delayed list.
+ * @brief Insert a task into the delayed list.
+ *
+ * @param[in] tcb
+ *     Task to delay.
  */
-static inline void nxt_scheduler_delay_insert(nxt_tcb_t *tcb)
+static void
+nxt_scheduler_delay_insert(nxt_tcb_t *tcb)
 {
+    if (tcb == NULL)
+        return;
+
     nxt_list_push_back(
         &g_scheduler.delayed_list,
         &tcb->delay_node);
@@ -410,34 +586,66 @@ static inline void nxt_scheduler_delay_insert(nxt_tcb_t *tcb)
 }
 
 /**
- * @brief Remove task from delayed list.
+ * @brief Remove a task from the delayed list.
+ *
+ * @param[in] tcb
+ *     Task to remove.
  */
-static inline void nxt_scheduler_delay_remove(nxt_tcb_t *tcb)
+static void
+nxt_scheduler_delay_remove(nxt_tcb_t *tcb)
 {
+    if (tcb == NULL)
+        return;
+
     nxt_list_remove(
         &g_scheduler.delayed_list,
         &tcb->delay_node);
 }
 
 
+/* ============================================================================
+ * SUSPENDED Queue Management
+ * ========================================================================== */
+
 /**
- * @brief Insert task into suspended list.
+ * @brief Insert a task into the suspended list.
+ *
+ * @param[in] tcb
+ *     Task to suspend.
  */
-static inline void nxt_scheduler_suspend_insert(nxt_tcb_t *tcb)
+static void
+nxt_scheduler_suspend_insert(nxt_tcb_t *tcb)
 {
+    if (tcb == NULL)
+        return;
+
     nxt_list_push_back(
         &g_scheduler.suspended_list,
         &tcb->suspended_node);
 
     tcb->state = NXT_TASK_SUSPENDED;
+
+    NXTRACE_EVENT(
+        NXT_TRACE_EVENT_TASK_SUSPEND,
+        &tcb->obj_header,
+        tcb->priority,
+        0
+    );
 }
 
 
 /**
- * @brief Remove task from suspended list.
+ * @brief Remove a task from the suspended list.
+ *
+ * @param[in] tcb
+ *     Task to resume.
  */
-static inline void nxt_scheduler_suspend_remove(nxt_tcb_t *tcb)
+static void
+nxt_scheduler_suspend_remove(nxt_tcb_t *tcb)
 {
+    if (tcb == NULL)
+        return;
+    
     nxt_list_remove(
         &g_scheduler.suspended_list,
         &tcb->suspended_node);
@@ -445,29 +653,62 @@ static inline void nxt_scheduler_suspend_remove(nxt_tcb_t *tcb)
 
 /* ============================================================================
  * Task Management
- * ============================================================================ */
-/* =========================================================
- * ADD TASK
- * ========================================================= */
-nxt_kernel_status_t nxt_scheduler_add_task(nxt_tcb_t *tcb)
+ * ========================================================================== */
+
+/**
+ * @brief Add a task to the scheduler.
+ *
+ * The task is inserted into its priority READY queue and its initial
+ * Round-Robin time slice is configured.
+ *
+ * @param[in] tcb
+ *     Task control block to add.
+ *
+ * @return
+ *     NXT_KERNEL_OK on success.
+ *
+ * @return
+ *     NXT_KERNEL_INVALID_PARAM if tcb is NULL.
+ */
+nxt_kernel_status_t
+nxt_scheduler_add_task(nxt_tcb_t *tcb)
 {
     if (tcb == NULL)
         return NXT_KERNEL_INVALID_PARAM;
 
-    nxt_scheduler_ready_insert(tcb);
-
-    /* Initialize Round Robin time slice. */
+    /* Initialize the task's time slice before exposing it to the scheduler. */
     tcb->time_slice = tcb->time_quota;  
 
+    nxt_scheduler_ready_insert(tcb);
+
     nxt_scheduler_policy_task_ready(tcb);
+
+    NXTRACE_EVENT(
+        NXT_TRACE_EVENT_TASK_CREATE,
+        &tcb->obj_header,
+        tcb->priority,
+        tcb->state
+    );
 
     return NXT_KERNEL_OK;
 }
 
-/* =========================================================
- * REMOVE TASK
- * ========================================================= */
-nxt_kernel_status_t nxt_scheduler_remove_task(nxt_tcb_t *tcb)
+/**
+ * @brief Remove a task from the scheduler.
+ *
+ * A running task is marked DELETED and the scheduler selects another task.
+ *
+ * @param[in] tcb
+ *     Task to remove.
+ *
+ * @return
+ *     NXT_KERNEL_OK on success.
+ *
+ * @return
+ *     NXT_KERNEL_INVALID_PARAM if tcb is NULL.
+ */
+nxt_kernel_status_t
+nxt_scheduler_remove_task(nxt_tcb_t *tcb)
 {
     if (!tcb)
         return NXT_KERNEL_INVALID_PARAM;
@@ -475,16 +716,15 @@ nxt_kernel_status_t nxt_scheduler_remove_task(nxt_tcb_t *tcb)
     switch(tcb->state) {
         case NXT_TASK_READY:
         case NXT_TASK_RUNNING:
-
             nxt_scheduler_ready_remove(tcb);
             break;
-        case NXT_TASK_BLOCKED:
 
+        case NXT_TASK_BLOCKED:
+        case NXT_TASK_DELAYED:
             nxt_scheduler_delay_remove(tcb);
             break;
 
         case NXT_TASK_SUSPENDED:
-
             nxt_scheduler_suspend_remove(tcb);
             break;
 
@@ -497,6 +737,14 @@ nxt_kernel_status_t nxt_scheduler_remove_task(nxt_tcb_t *tcb)
 
     if (tcb->state == NXT_TASK_RUNNING){
         tcb->state = NXT_TASK_DELETED;
+
+        NXTRACE_EVENT(
+            NXT_TRACE_EVENT_TASK_DELETE,
+            &tcb->obj_header,
+            tcb->priority,
+            0
+        );
+
         nxt_scheduler_schedule();
     }
 
@@ -505,10 +753,21 @@ nxt_kernel_status_t nxt_scheduler_remove_task(nxt_tcb_t *tcb)
     return NXT_KERNEL_OK;
 }
 
-/* =========================================================
- * DELAY CURRENT TASK
- * ========================================================= */
-void nxt_scheduler_delay_current_task(uint32_t wake_ticks)
+/* ============================================================================
+ * Blocking and Wakeup
+ * ========================================================================== */
+
+/**
+ * @brief Delay the currently running task.
+ *
+ * The current task is removed from its READY queue and inserted into the
+ * delayed list.
+ *
+ * @param[in] wake_ticks
+ *     Absolute kernel tick at which the task should become READY.
+ */
+void
+nxt_scheduler_delay_current_task(uint32_t wake_ticks)
 {
     nxt_tcb_t *current =  g_scheduler.current_tcb;
 
@@ -518,20 +777,33 @@ void nxt_scheduler_delay_current_task(uint32_t wake_ticks)
     if (current->state != NXT_TASK_RUNNING)
         return;
 
-    current->wake_tick = wake_ticks;           /* set wake time */
-    current->state     = NXT_TASK_DELAYED;     /* set task state */
-
     nxt_scheduler_ready_remove(current);
+
+    current->wake_tick = wake_ticks;           /* set wake time */
 
     nxt_scheduler_delay_insert(current);
 
+    NXTRACE_EVENT(
+        NXT_TRACE_EVENT_TASK_DELAY,
+        &current->obj_header,
+        wake_ticks,
+        current->priority
+    );
+
     /*  Request new task selection */
     nxt_scheduler_schedule();
-
 }
 
-/* Block waiting for object */
-void nxt_scheduler_block_current(void)
+/**
+ * @brief Block the currently running task.
+ *
+ * Removes the current task from the READY queue and marks it BLOCKED.
+ *
+ * Object-specific synchronization primitives are responsible for placing
+ * the task into their corresponding wait queue.
+ */
+void
+nxt_scheduler_block_current(void)
 {
     nxt_tcb_t *current;
 
@@ -552,12 +824,25 @@ void nxt_scheduler_block_current(void)
 
     nxt_scheduler_policy_task_block(current);
 
+    NXTRACE_EVENT(
+        NXT_TRACE_EVENT_TASK_BLOCK,
+        &current->obj_header,
+        current->priority,
+        0
+    );
+
     /* Select next task */
     nxt_scheduler_schedule();
 }
 
-/* Move READY */
-void nxt_scheduler_ready_task( nxt_tcb_t *task)
+/**
+ * @brief Make a task READY.
+ *
+ * @param[in] task
+ *     Task to make READY.
+ */
+void
+nxt_scheduler_ready_task(nxt_tcb_t *task)
 {
     if (task == NULL) {
         return;
@@ -568,23 +853,42 @@ void nxt_scheduler_ready_task( nxt_tcb_t *task)
     nxt_scheduler_ready_insert(task);
 }
 
-/* =========================================================
- * Get Ready Queue
- * ========================================================= */
-nxt_list_t *nxt_scheduler_get_ready_queue(uint32_t priority)
+/* ============================================================================
+ * READY Queue Access
+ * ========================================================================== */
+
+/**
+ * @brief Get the READY queue for a priority.
+ *
+ * @param[in] priority
+ *     Priority whose READY queue is requested.
+ *
+ * @return
+ *     Pointer to the READY queue.
+ *
+ * @retval NULL
+ *     Priority is outside the configured range.
+ */
+nxt_list_t *
+nxt_scheduler_get_ready_queue(uint32_t priority)
 {
     if (priority >= NXT_MAX_PRIORITY)
-    {
         return NULL;
-    }
 
     return &g_scheduler.ready_list[priority];
 }
 
-/* =========================================================
- * Delay timeout expiry
- * ========================================================= */
-void nxt_scheduler_unblock_delay_task(nxt_tcb_t *tcb)
+/**
+ * @brief Unblock a delayed task.
+ *
+ * The task is removed from the delayed list and appended to the tail of its
+ * priority READY queue.
+ *
+ * @param[in] tcb
+ *     Delayed task to unblock.
+ */
+void
+nxt_scheduler_unblock_delay_task(nxt_tcb_t *tcb)
 {
     if (tcb == NULL) 
         return;
@@ -598,6 +902,8 @@ void nxt_scheduler_unblock_delay_task(nxt_tcb_t *tcb)
 
     nxt_scheduler_ready_insert(tcb);
 
+    nxt_scheduler_policy_task_ready(tcb);
+
     /*
      * Preempt immediately if a higher priority task
      * has become ready.
@@ -609,10 +915,24 @@ void nxt_scheduler_unblock_delay_task(nxt_tcb_t *tcb)
     }
 }
 
-/* =========================================================
- * UPDATE DELAYS
- * ========================================================= */
-void nxt_scheduler_update_delays(uint32_t cur_tick)
+/* ============================================================================
+ * Delay Management
+ * ========================================================================== */
+
+/**
+ * @brief Update delayed tasks.
+ *
+ * Checks all delayed tasks against the current kernel tick and moves expired
+ * tasks to their READY queues.
+ *
+ * Scheduling is requested once after processing all expired tasks rather than
+ * once for every expired task.
+ *
+ * @param[in] cur_tick
+ *     Current kernel tick.
+ */
+void
+nxt_scheduler_update_delays(uint32_t cur_tick)
 {
     nxt_list_node_t *node = g_scheduler.delayed_list.head;
 
@@ -631,10 +951,24 @@ void nxt_scheduler_update_delays(uint32_t cur_tick)
     }
 }
 
-/* =========================================================
- * SUSPEND TASK
- * ========================================================= */
-void nxt_scheduler_suspend_task(nxt_tcb_t *tcb)
+/* ============================================================================
+ * Suspension Management
+ * ========================================================================== */
+
+/**
+ * @brief Suspend a task.
+ *
+ * READY and RUNNING tasks are removed from the READY queue and placed in the
+ * suspended list.
+ *
+ * BLOCKED tasks are not removed from scheduler delay queues because BLOCKED
+ * state may be associated with an object-specific wait queue.
+ *
+ * @param[in] tcb
+ *     Task to suspend.
+ */
+void
+nxt_scheduler_suspend_task(nxt_tcb_t *tcb)
 {
     if (tcb == NULL)
         return;
@@ -660,10 +994,16 @@ void nxt_scheduler_suspend_task(nxt_tcb_t *tcb)
         nxt_scheduler_schedule();
 }
 
-/* =========================================================
- * RESUME TASK
- * ========================================================= */
-void nxt_scheduler_resume_task(nxt_tcb_t *tcb)
+/**
+ * @brief Resume a suspended task.
+ *
+ * The task is appended to the tail of its priority READY queue.
+ *
+ * @param[in] tcb
+ *     Task to resume.
+ */
+void
+nxt_scheduler_resume_task(nxt_tcb_t *tcb)
 {
     if (tcb == NULL)
         return;
@@ -675,6 +1015,15 @@ void nxt_scheduler_resume_task(nxt_tcb_t *tcb)
 
     nxt_scheduler_ready_insert(tcb);
 
+    nxt_scheduler_policy_task_ready(tcb);
+
+    NXTRACE_EVENT(
+        NXT_TRACE_EVENT_TASK_RESUME,
+        &tcb->obj_header,
+        tcb->priority,
+        0
+    );
+
     /*
      * Immediately preempt lower priority tasks.
      */
@@ -685,19 +1034,31 @@ void nxt_scheduler_resume_task(nxt_tcb_t *tcb)
 
 }
 
-/* =========================================================
- * DELETE TASK
- * ========================================================= */
-void nxt_scheduler_delete_task(nxt_tcb_t *tcb)
+/**
+ * @brief Delete a task.
+ *
+ * Notifies the scheduling policy and removes the task from scheduler-owned
+ * queues.
+ *
+ * @param[in] tcb
+ *     Task to delete.
+ */
+void
+nxt_scheduler_delete_task(nxt_tcb_t *tcb)
 {
     if (tcb == NULL)
-    {
         return;
-    }
 
     nxt_scheduler_policy_task_remove(tcb);
 
     (void)nxt_scheduler_remove_task(tcb);
+
+    NXTRACE_EVENT(
+        NXT_TRACE_EVENT_TASK_DELETE,
+        &tcb->obj_header,
+        tcb->priority,
+        0
+    );
 
     /*
      * Memory cleanup will be implemented when
@@ -705,21 +1066,24 @@ void nxt_scheduler_delete_task(nxt_tcb_t *tcb)
      */
 }
 
-/* =========================================================
- * PICK ROUND ROBIN TASK
- * =========================================================
+/**
+ * @brief Select a task using pure Round-Robin ordering.
  *
- * Returns the next task using pure Round Robin.
+ * All task priorities are ignored by this helper. The scheduler operates on
+ * the READY queue of the current task when possible.
  *
- * All priorities are ignored.
+ * Note:
+ *     This function does not modify queue ordering. Explicit rotation is
+ *     performed by nxt_scheduler_rotate_current_priority().
  *
- * Scheduling policy:
- *     Round Robin
+ * @return
+ *     Selected READY task.
  *
- * Time Complexity:
- *     O(1)
- * ========================================================= */
-nxt_tcb_t *nxt_scheduler_pick_round_robin(void)
+ * @retval NULL
+ *     No READY task exists.
+ */
+nxt_tcb_t *
+nxt_scheduler_pick_round_robin(void)
 {
     if (g_scheduler.current_tcb == NULL)
         return nxt_scheduler_pick_highest_ready();
@@ -737,21 +1101,25 @@ nxt_tcb_t *nxt_scheduler_pick_round_robin(void)
     return NXT_CONTAINER_OF(node, nxt_tcb_t, ready_node);
 }
 
-/* =========================================================
- * PICK PRIORITY ROUND ROBIN TASK
- * =========================================================
+/**
+ * @brief Select a task using Priority Round-Robin scheduling.
  *
- * Scheduling policy:
+ * Scheduling behavior:
  *
- * 1. Select highest priority READY queue.
- * 2. Execute tasks of that priority using Round Robin.
- * 3. Lower priorities execute only when no higher priority
- *    task is READY.
+ *   1. Select the highest-priority READY queue.
+ *   2. Select the task at the head of that queue.
+ *   3. Queue ordering is changed only by explicit RR rotation.
  *
- * Time Complexity:
- *     O(N priorities)
- * ========================================================= */
-nxt_tcb_t *nxt_scheduler_pick_priority_rr(void)
+ * This function performs selection only and does not mutate queue ordering.
+ *
+ * @return
+ *     Selected READY task.
+ *
+ * @retval NULL
+ *     No READY task exists.
+ */
+nxt_tcb_t *
+nxt_scheduler_pick_priority_rr(void)
 {
     for (int p = NXT_MAX_PRIORITY - 1; p >= 0; p--)
     {
@@ -785,23 +1153,17 @@ nxt_tcb_t *nxt_scheduler_pick_priority_rr(void)
     return NULL;
 }
 
-/* =========================================================
- * ROTATE CURRENT PRIORITY QUEUE
- * =========================================================
+/**
+ * @brief Rotate the current task to the tail of its priority queue.
  *
- * Moves the currently running task to the end of its ready
- * queue.
+ * This is the only scheduler-core operation that changes Round-Robin
+ * ordering.
  *
- * Used when:
- *   - Time slice expires
- *   - Task explicitly yields
- *
- * Only affects tasks within the same priority level.
- *
- * Time Complexity:
- *     O(1)
- * ========================================================= */
-void nxt_scheduler_rotate_current_priority(void)
+ * @note
+ *     The current task remains READY-list resident while RUNNING.
+ */
+void
+nxt_scheduler_rotate_current_priority(void)
 {
     if (g_scheduler.current_tcb == NULL)
         return;
@@ -814,4 +1176,11 @@ void nxt_scheduler_rotate_current_priority(void)
     nxt_list_remove(queue, &g_scheduler.current_tcb->ready_node);
 
     nxt_list_push_back(queue, &g_scheduler.current_tcb->ready_node);
+
+    NXTRACE_EVENT(
+        NXT_TRACE_EVENT_TASK_ROTATE,
+        &g_scheduler.current_tcb->obj_header,
+        g_scheduler.current_tcb->priority,
+        queue->size
+    );
 }

@@ -95,7 +95,7 @@ void nxt_trigger_context_switch(void)
 void nxt_port_trace_init(void)
 {
 // #if NXT_CONFIG_TRACE_ENABLE
-#if 1
+#if CONFIG_NXT_TRACE_ENABLE
 
     SystemCoreClockUpdate();
 
@@ -104,7 +104,7 @@ void nxt_port_trace_init(void)
      */
     CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
 
-#if NXT_CONFIG_TRACE_TIMESTAMP_DWT
+#if CONFIG_NXT_TRACE_TIMESTAMP_DWT
 
     /*
      * Enable DWT cycle counter.
@@ -175,7 +175,7 @@ void nxt_port_trace_write(
         uint32_t length)
 {
 
-#if NXT_CONFIG_TRACE_ITM
+#if CONFIG_NXT_TRACE_ITM
 
     uint32_t timeout;;
 
@@ -226,8 +226,7 @@ void nxt_port_trace_write(
 
 uint32_t nxt_port_get_timestamp(void)
 {
-
-#if NXT_CONFIG_TRACE_TIMESTAMP_DWT
+#if CONFIG_NXT_TRACE_TIMESTAMP_DWT
 
     return DWT->CYCCNT;
 
@@ -236,7 +235,6 @@ uint32_t nxt_port_get_timestamp(void)
     return 0U;
 
 #endif
-
 }
 
 /*

@@ -1,0 +1,93 @@
+# ============================================================================
+# NxtCore-SRT Doxygen Configuration
+# ============================================================================
+
+PROJECT_NAME           = "NxtCore-SRT"
+
+PROJECT_NUMBER         = "@NXT_VERSION@"
+
+PROJECT_BRIEF          = "Secure Real-Time Operating System"
+
+OUTPUT_DIRECTORY       = "@NXT_DOXYGEN_OUTPUT_DIR@"
+
+CREATE_SUBDIRS         = NO
+
+GENERATE_HTML          = YES
+
+GENERATE_LATEX         = NO
+
+GENERATE_XML           = YES
+
+XML_OUTPUT             = xml
+
+
+# ============================================================================
+# Source
+# ============================================================================
+
+INPUT = \
+    "@CMAKE_CURRENT_SOURCE_DIR@/api" \
+    "@CMAKE_CURRENT_SOURCE_DIR@/kernel" \
+    "@CMAKE_CURRENT_SOURCE_DIR@/modules" \
+    "@CMAKE_CURRENT_SOURCE_DIR@/port" \
+    "@CMAKE_CURRENT_SOURCE_DIR@/docs/index.md" \
+    "@CMAKE_CURRENT_SOURCE_DIR@/docs/overview.md" \
+    "@CMAKE_CURRENT_SOURCE_DIR@/docs/architecture.md" \
+    "@CMAKE_CURRENT_SOURCE_DIR@/docs/configuration.md" \
+    "@CMAKE_CURRENT_SOURCE_DIR@/docs/testing.md"
+
+RECURSIVE              = YES
+
+
+# ============================================================================
+# Extraction
+# ============================================================================
+
+EXTRACT_ALL            = YES
+
+EXTRACT_PRIVATE        = NO
+
+EXTRACT_STATIC         = YES
+
+SOURCE_BROWSER         = YES
+
+INLINE_SOURCES         = NO
+
+
+# ============================================================================
+# Warnings
+# ============================================================================
+
+WARNINGS               = YES
+
+WARN_IF_UNDOCUMENTED   = YES
+
+WARN_IF_DOC_ERROR      = YES
+
+WARN_NO_PARAMDOC       = YES
+
+QUIET                  = NO
+
+
+# ============================================================================
+# Preprocessor
+# ============================================================================
+
+ENABLE_PREPROCESSING   = YES
+
+MACRO_EXPANSION        = YES
+
+EXPAND_ONLY_PREDEF     = NO
+
+
+# ============================================================================
+# Documentation
+# ============================================================================
+
+GENERATE_TREEVIEW      = YES
+
+FULL_PATH_NAMES        = YES
+
+JAVADOC_AUTOBRIEF      = YES
+
+OPTIMIZE_OUTPUT_FOR_C  = YES

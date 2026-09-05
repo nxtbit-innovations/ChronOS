@@ -78,7 +78,7 @@ void nxt_kernel_init(void)
     nxt_cpu_stats_init();
     nxt_port_init();   // PendSV priority setup, etc.
     
-#if NXT_CONFIG_TRACE_ENABLE
+#if CONFIG_NXT_TRACE_ENABLE
     nxt_trace_init();
 #endif
 
@@ -102,7 +102,7 @@ void nxt_kernel_start(void)
     /* Update kernel state */
     g_nxt_kernel_state = NXT_KERNEL_STARTED;
 
-#if NXT_CONFIG_TRACE_ENABLE
+#if CONFIG_NXT_TRACE_ENABLE
     nxt_trace_enable();
 #endif
 
@@ -833,14 +833,25 @@ void nxt_kernel_tick(void)
 {
     uint32_t state = nxt_kernel_enter_critical();
 
+#if CONFIG_NXT_TRACE_TICK_ENABLE
+    uint32_t timestamp = nxt_port_get_timestamp();
+#endif
+
     nxt_tick++;
     nxt_scheduler_policy_tick();
     nxt_scheduler_update_delays(nxt_tick);
     nxt_scheduler_update_time_slice();
     nxt_timeout_tick();
 
-    if (nxt_tick % 1000 == 0)
-        NXTRACE_EVENT(NXT_TRACE_EVENT_TICK, NULL, nxt_tick, 0);
+#if CONFIG_NXT_TRACE_TICK_ENABLE
+    if (nxt_tick % CONFIG_NXT_TRACE_TICK_PERIOD == 0){
+        NXTRACE_EVENT(
+            NXT_TRACE_EVENT_TICK, 
+            NULL, 
+            nxt_tick,
+            nxt_port_get_timestamp() - timestamp);
+    }
+#endif
 
     nxt_kernel_exit_critical(state);
 }

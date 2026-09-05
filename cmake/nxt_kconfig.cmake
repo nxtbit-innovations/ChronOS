@@ -351,7 +351,7 @@ function(nxt_configure_kconfig)
 
             "${Python3_EXECUTABLE}"
 
-            "${NXT_KCONFIG_SOURCE_DIR}/cmake/kconfig_to_cmake.py"
+            "${NXT_KCONFIG_SOURCE_DIR}/tools/kconfig/kconfig_to_cmake.py"
 
             "${NXT_KCONFIG_ROOT}"
             "${NXT_KCONFIG_CONFIG}"

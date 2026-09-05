@@ -1,85 +1,33 @@
-/**
- * ============================================================================
+/******************************************************************************
  * @file    nxt_policy_edf.c
- * @brief   NxtCore-SRT Earliest Deadline First (EDF) Scheduler Policy
- * ============================================================================
+ * @author  NxtCore-SRT
+ * @brief   Earliest-deadline-first policy placeholder.
  *
- * This module implements the framework for the Earliest Deadline First
- * scheduling algorithm.
+ * @details
+ * This file defines the EDF policy callback table and the initial selection
+ * logic used until deadline bookkeeping is fully implemented.
  *
- * Scheduling behavior:
- * --------------------------------------------------------------------------
- * 1. Earliest Deadline First
+ * Responsibilities:
+ *   - evaluate the earliest-deadline runnable task
+ *   - provide EDF lifecycle callbacks
+ *   - expose the EDF policy object to the scheduler core
  *
- *      The READY task with the earliest absolute deadline is selected
- *      for execution.
- *
- *      Example:
- *
- *          Task A  Deadline = 100 ms
- *          Task B  Deadline = 50 ms
- *          Task C  Deadline = 75 ms
- *
- *          CPU:
- *
- *              B -> C -> A
- *
- * --------------------------------------------------------------------------
- * 2. Dynamic Priorities
- *
- *      EDF does not use fixed priorities.
- *
- *      A task's scheduling priority changes continuously according to
- *      its absolute deadline.
- *
- * --------------------------------------------------------------------------
- * 3. Real-Time Scheduling
- *
- *      EDF is optimal for single-core preemptive scheduling when:
- *
- *          • Tasks are independent
- *          • Deadlines equal periods
- *          • CPU utilization <= 100%
- *
- * --------------------------------------------------------------------------
- * Future Enhancements
- *
- *      • Relative deadlines
- *      • Absolute deadlines
- *      • Periodic task support
- *      • Sporadic tasks
- *      • Execution budget tracking
- *      • Deadline miss detection
- *      • Overload handling
- *
- * --------------------------------------------------------------------------
- * Design:
- *
- *      Scheduler Core:
- *          - Maintains task states
- *          - Maintains READY queues
- *          - Handles context switching
- *
- *      Policy Layer:
- *          - Compares deadlines
- *          - Selects earliest deadline task
- *          - Updates scheduling metadata
- *
- * ============================================================================
- */
+ * Design notes:
+ *   - this is a framework implementation and may evolve toward full EDF
+ *   - task deadline metadata is used where present in the TCB
+ ******************************************************************************/
 
 #include "nxt_scheduler_policy.h"
 
 #include "nxt_scheduler.h"
 #include "nxt_tcb.h"
 
-#if (NXT_CONFIG_SCHEDULER_POLICY == NXT_SCHED_POLICY_EDF)
 
-/*
- * ============================================================================
- * Internal Functions
- * ============================================================================
- */
+#if (CONFIG_NXT_SCHEDULER_POLICY == NXT_SCHED_POLICY_EDF)
+
+/* ============================================================================
+ * Private Function Declarations
+ * ============================================================================ */
 
 static void nxt_policy_edf_init(void);
 
@@ -95,11 +43,11 @@ static void nxt_policy_edf_tick(void);
 
 static void nxt_policy_edf_time_slice_expired(void);
 
+/* ============================================================================
+ * Public Functions
+ * ============================================================================ */
+
 /*
- * ============================================================================
- * Initialize
- * ============================================================================
- *
  * Called when the scheduler starts.
  *
  * Future implementation may initialize:

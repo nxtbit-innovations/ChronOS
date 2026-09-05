@@ -1,96 +1,32 @@
-/**
- * ============================================================================
+/******************************************************************************
  * @file    nxt_policy_fixed_priority.c
- * @brief   NxtCore-SRT Fixed Priority Scheduler Policy
- * ============================================================================
+ * @author  NxtCore-SRT
+ * @brief   Fixed-priority scheduler policy implementation.
  *
- * This module implements the Fixed Priority scheduling algorithm.
+ * @details
+ * This policy selects the highest-priority ready task and keeps the scheduler
+ * core responsible for queue management and task state transitions.
  *
- * Scheduling behavior:
- * --------------------------------------------------------------------------
- * 1. Priority scheduling
- *      The highest priority READY task always executes.
+ * Responsibilities:
+ *   - select the runnable task from the highest ready priority
+ *   - provide task lifecycle callbacks for the active policy
+ *   - define the fixed-priority policy operation table
  *
- *      Example:
- *
- *          Priority 8
- *          ----------
- *          Task A
- *
- *          Priority 5
- *          ----------
- *          Task B
- *
- *          Priority 2
- *          ----------
- *          Task C
- *
- *          CPU: A A A A A
- *
- * --------------------------------------------------------------------------
- * 2. Equal priority behavior
- *      Tasks with the SAME priority are NOT time sliced.
- *      The task at the head of the READY queue continues executing
- *      until it:
- *          • blocks
- *          • delays
- *          • suspends
- *          • deletes itself
- *          • is preempted by a higher priority task
- *
- *      Example:
- *          Priority 5
- *          ----------
- *          Task A
- *          Task B
- *
- *          CPU: A A A A A
- *      Task B executes only after Task A leaves the READY state.
- *
- * --------------------------------------------------------------------------
- * 3. Lower priority starvation behavior
- *
- *      This scheduler intentionally follows strict priority rules.
- *      Example:
- *          Priority 10:
- *              Task A (never blocks)
- *          Priority 1:
- *              Task B
- *      Result:
- *              Task B never runs.
- *      Solutions:
- *          - Priority Round Robin
- *          - Priority Aging
- *          - Fair Scheduler
- *          - Time Partitioning
- *
- * --------------------------------------------------------------------------
- * Design:
- *      Scheduler Core:
- *          - Maintains task states
- *          - Maintains ready queues
- *          - Handles context switching
- *
- *      Policy Layer:
- *          - Selects highest priority READY task
- *          - No queue rotation
- *          - No time slicing
- *
- * ============================================================================
- */
+ * Design notes:
+ *   - fixed priority does not perform time-slice rotation
+ *   - equal-priority tasks are handled by the scheduler queue ordering
+ ******************************************************************************/
 
 #include "nxt_scheduler_policy.h"
 
 #include "nxt_scheduler.h"
 #include "nxt_tcb.h"
 
-#if (NXT_CONFIG_SCHEDULER_POLICY == NXT_SCHED_POLICY_FIXED_PRIORITY)
+#if (CONFIG_NXT_SCHEDULER_POLICY == NXT_SCHED_POLICY_FIXED_PRIORITY)
 
-/*
- * ============================================================================
- * Internal Functions
- * ============================================================================
- */
+/* ============================================================================
+ * Private Function Declarations
+ * ============================================================================ */
 
 static void nxt_policy_fixed_priority_init(void);
 
@@ -106,11 +42,11 @@ static void nxt_policy_fixed_priority_tick(void);
 
 static void nxt_policy_fixed_priority_time_slice_expired(void);
 
+/* ============================================================================
+ * Public Functions
+ * ============================================================================ */
+
 /*
- * ============================================================================
- * Initialize
- * ============================================================================
- *
  * Called when the scheduler starts.
  *
  * Fixed Priority scheduling does not maintain any private state.
@@ -270,13 +206,12 @@ static void nxt_policy_fixed_priority_time_slice_expired(void)
      */
 }
 
+/* ============================================================================
+ * Private Functions
+ * ============================================================================ */
+
 /*
- * ============================================================================
- * Scheduler Policy Object
- * ============================================================================
- *
  * This object is registered with the scheduler core.
- *
  */
 
 const nxt_scheduler_policy_ops_t

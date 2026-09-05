@@ -1,21 +1,46 @@
+/******************************************************************************
+ * @file    nxt_scheduler_policy.c
+ * @author  NxtCore-SRT
+ * @brief   Selects the active scheduler policy at build time.
+ *
+ * @details
+ * This source file binds the scheduler core to the configured scheduling
+ * policy implementation and forwards task lifecycle events to the active
+ * policy callback table.
+ *
+ * Responsibilities:
+ *   - select the active policy implementation
+ *   - call the active policy initialization routine
+ *   - forward policy lifecycle notifications
+ *
+ * Design notes:
+ *   - policy selection is fixed at compile time or configuration time
+ *   - runtime callbacks are dispatched through the active policy table
+ ******************************************************************************/
+
 #include "nxt_scheduler_policy.h"
 
-/*
- * ============================================================================
- * Internal Macros
- * ============================================================================
- */
+/* ============================================================================
+ * Private Definitions
+ * ========================================================================== */
+
 #define NXT_POLICY_DECLARE(name) \
     extern const nxt_scheduler_policy_ops_t name
 
 #define NXT_POLICY_SELECT(name) \
     const nxt_scheduler_policy_ops_t *nxt_active_scheduler_policy = &(name)
 
-/*
- * ============================================================================
- * External Policy Implementations
- * ============================================================================
- */
+/* ============================================================================
+ * Private Variables
+ * ========================================================================== */
+
+/* ============================================================================
+ * Private Function Declarations
+ * ========================================================================== */
+
+/* ============================================================================
+ * Public Functions
+ * ========================================================================== */
 
  /* Default scheduler policy */
 #ifndef CONFIG_NXT_SCHEDULER_POLICY
@@ -39,23 +64,22 @@ NXT_POLICY_SELECT(nxt_policy_round_robin);
 
 #elif (CONFIG_NXT_SCHEDULER_POLICY == NXT_SCHED_POLICY_EDF)
 
-NXT_POLICY_DECLARE(nxt_policy_edf);
-NXT_POLICY_SELECT(nxt_policy_edf);
+#error "Scheduler policy EDF is not yet implemented."
+
+// NXT_POLICY_DECLARE(nxt_policy_edf);
+// NXT_POLICY_SELECT(nxt_policy_edf);
 
 #elif (CONFIG_NXT_SCHEDULER_POLICY == NXT_SCHED_POLICY_RMS) 
 
-NXT_POLICY_DECLARE(nxt_policy_rms);
-NXT_POLICY_SELECT(nxt_policy_rms);
+#error "Scheduler policy RMS is not yet implemented."
+
+// NXT_POLICY_DECLARE(nxt_policy_rms);
+// NXT_POLICY_SELECT(nxt_policy_rms);
 
 #else
 #error "Unknown scheduler policy"
 #endif
 
-/*
- * ============================================================================
- * Policy Initialization
- * ============================================================================
- */
 void nxt_scheduler_policy_init(void) {
 
     if(nxt_active_scheduler_policy &&
@@ -64,11 +88,6 @@ void nxt_scheduler_policy_init(void) {
     }
 }
 
-/*
- * ============================================================================
- * Select Next Task
- * ============================================================================
- */
 nxt_tcb_t *nxt_scheduler_policy_select_next(void) {
 
     if(nxt_active_scheduler_policy &&
@@ -81,11 +100,6 @@ nxt_tcb_t *nxt_scheduler_policy_select_next(void) {
 }
 
 
-/*
- * ============================================================================
- * Task Ready Notification
- * ============================================================================
- */
 void nxt_scheduler_policy_task_ready(nxt_tcb_t *task) {
 
     if(nxt_active_scheduler_policy &&
@@ -97,11 +111,6 @@ void nxt_scheduler_policy_task_ready(nxt_tcb_t *task) {
 }
 
 
-/*
- * ============================================================================
- * Task Block Notification
- * ============================================================================
- */
 void nxt_scheduler_policy_task_block(nxt_tcb_t *task) {
 
     if(nxt_active_scheduler_policy &&
@@ -161,85 +170,3 @@ void nxt_scheduler_policy_time_slice_expired(void) {
 
 }
 
-// /* =========================================================
-//  * Scheduler Policy
-//  * =========================================================
-//  *
-//  * This file contains the scheduling algorithms used by the
-//  * scheduler core.
-//  *
-//  * The scheduler core remains independent of the scheduling
-//  * policy.
-//  *
-//  * =========================================================
-//  */
-
-
-// /* =========================================================
-//  * Priority Scheduler
-//  * ========================================================= */
-
-// static inline nxt_tcb_t *priority_scheduler(void)
-// {
-//     return nxt_scheduler_pick_highest_ready();
-// }
-
-
-// /* =========================================================
-//  * Round Robin Scheduler
-//  * ========================================================= */
-
-// static inline nxt_tcb_t *round_robin_scheduler(void)
-// {
-//     return nxt_scheduler_pick_round_robin();
-// }
-
-
-// /* =========================================================
-//  * Priority + Round Robin Scheduler
-//  * ========================================================= */
-
-// static inline nxt_tcb_t *priority_rr_scheduler(void)
-// {
-//     return nxt_scheduler_pick_priority_rr();
-// }
-
-
-// /* =========================================================
-//  * Select Next Task
-//  * ========================================================= */
-
-// nxt_tcb_t *nxt_scheduler_policy_select_next(void)
-// {
-// #ifdef NXT_CONFIG_SCHEDULER_POLICY
-
-// #if NXT_CONFIG_SCHEDULER_POLICY == NXT_SCHED_POLICY_ROUND_ROBIN
-//     return nxt_scheduler_pick_round_robin();
-
-// #elif NXT_CONFIG_SCHEDULER_POLICY == NXT_SCHED_POLICY_PRIORITY
-//     return nxt_scheduler_pick_highest_ready();
-
-// #elif NXT_CONFIG_SCHEDULER_POLICY == NXT_SCHED_POLICY_PRIORITY_RR
-//     return nxt_scheduler_pick_priority_rr();
-
-// #endif
-
-// #else
-
-//     return nxt_scheduler_pick_round_robin();
-// #endif
-// }
-
-
-// /* =========================================================
-//  * Time Slice Processing
-//  * ========================================================= */
-
-// void nxt_scheduler_policy_time_slice_expired(void)
-// {
-// #if NXT_CONFIG_ROUND_ROBIN
-
-//     nxt_scheduler_rotate_current_priority();
-
-// #endif
-// }

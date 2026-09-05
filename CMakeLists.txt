@@ -93,6 +93,21 @@ nxt_configure_kconfig(
 )
 
 # ============================================================================
+# Documentation
+# ============================================================================
+option(
+    NXT_DOCS_GEN_ENABLE
+    "Enable NxtCore documentation generation"
+    ON
+)
+
+# if (NXT_DOCS_GEN_ENABLE)
+    include(
+        cmake/nxt_docs.cmake
+    )
+# endif()
+
+# ============================================================================
 # Import Kconfig CMake Configuration
 # ============================================================================
 #

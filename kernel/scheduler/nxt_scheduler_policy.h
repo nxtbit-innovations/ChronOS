@@ -1,5 +1,29 @@
-#ifndef NXT_SCHEDULER_POLICIES_H
-#define NXT_SCHEDULER_POLICIES_H
+/******************************************************************************
+ * @file    nxt_scheduler_policy.h
+ * @author  NxtCore-SRT
+ * @brief   Scheduler policy interface and selection definitions.
+ *
+ * This header provides:
+ *   - scheduler policy identifiers
+ *   - the active policy callback table
+ *   - the policy selection API used by the scheduler core
+ *
+ * Configuration:
+ *   - CONFIG_NXT_SCHEDULER_POLICY
+ *   - NXT_CONFIG_SCHEDULER_POLICY
+ *
+ * Dependencies:
+ *   - nxt_tcb.h
+ *
+ * Copyright:
+ *   Copyright (c) 2026 NxtCore-SRT
+ *
+ * License:
+ *   Project license
+ ******************************************************************************/
+
+#ifndef NXT_SCHEDULER_POLICY_H
+#define NXT_SCHEDULER_POLICY_H
 
 #ifdef __cplusplus
 extern "C" {
@@ -8,43 +32,9 @@ extern "C" {
 #include "nxt_tcb.h"
 #include "nxt_config_internal.h"
 
-/* =========================================================
- * NXT RTOS Scheduler Policies
- * =========================================================
- *
- * This module contains the scheduling algorithms used by
- * the scheduler core.
- *
- * The scheduler core is responsible for:
- *   - maintaining task state
- *   - maintaining ready/delay/suspend queues
- *   - triggering context switches
- *
- * The policy layer is responsible only for selecting the
- * next task to execute.
- *
- * Keeping the policy separate allows new scheduling
- * algorithms to be added without modifying the scheduler.
- *
- * Supported policies:
- *
- *   • Fixed Priority
- *   • Round Robin
- *   • Priority + Round Robin
- *
- * Future policies:
- *
- *   • Earliest Deadline First (EDF)
- *   • Rate Monotonic Scheduling (RMS)
- *   • Fair Scheduling
- *
- * =========================================================
- */
-
-
-/* =========================================================
- * Scheduler Policy Types
- * ========================================================= */
+/* ============================================================================
+ * Public Macros
+ * ========================================================================== */
 
 /**
  * @brief Fixed Priority Scheduler.
@@ -145,14 +135,9 @@ extern "C" {
 
 
 
-/*
- * ============================================================================
- * Scheduler Policy Operations
- * ============================================================================
- *
- * Every scheduler algorithm implements this interface.
- *
- */
+/* ============================================================================
+ * Public Types
+ * ========================================================================== */
 
 typedef struct
 {
@@ -189,9 +174,9 @@ typedef struct
  */
 extern const nxt_scheduler_policy_ops_t *nxt_active_scheduler_policy;
 
-/* =========================================================
- * Scheduler Policy API
- * ========================================================= */
+/* ============================================================================
+ * Public API
+ * ========================================================================== */
 
 /**
  * @brief Initialize scheduler policy.
@@ -235,8 +220,12 @@ void nxt_scheduler_policy_tick(void);
 void nxt_scheduler_policy_time_slice_expired(void);
 
 
+/* ============================================================================
+ * C++ Compatibility
+ * ========================================================================== */
+
 #ifdef __cplusplus
 }
 #endif
 
-#endif /* NXT_SCHEDULER_POLICIES_H */
+#endif /* NXT_SCHEDULER_POLICY_H */

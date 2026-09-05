@@ -1,46 +1,43 @@
-/**
- * ============================================================================
+/******************************************************************************
  * @file    nxt_scheduler.h
- * @brief   NxtCore-SRT Scheduler Interface
- * ============================================================================
+ * @author  NxtCore-SRT
+ * @brief   Scheduler interface and runtime control definitions.
  *
- * This file defines the scheduler interface for NxtCore-SRT.
+ * This header provides:
+ *   - scheduler control block definitions
+ *   - task queue management interfaces
+ *   - scheduler lifecycle and state APIs
+ *   - policy integration hooks
  *
- * Scheduler responsibilities:
+ * Configuration:
+ *   - NXT_CONFIG_MAX_PRIORITY
  *
- *  - Select next runnable task
- *  - Maintain task states
- *  - Manage ready queues
- *  - Manage delayed tasks
- *  - Trigger context switching
- *  - Integrate CPU statistics
- *  - Integrate debug tracing
- *  - Provide future SMP support
+ * Dependencies:
+ *   - nxt_tcb.h
+ *   - nxt_list.h
+ *   - nxt_kernel_status.h
  *
- * The scheduler DOES NOT:
+ * Copyright:
+ *   Copyright (c) 2026 NxtCore-SRT
  *
- *  - Save/restore CPU registers
- *  - Handle architecture specific context switching
- *
- * Context switching is implemented in:
- *
- *      nxt_port.c
- *
- * ============================================================================
- */
+ * License:
+ *   Project license
+ ******************************************************************************/
 
 #ifndef NXT_SCHEDULER_H
 #define NXT_SCHEDULER_H
-
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
+/* ============================================================================
+ * Includes
+ * ========================================================================== */
 
+#include <stddef.h>
 #include <stdint.h>
 #include <stdbool.h>
-
 
 #include "nxt_kernel_status.h"
 #include "nxt_tcb.h"
@@ -48,215 +45,365 @@ extern "C" {
 #include "nxt_config_internal.h"
 
 /* ============================================================================
- * CONFIGURATION
- * ============================================================================ */
+ * Configuration / Build Switches
+ * ========================================================================== */
+
+/**
+ * @brief Maximum number of task priority levels.
+ *
+ * This value is normally supplied by nxt_config_internal.h.
+ */
 #ifndef NXT_CONFIG_MAX_PRIORITY
-#define NXT_CONFIG_MAX_PRIORITY    32
+#define NXT_CONFIG_MAX_PRIORITY    32U
 #endif
 
+/**
+ * @brief Maximum number of scheduler priority levels.
+ */
 #define NXT_MAX_PRIORITY           NXT_CONFIG_MAX_PRIORITY
 
-/* Convert list node pointer to parent structure */
+/**
+ * @brief Convert a list-node pointer to its containing structure.
+ *
+ * @param[in] ptr
+ *     Pointer to the structure member.
+ *
+ * @param[in] type
+ *     Type of the containing structure.
+ *
+ * @param[in] member
+ *     Name of the list-node member.
+ */
 #define NXT_CONTAINER_OF(ptr, type, member) \
     ((type *)((uint8_t *)(ptr) - offsetof(type, member)))
 
 /* ============================================================================
- * Scheduler State
- * ============================================================================ */
+ * Public Types
+ * ========================================================================== */
+
+/**
+ * @brief Scheduler runtime state.
+ */
 typedef enum
 {
+    /**
+     * @brief Scheduler resources have been initialized.
+     */
     NXT_SCHEDULER_INITIALIZED = 0,
+
+    /**
+     * @brief Scheduler startup has been requested.
+     */
     NXT_SCHEDULER_STARTED,
+
+    /**
+     * @brief Scheduler is actively scheduling tasks.
+     */
     NXT_SCHEDULER_RUNNING,
+
+    /**
+     * @brief Scheduler has been stopped.
+     */
     NXT_SCHEDULER_STOPPED,
+
 } nxt_scheduler_state_t;
 
 /* ============================================================================
- * Scheduler Control Block
- * ============================================================================*/
+ * Public Structures
+ * ========================================================================== */
+
+/**
+ * @brief Scheduler control block.
+ *
+ * Contains the complete runtime state owned by the scheduler core.
+ *
+ * The scheduler control block is currently implemented as a single global
+ * instance. Future SMP support can provide one control block per CPU.
+ */
 typedef struct
 {
-    /* Scheduler state */
+    /**
+     * @brief Current scheduler state.
+     */
     nxt_scheduler_state_t state;
 
-    /* Currently running task */
+    /**
+     * @brief Currently running task.
+     */
     nxt_tcb_t *current_tcb;
 
-    /* Pending context switch task */
+    /**
+     * @brief Pending task selected for execution.
+     */
     nxt_tcb_t *next_tcb;
 
-    /* Kernel idle task */
+    /**
+     * @brief Kernel idle task.
+     */
     nxt_tcb_t *idle_tcb;
 
-    /* Ready task bitmap */
+    /**
+     * @brief Bitmap indicating priorities containing READY tasks.
+     */
     uint32_t ready_bitmap;
 
-    /* Ready task list */
+    /**
+     * @brief READY task queues indexed by priority.
+     *
+     * The queue order is significant for scheduling policies that use
+     * round-robin execution.
+     */
     nxt_list_t ready_list[NXT_MAX_PRIORITY];
 
-    /* Delayed task list */
+    /**
+     * @brief Tasks waiting for a scheduler delay to expire.
+     */
     nxt_list_t delayed_list;
 
-    /* Suspended task list */
+    /**
+     * @brief Suspended tasks.
+     */
     nxt_list_t suspended_list;
 
-    /* Kernel object wait timeout list */
+    /**
+     * @brief Timeout entries associated with kernel objects.
+     *
+     * Object synchronization primitives may use this list for timed waits.
+     */
     nxt_list_t timeout_list;
 
 } nxt_scheduler_control_t;
 
 
 /* ============================================================================
- * Scheduler APIs
- * ============================================================================*/
+ * Public API
+ * ========================================================================== */
+
 /**
  * @brief Initialize the scheduler.
  *
- * This function initializes scheduler resources,
- * including task queues and scheduler state.
+ * Initializes scheduler resources, task queues, scheduler state,
+ * and the configured scheduling policy.
  */
-void nxt_scheduler_init(void);
+void
+nxt_scheduler_init(void);
 
 
 /**
  * @brief Start the scheduler.
  *
- * This function starts task execution and performs
- * the first context switch.
+ * Selects the initial runnable task and starts scheduler execution.
  */
-void nxt_scheduler_start(void);
+void
+nxt_scheduler_start(void);
 
 
 /**
- * @brief Perform scheduler decision.
+ * @brief Perform a scheduler decision.
  *
- * This function checks the current task and
- * selects the next task for execution.
+ * Invokes the configured scheduling policy and requests an architecture-
+ * specific context switch when the selected task differs from the current
+ * task.
  */
-void nxt_scheduler_schedule(void);
+void
+nxt_scheduler_schedule(void);
 
+/**
+ * @brief Determine whether the scheduler is running.
+ *
+ * @return
+ *     true if the scheduler is running.
+ *
+ * @return
+ *     false otherwise.
+ */
+bool
+nxt_scheduler_is_running(void);
 
 /* ============================================================================
- * Scheduler Task APIS
- * ============================================================================*/
+ * Public API (Task Management)
+ * ========================================================================== */
+
 /**
- * @brief Add a task to the ready queue.
+ * @brief Add a task to the scheduler.
  *
- * The task is inserted into the queue according
- * to its priority.
+ * The task is inserted into the READY queue corresponding to its priority.
  *
- * @param tcb Task control block.
+ * @param[in] tcb
+ *     Task control block.
  *
- * @return Kernel status.
+ * @return
+ *     NXT_KERNEL_OK on success.
+ *
+ * @return
+ *     NXT_KERNEL_INVALID_PARAM if tcb is NULL.
  */
-nxt_kernel_status_t nxt_scheduler_add_task(nxt_tcb_t *tcb);
+nxt_kernel_status_t
+nxt_scheduler_add_task(
+    nxt_tcb_t *tcb
+);
 
 
 /**
- * @brief Remove a task from scheduler.
+ * @brief Remove a task from the scheduler.
  *
- * Removes the task from all scheduler lists.
+ * Removes the task from scheduler-owned queues and marks it deleted.
  *
- * @param tcb Task control block.
+ * Object-specific wait queues must be handled by their owning kernel object.
  *
- * @return Kernel status.
+ * @param[in] tcb
+ *     Task control block.
+ *
+ * @return
+ *     NXT_KERNEL_OK on success.
+ *
+ * @return
+ *     NXT_KERNEL_INVALID_PARAM if tcb is NULL.
  */
-nxt_kernel_status_t nxt_scheduler_remove_task(nxt_tcb_t *tcb);
+nxt_kernel_status_t
+nxt_scheduler_remove_task(
+    nxt_tcb_t *tcb
+);
 
 
 /**
  * @brief Suspend a task.
  *
- * Moves task to suspended list.
+ * Moves the task to the scheduler suspended list.
  *
- * @param tcb Task control block.
- *
- * @return Kernel status.
+ * @param[in] tcb
+ *     Task control block.
  */
-void nxt_scheduler_suspend_task(nxt_tcb_t *tcb);
+void
+nxt_scheduler_suspend_task(
+    nxt_tcb_t *tcb
+);
 
 
 /**
- * @brief Resume suspended task.
+ * @brief Resume a suspended task.
  *
- * Moves task back to ready list.
+ * Moves the task back to its priority READY queue.
  *
- * @param tcb Task control block.
- *
- * @return Kernel status.
+ * @param[in] tcb
+ *     Task control block.
  */
-void nxt_scheduler_resume_task(nxt_tcb_t *tcb);
+void
+nxt_scheduler_resume_task(
+    nxt_tcb_t *tcb
+);
 
 /**
- * @brief Block a task until wake tick.
+ * @brief Get the currently running task.
  *
- * The task is moved from ready list
- * to delay list.
+ * @return
+ *     Pointer to the current task control block.
  *
- * @param tcb Task control block.
- * @param wake_tick Wakeup tick value.
- *
- * @return Kernel status.
+ * @retval NULL
+ *     No task is currently running.
  */
-void nxt_scheduler_delay_current_task(uint32_t wake_ticks);
+nxt_tcb_t *
+nxt_scheduler_get_current(void);
+
+
+
+/* ============================================================================
+ * Public API (Task State Management)
+ * ========================================================================== */
+
+/**
+ * @brief Delay the currently running task.
+ *
+ * Removes the current task from its READY queue and places it in the
+ * scheduler delayed list.
+ *
+ * @param[in] wake_ticks
+ *     Absolute kernel tick at which the task becomes READY.
+ */
+void
+nxt_scheduler_delay_current_task(
+    uint32_t wake_ticks
+);
 
 
 /**
  * @brief Update delayed tasks.
  *
- * Wakes tasks whose timeout expired.
+ * Moves expired delayed tasks back to their READY queues.
  *
- * @param cur_tick Current system tick.
+ * @param[in] cur_tick
+ *     Current kernel tick.
  */
-void nxt_scheduler_update_delays(uint32_t cur_tick);
+void
+nxt_scheduler_update_delays(
+    uint32_t cur_tick
+);
+
 
 /**
- * @brief Insert into timeout list
+ * @brief Block the currently running task.
  *
- * Insert task into timeout list
+ * Removes the current task from the READY queue and changes its state to
+ * BLOCKED.
  *
- * @param tcb Task control block.
+ * Object-specific synchronization primitives are responsible for placing
+ * the task into their own wait queues.
  */
-void nxt_scheduler_timeout_insert(nxt_tcb_t *task);
+void
+nxt_scheduler_block_current(void);
+
 
 /**
- * @brief Remove from timeout list
+ * @brief Make a blocked task READY.
  *
- * Remove task from timeout list
+ * Inserts the task into its priority READY queue.
  *
- * @param tcb Task control block.
+ * @param[in] task
+ *     Task to make READY.
  */
-void nxt_scheduler_timeout_remove(nxt_tcb_t *task);
+void
+nxt_scheduler_ready_task(
+    nxt_tcb_t *task
+);
+
+
+/* ============================================================================
+ * Public API (Ready Queue)
+ * ========================================================================== */
 
 /**
- * @brief Update timeout tasks.
+ * @brief Get the READY queue for a priority.
  *
- * Wakes tasks whose timeout expired.
+ * @param[in] priority
+ *     Priority whose READY queue is requested.
  *
- * @param cur_tick Current system tick.
+ * @return
+ *     Pointer to the READY queue.
+ *
+ * @retval NULL
+ *     Priority is outside the configured range.
  */
-void nxt_scheduler_update_timeout(uint32_t cur_tick);
+nxt_list_t *
+nxt_scheduler_get_ready_queue(
+    uint32_t priority
+);
+
 
 /**
- * @brief Get current running task.
+ * @brief Get the highest-priority READY task.
  *
- * @return Current task control block.
- */
-nxt_tcb_t* nxt_scheduler_get_current(void);
-
-/**
- * @brief Get ready task list
+ * This is a generic scheduler primitive and does not implement a scheduling
+ * policy. Policy implementations may use this function when their selection
+ * semantics require the highest-priority READY task.
  *
- * @return Ready task list for the priority
- */
-nxt_list_t *nxt_scheduler_get_ready_queue(uint32_t priority);
-
-/**
- * @brief Select highest priority task.
+ * @return
+ *     Pointer to the highest-priority READY task.
  *
- * @return Selected task.
+ * @retval NULL
+ *     No READY task exists.
  */
-nxt_tcb_t *nxt_scheduler_pick_highest_ready(void);
+nxt_tcb_t *
+nxt_scheduler_pick_highest_ready(void);
 
 
 /**
@@ -275,12 +422,18 @@ nxt_tcb_t *nxt_scheduler_pick_round_robin(void);
 nxt_tcb_t *nxt_scheduler_pick_priority_rr(void);
 
 
+/* ============================================================================
+ * Public API (Time Slice)
+ * ========================================================================== */
+
 /**
- * @brief Update task time slice.
+ * @brief Update the current task time slice.
  *
- * Handles round robin time expiration.
+ * Decrements the current task's remaining time slice and notifies the
+ * scheduling policy when the slice expires.
  */
-void nxt_scheduler_update_time_slice(void);
+void
+nxt_scheduler_update_time_slice(void);
 
 
 /**
@@ -314,23 +467,13 @@ void nxt_task_yield(void);
  */
 void nxt_scheduler_rotate_current_priority(void);
 
-/**
- * @brief Block current task
- *
- * Using in mutex and other sync objects
- */
-void nxt_scheduler_block_current(void);
 
-/**
- * @brief Ready a task
- *
- * Using in mutex and other sync objects
- */
-void nxt_scheduler_ready_task( nxt_tcb_t *task);
-
+/* ============================================================================
+ * C++ Compatibility
+ * ========================================================================== */
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif
+#endif /* NXT_SCHEDULER_H */
