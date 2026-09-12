@@ -4,22 +4,25 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+typedef struct nxt_list nxt_list_t;
+
 /* =========================================================
  * Intrusive doubly linked list node
  * ========================================================= */
 typedef struct nxt_list_node {
     struct nxt_list_node *next;
     struct nxt_list_node *prev;
+    nxt_list_t *owner;
 } nxt_list_node_t;
 
 /* =========================================================
  * List head
  * ========================================================= */
-typedef struct {
+struct nxt_list {
     nxt_list_node_t *head;
     nxt_list_node_t *tail;
     uint32_t size;
-} nxt_list_t;
+};
 
 /* =========================================================
  * API

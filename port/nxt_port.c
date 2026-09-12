@@ -37,6 +37,8 @@
 #include "stm32f401xe.h"
 #include "core_cm4.h"
 
+#include <stddef.h>
+
 /*
  * ============================================================================
  * Configuration
@@ -278,6 +280,32 @@ void nxt_port_dsb(void)
 void nxt_port_isb(void)
 {
     __ISB();
+}
+
+bool nxt_port_memory_is_valid(
+        const void *address,
+        uint32_t size,
+        bool write_access)
+{
+    const uintptr_t ram_start = 0x20000000UL;
+    const uintptr_t ram_end = 0x20018000UL;
+    uintptr_t start;
+    uintptr_t end;
+
+    (void)write_access;
+
+    if (address == NULL || size == 0U)
+        return false;
+
+    start = (uintptr_t)address;
+    if (start < ram_start || start >= ram_end)
+        return false;
+
+    end = start + (uintptr_t)size;
+    if (end < start || end > ram_end)
+        return false;
+
+    return (start & 0x3UL) == 0U;
 }
 
 /*

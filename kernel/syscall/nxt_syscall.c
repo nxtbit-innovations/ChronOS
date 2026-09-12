@@ -123,6 +123,18 @@ nxt_syscall_status_t nxt_syscall_task_suspend(void *tcb){
 }
 
 NXT_SECTION_SYSCALL
+nxt_syscall_status_t nxt_syscall_task_delete(void *tcb){
+    nxt_syscall_req_t req;
+
+    NXT_SYSCALL_REQ_INIT(&req, NXT_SYSCALL_TASK_DELETE);
+    req.args.a = (uint32_t)tcb;
+
+    nxt_syscall_invoke(&req);
+
+    return (nxt_syscall_status_t)req.ret;
+}
+
+NXT_SECTION_SYSCALL
 nxt_syscall_status_t nxt_syscall_task_resume(void *tcb){
     nxt_syscall_req_t req;
 

@@ -265,6 +265,11 @@ nxt_scheduler_remove_task(
     nxt_tcb_t *tcb
 );
 
+void
+nxt_scheduler_delete_task(
+    nxt_tcb_t *tcb
+);
+
 
 /**
  * @brief Suspend a task.
@@ -274,7 +279,7 @@ nxt_scheduler_remove_task(
  * @param[in] tcb
  *     Task control block.
  */
-void
+nxt_kernel_status_t
 nxt_scheduler_suspend_task(
     nxt_tcb_t *tcb
 );
@@ -288,7 +293,7 @@ nxt_scheduler_suspend_task(
  * @param[in] tcb
  *     Task control block.
  */
-void
+nxt_kernel_status_t
 nxt_scheduler_resume_task(
     nxt_tcb_t *tcb
 );

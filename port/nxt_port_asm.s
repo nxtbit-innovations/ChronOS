@@ -4,7 +4,7 @@
 
 
 .extern nxt_current_tcb
-.extern nxt_nxt_tcb
+.extern nxt_next_tcb
 .extern nxt_panic_hardfault_handler_c
 
 .global SVC_Handler 
@@ -46,7 +46,7 @@ SVC_Handler:
 .size SVC_Handler, .-SVC_Handler
 
 PendSV_Handler:
-    @ cpsid i
+    cpsid i
     /* -----------------------------------------------------
     * 1. Save context of CURRENT task
     * ----------------------------------------------------- */
@@ -81,7 +81,7 @@ PendSV_Handler:
     ldr r0, [r0]
     str r0, [r1]
 
-    @ cpsie i
+    cpsie i
     /* -----------------------------------------------------
     * 4. Return to thread mode using PSP
     * ----------------------------------------------------- */
