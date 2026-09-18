@@ -6,7 +6,6 @@
 #include "stm32f401xe.h"
 #include "nxt_task.h"
 #include "nxt_cpu_stats.h"
-#include "nxt_idle_task.h"
 #include "nxt_api_section.h"
 #include "nxt_mutex.h"
 #include "nxt_timeout.h"
@@ -73,6 +72,7 @@ static bool nxt_kernel_validate_task_create(
 NXT_SECTION_KERNEL
 void nxt_kernel_init(void)
 {
+    
     nxt_scheduler_init();
     nxt_timeout_init();
     nxt_cpu_stats_init();
@@ -85,7 +85,6 @@ void nxt_kernel_init(void)
     NXTRACE_EVENT_SIMPLE(NXT_TRACE_EVENT_KERNEL_INIT);
     
     g_nxt_kernel_state = NXT_KERNEL_INITIALIZED;
-    nxt_idle_task_create();
 }
 
 /* =========================================================

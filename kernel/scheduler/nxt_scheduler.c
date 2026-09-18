@@ -18,6 +18,7 @@
  *   - scheduling policy selection is delegated to nxt_scheduler_policy.c
  ******************************************************************************/
 
+#include "nxt_idle_task.h"
 #include "nxt_scheduler.h"
 #include "nxt_scheduler_policy.h"
 
@@ -202,6 +203,8 @@ nxt_scheduler_suspend_remove(nxt_tcb_t *tcb);
 void
 nxt_scheduler_init(void)
 {
+    nxt_kernel_status_t status;
+
     memset(&g_scheduler,0,sizeof(g_scheduler));
 
     /* Initialize ready queues. */
@@ -226,6 +229,17 @@ nxt_scheduler_init(void)
 
     /* Initialize the configured scheduling policy. */
     nxt_scheduler_policy_init();
+
+    status = nxt_idle_task_create();
+
+    if (status != NXT_KERNEL_OK)
+        return;
+
+    /*
+     * Scheduler owns the relationship between
+     * the scheduler and the Idle task.
+     */
+    g_scheduler.idle_tcb = nxt_idle_task_get_tcb();
 
 }
 

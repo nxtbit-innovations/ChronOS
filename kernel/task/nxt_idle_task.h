@@ -35,6 +35,8 @@ extern "C" {
 
 #include <stdint.h>
 
+#include "nxt_kernel.h"
+
 /*----------------------------------------------------------------------------
  * Configuration
  *---------------------------------------------------------------------------*/
@@ -66,7 +68,16 @@ extern "C" {
  *
  * Called once from kernel initialization.
  */
-void nxt_idle_task_create(void);
+nxt_kernel_status_t
+nxt_idle_task_create(void);
+
+/**
+ * @brief Gets the TCB of the kernel idle task.
+ *
+ * Called once from scheduler initialization.
+ */
+nxt_tcb_t *
+nxt_idle_task_get_tcb(void);
 
 /**
  * @brief Optional user idle hook.
@@ -75,7 +86,8 @@ void nxt_idle_task_create(void);
  *
  * Users may override this weak function.
  */
-void nxt_idle_hook(void);
+void
+nxt_idle_hook(void);
 
 #ifdef __cplusplus
 }
