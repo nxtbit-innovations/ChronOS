@@ -13,6 +13,7 @@
 #include "nxt_trace.h"
 #include "nxt_event_flags.h"
 #include "nxt_scheduler_policy.h"
+#include "nxt_heap.h"
 
 /* =========================================================
  * INTERNAL KERNEL STATE
@@ -73,6 +74,10 @@ NXT_SECTION_KERNEL
 void nxt_kernel_init(void)
 {
     
+#if CONFIG_NXT_HEAP_ENABLE
+    nxt_heap_init();
+#endif
+
     nxt_scheduler_init();
     nxt_timeout_init();
     nxt_cpu_stats_init();

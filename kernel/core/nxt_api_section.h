@@ -52,6 +52,15 @@ extern "C" {
     __attribute__((section(".nxt_kernel")))
 
 /*
+ * Kernel heap section:
+ * - Reserved for dynamic heap storage
+ * - Kernel-owned memory
+ * - Never directly accessible from user space
+ */
+#define NXT_SECTION_HEAP \
+    __attribute__((section(".nxt_heap")))
+    
+/*
  * Hot path section (optional optimization)
  * - Scheduler, dispatch, context switch
  */

@@ -246,6 +246,81 @@ config NXT_MEMPOOL_ENABLE
     help
         Enable fixed-size memory pool support.
 
+config NXT_HEAP_ENABLE
+    bool "Enable heap allocator"
+    default y
+    help
+      Enable the NxtCore dynamic memory heap allocator.
+
+      The heap provides variable-size dynamic memory allocation
+      using a contiguous memory region with first-fit allocation,
+      block splitting, and free-block coalescing.
+
+config NXT_HEAP_SIZE
+    int "Heap size"
+    default 65536
+    range 1024 262144
+    depends on NXT_HEAP_ENABLE
+    help
+      Size of the NxtCore heap in bytes.
+
+      The heap is statically reserved and used for dynamic
+      memory allocation.
+
+config NXT_HEAP_ALIGNMENT
+    int "Heap allocation alignment"
+    default 8
+    range 4 32
+    depends on NXT_HEAP_ENABLE
+    help
+      Minimum alignment in bytes for heap allocations.
+
+      Cortex-M targets normally require at least 8-byte
+      alignment for ABI-compatible data and stack usage.
+
+config NXT_HEAP_MAX_SIZE
+    int "Maximum heap size"
+    default 65536
+    range 1024 1048576
+    depends on NXT_HEAP_ENABLE
+    help
+      Maximum heap size supported by the allocator.
+
+config NXT_HEAP_STATS
+    bool "Enable heap statistics"
+    default y
+    depends on NXT_HEAP_ENABLE
+    help
+      Enable heap usage statistics such as total free memory,
+      used memory, largest free block, allocation count,
+      free count, and peak usage.
+
+config NXT_HEAP_COALESCE
+    bool "Enable free block coalescing"
+    default y
+    depends on NXT_HEAP_ENABLE
+    help
+      Merge adjacent free blocks when memory is released.
+
+      This reduces external fragmentation.
+
+config NXT_HEAP_SPLIT
+    bool "Enable block splitting"
+    default y
+    depends on NXT_HEAP_ENABLE
+    help
+      Split a larger free block when only part of the block
+      is required for an allocation.
+
+config NXT_HEAP_DEBUG
+    bool "Enable heap debug checks"
+    default n
+    depends on NXT_HEAP_ENABLE
+    help
+      Enable additional heap integrity checks.
+
+      Debug checks may increase execution time and code size.
+
 endmenu
 
 

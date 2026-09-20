@@ -162,6 +162,8 @@ set(NXTCORE_KERNEL_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/panic/nxt_panic.c
 
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/stats/nxt_cpu_stats.c
+
+    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/memory/heap/nxt_heap.c
 )
 
 # ============================================================================
@@ -341,6 +343,7 @@ target_include_directories(
         ${CMAKE_CURRENT_SOURCE_DIR}/kernel/mutex
         ${CMAKE_CURRENT_SOURCE_DIR}/kernel/event_flag
         ${CMAKE_CURRENT_SOURCE_DIR}/kernel/memory
+        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/memory/heap
         ${CMAKE_CURRENT_SOURCE_DIR}/kernel/mailbox
         ${CMAKE_CURRENT_SOURCE_DIR}/kernel/queue
         ${CMAKE_CURRENT_SOURCE_DIR}/kernel/semaphore
