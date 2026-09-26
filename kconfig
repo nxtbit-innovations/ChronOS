@@ -398,7 +398,7 @@ config NXT_CHANNEL_ENABLE
 
 if NXT_CHANNEL_ENABLE
 
-source "$srctree/modules/nxtChannel/Kconfig"
+source "$srctree/modules/nxtChannel/kconfig"
 
 endif
 
@@ -416,7 +416,7 @@ config NXT_TRACE_ENABLE
 
 if NXT_TRACE_ENABLE
 
-source "$srctree/modules/nxtTrace/Kconfig"
+source "$srctree/modules/nxtTrace/kconfig"
 
 endif
 
@@ -433,7 +433,7 @@ config NXT_TEST_ENABLE
 
 if NXT_TEST_ENABLE
 
-source "$srctree/modules/nxtTest/Kconfig"
+source "$srctree/modules/nxtTest/kconfig"
 
 endif
 
