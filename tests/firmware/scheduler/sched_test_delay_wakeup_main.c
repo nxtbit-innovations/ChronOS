@@ -1,0 +1,124 @@
+/**
+ * @file    main.c
+ * @brief   Scheduler Test 05 - Repeated Delay/Wakeup
+ */
+
+#include "stm32f401xe.h"
+
+#include "nxt_api.h"
+#include "nxt_kernel.h"
+#include "nxt_task.h"
+
+#include <stdint.h>
+#include <stdio.h>
+
+#define STACK_SIZE_WORDS  512U
+
+static uint32_t stack1[STACK_SIZE_WORDS];
+static uint32_t stack2[STACK_SIZE_WORDS];
+static uint32_t stack3[STACK_SIZE_WORDS];
+static uint32_t stack4[STACK_SIZE_WORDS];
+
+static nxt_tcb_t tcb1;
+static nxt_tcb_t tcb2;
+static nxt_tcb_t tcb3;
+static nxt_tcb_t tcb4;
+
+static volatile uint32_t count1;
+static volatile uint32_t count2;
+static volatile uint32_t count3;
+static volatile uint32_t count4;
+
+int __io_putchar(int ch)
+{
+    while (!(USART2->SR & USART_SR_TXE)) {}
+    USART2->DR = (uint8_t)ch;
+    return ch;
+}
+
+static void uart2_init(void)
+{
+    RCC->AHB1ENR |= RCC_AHB1ENR_GPIOAEN;
+    RCC->APB1ENR |= RCC_APB1ENR_USART2EN;
+
+    GPIOA->MODER &= ~(3U << 4U);
+    GPIOA->MODER |=  (2U << 4U);
+
+    GPIOA->AFR[0] &= ~(0xFU << 8U);
+    GPIOA->AFR[0] |=  (7U << 8U);
+
+    GPIOA->OTYPER &= ~(1U << 2U);
+    GPIOA->OSPEEDR |= (3U << 4U);
+
+    GPIOA->PUPDR &= ~(3U << 4U);
+    GPIOA->PUPDR |=  (1U << 4U);
+
+    USART2->BRR = 0x008B;
+    USART2->CR1 |= USART_CR1_TE;
+    USART2->CR1 |= USART_CR1_UE;
+}
+
+#define DEFINE_DELAY_TASK(NAME, COUNT, DELAY) \
+static void NAME(void *arg) \
+{ \
+    (void)arg; \
+    printf("[TASK] " #NAME " started\r\n"); \
+    while (1) { \
+        COUNT++; \
+        if ((COUNT % 10U) == 0U) { \
+            printf("[" #NAME "] wake=%lu\r\n", COUNT); \
+        } \
+        nxt_delay(DELAY); \
+    } \
+}
+
+DEFINE_DELAY_TASK(task1, count1, 10U)
+DEFINE_DELAY_TASK(task2, count2, 20U)
+DEFINE_DELAY_TASK(task3, count3, 30U)
+DEFINE_DELAY_TASK(task4, count4, 40U)
+
+void SysTick_Handler(void)
+{
+    nxt_kernel_tick();
+}
+
+int main(void)
+{
+    uart2_init();
+
+    printf("\r\n========================================\r\n");
+    printf("NxtCore Scheduler Test 05\r\n");
+    printf("Repeated Delay/Wakeup\r\n");
+    printf("========================================\r\n");
+
+    if (SysTick_Config(SystemCoreClock / 1000U) != 0U) {
+        printf("[ERROR] SysTick configuration failed\r\n");
+        while (1) {}
+    }
+
+    nxt_os_init();
+
+    nxt_task_create(&tcb1, task1, NULL,
+                    (uint8_t *)"Delay10",
+                    stack1, STACK_SIZE_WORDS, 1U);
+
+    nxt_task_create(&tcb2, task2, NULL,
+                    (uint8_t *)"Delay20",
+                    stack2, STACK_SIZE_WORDS, 1U);
+
+    nxt_task_create(&tcb3, task3, NULL,
+                    (uint8_t *)"Delay30",
+                    stack3, STACK_SIZE_WORDS, 2U);
+
+    nxt_task_create(&tcb4, task4, NULL,
+                    (uint8_t *)"Delay40",
+                    stack4, STACK_SIZE_WORDS, 3U);
+
+    printf("[INIT] Starting scheduler\r\n");
+
+    nxt_os_start();
+
+    printf("[ERROR] Scheduler returned\r\n");
+
+    while (1) {}
+}

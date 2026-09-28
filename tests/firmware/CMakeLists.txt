@@ -1,0 +1,310 @@
+# =============================================================================
+# NxtCore Firmware Tests
+# =============================================================================
+
+set(NXT_FIRMWARE_TEST_DIR
+    ${CMAKE_CURRENT_LIST_DIR}
+)
+
+# -----------------------------------------------------------------------------
+# NxtChannel
+# -----------------------------------------------------------------------------
+
+if(CONFIG_NXT_CHANNEL_ENABLE)
+    add_subdirectory(
+        ${CMAKE_BINARY_DIR}/nxtCore/modules/nxtChannel
+    )
+endif()
+
+
+# -----------------------------------------------------------------------------
+# NxtTrace
+# -----------------------------------------------------------------------------
+
+if(CONFIG_NXT_TRACE_ENABLE)
+    add_subdirectory(
+        ${CMAKE_BINARY_DIR}/nxtCore/modules/nxtTrace
+    )
+endif()
+
+# -----------------------------------------------------------------------------
+# Helper function for creating an STM32 firmware test
+# -----------------------------------------------------------------------------
+
+function(nxt_add_firmware_test TEST_NAME TEST_SOURCE)
+
+    add_executable(${TEST_NAME})
+
+    target_sources(${TEST_NAME} PRIVATE
+        ${TEST_SOURCE}
+        ${FIRMWARE_PLATFORM_SRCS}
+
+        ${CMAKE_SOURCE_DIR}/Src/syscall.c
+	    ${CMAKE_SOURCE_DIR}/Src/sysmem.c
+    )
+
+    target_include_directories(${TEST_NAME} PRIVATE
+        ${CMAKE_BINARY_DIR}/nxtCore/kconfig
+        ${CMAKE_SOURCE_DIR}/nxtCore/api
+        ${CMAKE_SOURCE_DIR}/nxtCore/config
+        
+        ${STM32CUBE_F4_DIR}/Drivers/CMSIS/Core/Include
+        ${STM32CUBE_F4_DIR}/Drivers/CMSIS/Device/ST/STM32F4xx/Include
+    )
+
+    target_compile_definitions(${TEST_NAME} PRIVATE
+        STM32F401xE
+
+        $<$<CONFIG:Debug>:DEBUG>
+    )
+
+    target_link_libraries(${TEST_NAME}
+        PRIVATE
+            nxtCore
+    )
+
+    target_compile_options(${TEST_NAME} PRIVATE
+        ${cpu_PARAMS}
+        -fstack-usage
+
+        -Wall
+        -Wextra
+        -Wpedantic
+        -Wno-unused-parameter
+
+        $<$<COMPILE_LANGUAGE:ASM>:
+            -x assembler-with-cpp
+            -MMD
+            -MP
+        >
+
+        $<$<CONFIG:Debug>:-O0 -g3 -ggdb>
+        $<$<CONFIG:Release>:-Os>
+    )
+
+    target_link_options(${TEST_NAME} PRIVATE
+        -T${linker_script_SRC}
+
+        ${cpu_PARAMS}
+
+        -Wl,-Map=${TEST_NAME}.map
+
+        --specs=nosys.specs
+
+        -Wl,--start-group
+        -lc
+        -lm
+        -Wl,--end-group
+
+        -Wl,--print-memory-usage
+    )
+
+    set_target_properties(${TEST_NAME} PROPERTIES
+        LINK_DEPENDS ${linker_script_SRC}
+    )
+
+    add_custom_command(TARGET ${TEST_NAME} POST_BUILD
+        COMMAND ${CMAKE_SIZE} $<TARGET_FILE:${TEST_NAME}>
+
+        COMMAND ${CMAKE_OBJCOPY}
+            -O ihex
+            $<TARGET_FILE:${TEST_NAME}>
+            ${TEST_NAME}.hex
+
+        COMMAND ${CMAKE_OBJCOPY}
+            -O binary
+            $<TARGET_FILE:${TEST_NAME}>
+            ${TEST_NAME}.bin
+    )
+
+endfunction()
+
+
+# =============================================================================
+# Test applications
+# =============================================================================
+
+# =============================================================================
+# Scheduler Test applications
+# =============================================================================
+# =============================================================================
+# Scheduler Test Applications
+# =============================================================================
+
+set(NXT_SCHEDULER_TEST
+    "all"
+    CACHE STRING
+    "Scheduler firmware test to build"
+)
+
+set_property(CACHE NXT_SCHEDULER_TEST PROPERTY STRINGS
+    all
+    basic_priority
+    delay_wakeup
+    equal_priority
+    idle
+    long_stress
+    many_task
+    mixed_work_load
+    preemption
+    priority_chain
+    rapid_switch
+)
+
+if(NXT_SCHEDULER_TEST STREQUAL "all")
+
+    nxt_add_firmware_test(
+        test_scheduler_basic_priority
+        ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_basic_priority_main.c
+    )
+
+    nxt_add_firmware_test(
+        test_scheduler_delay_wakeup
+        ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_delay_wakeup_main.c
+    )
+
+    nxt_add_firmware_test(
+        test_scheduler_equal_priority
+        ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_equal_priority_main.c
+    )
+
+    nxt_add_firmware_test(
+        test_scheduler_idle
+        ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_idle_main.c
+    )
+
+    nxt_add_firmware_test(
+        test_scheduler_long_stress
+        ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_long_stress_main.c
+    )
+
+    nxt_add_firmware_test(
+        test_scheduler
+        ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_main.c
+    )
+
+    nxt_add_firmware_test(
+        test_scheduler_many_task
+        ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_many_task_main.c
+    )
+
+    nxt_add_firmware_test(
+        test_scheduler_mixed_work_load
+        ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_mixed_work_load_main.c
+    )
+
+    nxt_add_firmware_test(
+        test_scheduler_preemption
+        ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_preemption_main.c
+    )
+
+    nxt_add_firmware_test(
+        test_scheduler_priority_chain
+        ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_priority_chain_main.c
+    )
+
+    nxt_add_firmware_test(
+        test_scheduler_rapid_switch
+        ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_rapid_switch_main.c
+    )
+
+elseif(NXT_SCHEDULER_TEST STREQUAL "basic_priority")
+
+    nxt_add_firmware_test(
+        test_scheduler_basic_priority
+        ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_basic_priority_main.c
+    )
+
+elseif(NXT_SCHEDULER_TEST STREQUAL "delay_wakeup")
+
+    nxt_add_firmware_test(
+        test_scheduler_delay_wakeup
+        ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_delay_wakeup_main.c
+    )
+
+elseif(NXT_SCHEDULER_TEST STREQUAL "equal_priority")
+
+    nxt_add_firmware_test(
+        test_scheduler_equal_priority
+        ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_equal_priority_main.c
+    )
+
+elseif(NXT_SCHEDULER_TEST STREQUAL "idle")
+
+    nxt_add_firmware_test(
+        test_scheduler_idle
+        ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_idle_main.c
+    )
+
+elseif(NXT_SCHEDULER_TEST STREQUAL "long_stress")
+
+    nxt_add_firmware_test(
+        test_scheduler_long_stress
+        ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_long_stress_main.c
+    )
+
+elseif(NXT_SCHEDULER_TEST STREQUAL "many_task")
+
+    nxt_add_firmware_test(
+        test_scheduler_many_task
+        ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_many_task_main.c
+    )
+
+elseif(NXT_SCHEDULER_TEST STREQUAL "mixed_work_load")
+
+    nxt_add_firmware_test(
+        test_scheduler_mixed_work_load
+        ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_mixed_work_load_main.c
+    )
+
+elseif(NXT_SCHEDULER_TEST STREQUAL "preemption")
+
+    nxt_add_firmware_test(
+        test_scheduler_preemption
+        ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_preemption_main.c
+    )
+
+elseif(NXT_SCHEDULER_TEST STREQUAL "priority_chain")
+
+    nxt_add_firmware_test(
+        test_scheduler_priority_chain
+        ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_priority_chain_main.c
+    )
+
+elseif(NXT_SCHEDULER_TEST STREQUAL "rapid_switch")
+
+    nxt_add_firmware_test(
+        test_scheduler_rapid_switch
+        ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_rapid_switch_main.c
+    )
+
+else()
+
+    message(FATAL_ERROR
+        "Unknown NXT_SCHEDULER_TEST='${NXT_SCHEDULER_TEST}'. "
+        "Use one of: all, basic_priority, delay_wakeup, equal_priority, "
+        "idle, long_stress, many_task, mixed_work_load, preemption, "
+        "priority_chain, rapid_switch"
+    )
+
+endif()
+
+# nxt_add_firmware_test(
+#     test_mutex
+#     ${NXT_FIRMWARE_TEST_DIR}/mutex/main.c
+# )
+
+# nxt_add_firmware_test(
+#     test_event_flags
+#     ${NXT_FIRMWARE_TEST_DIR}/event_flags/main.c
+# )
+
+# nxt_add_firmware_test(
+#     test_timer
+#     ${NXT_FIRMWARE_TEST_DIR}/timer/main.c
+# )
+
+# nxt_add_firmware_test(
+#     test_stack
+#     ${NXT_FIRMWARE_TEST_DIR}/stack/main.c
+# )
