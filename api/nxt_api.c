@@ -106,7 +106,7 @@ nxt_api_status_t nxt_task_create(
 NXT_SECTION_USER_API
 nxt_api_status_t nxt_task_delete(void *tcb)
 {
-    return 0;
+    return nxt_syscall_task_delete(tcb);
 }
 
 

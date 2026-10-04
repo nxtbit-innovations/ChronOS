@@ -1,0 +1,64 @@
+id: scheduler.preemption
+version: 1
+
+firmware:
+  target: test_scheduler_preemption
+
+trace:
+  required: true
+
+scheduler:
+  policy: fixed_priority
+  preemptive: true
+
+tasks:
+  - name: High
+    priority: 3
+    delay_ms: 100
+
+  - name: Low
+    priority: 1
+
+invariants:
+  - valid_task_states
+  - single_running_task
+  - valid_task_switches
+  - blocked_task_never_runs
+  - delayed_task_does_not_run
+  - delayed_task_becomes_ready
+  - highest_ready_priority_runs
+  - higher_priority_wakeup_preempts_lower_priority_task
+
+scenarios:
+  - check: all_tasks_created
+  - check: task_runs
+    task: High
+  - check: task_delays
+    task: High
+  - check: task_runs
+    task: Low
+    minimum_runs: 2
+  - check: task_wakes
+    task: High
+  - check: task_preempts_lower_priority
+    task: High
+  - check: task_runs_after_delay
+    task: High
+  - check: preemption_cycles
+    minimum: 2
+
+metrics:
+  tick:
+    required: true
+
+  context_switch:
+    required: true
+
+  task_execution:
+    required: true
+
+  delay_wakeup:
+    required: true
+
+  preemption:
+    required: true

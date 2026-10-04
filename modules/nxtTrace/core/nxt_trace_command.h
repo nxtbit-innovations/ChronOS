@@ -42,18 +42,46 @@ extern "C"
 /** @brief Command identifiers accepted by the command dispatcher. */
 typedef enum
 {
-    NXT_TRACE_CMD_NONE = 0U, /**< Invalid/no-operation command. */
-    NXT_TRACE_CMD_START, /**< Enables trace event recording. */
-    NXT_TRACE_CMD_STOP, /**< Disables trace event recording. */
-    NXT_TRACE_CMD_CLEAR_BUFFER, /**< Reports success without clearing a buffer. */
-    NXT_TRACE_CMD_SET_EVENT_MASK, /**< Reserved; currently not supported. */
-    NXT_TRACE_CMD_GET_TASK_LIST, /**< Streams registered task headers. */
-    NXT_TRACE_CMD_GET_MUTEX_LIST, /**< Streams registered mutex headers. */
-    NXT_TRACE_CMD_GET_SEMAPHORE_LIST, /**< No handler is currently installed. */
-    NXT_TRACE_CMD_GET_TIMER_LIST, /**< Streams registered timer headers. */
-    NXT_TRACE_CMD_GET_QUEUE_LIST, /**< Streams registered queue headers. */
-    NXT_TRACE_CMD_TEST, /**< Executes an NxtTest command when enabled. */
-    NXT_TRACE_CMD_COUNT /**< Number of command identifier slots. */
+    /* No command. */
+    NXT_TRACE_CMD_NONE = 0U,
+
+    /* Enable trace collection. */
+    NXT_TRACE_CMD_START,
+
+    /* Disable trace collection. */
+    NXT_TRACE_CMD_STOP,
+
+    /* Clear trace/communication buffer. */
+    NXT_TRACE_CMD_CLEAR_BUFFER,
+
+    /* Configure trace event mask. */
+    NXT_TRACE_CMD_SET_EVENT_MASK,
+
+    /* Request task information. */
+    NXT_TRACE_CMD_GET_TASK_LIST,
+
+    /* Request mutex information. */
+    NXT_TRACE_CMD_GET_MUTEX_LIST,
+
+    /* Request mutex information. */
+    NXT_TRACE_CMD_GET_SEMAPHORE_LIST,
+
+    /* Request timer information. */
+    NXT_TRACE_CMD_GET_TIMER_LIST,
+
+    /* Request queue information. */
+    NXT_TRACE_CMD_GET_QUEUE_LIST,
+
+    /* Execute NxtTest command. */
+    NXT_TRACE_CMD_TEST,
+
+#ifdef NXT_FIRMWARE_TEST_ID
+    /* Get firmware test identity. */
+    NXT_TRACE_CMD_FIRMWARE_TEST_ID,
+#endif
+
+    /* Number of command identifiers. */
+    NXT_TRACE_CMD_COUNT
 
 } nxt_trace_command_id_t;
 

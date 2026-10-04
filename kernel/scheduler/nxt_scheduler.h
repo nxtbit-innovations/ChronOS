@@ -255,6 +255,11 @@ nxt_scheduler_remove_task(
     nxt_tcb_t *tcb
 );
 
+void
+nxt_scheduler_delete_task(
+    nxt_tcb_t *tcb
+);
+
 
 /**
  * @brief Suspend a task.
@@ -269,7 +274,7 @@ nxt_scheduler_remove_task(
  * @warning The caller must ensure the task is linked in the list implied by its
  * state and must serialize scheduler mutations.
  */
-void
+nxt_kernel_status_t
 nxt_scheduler_suspend_task(
     nxt_tcb_t *tcb
 );
@@ -285,7 +290,7 @@ nxt_scheduler_suspend_task(
  * @note NULL and non-suspended tasks are ignored. A resumed task is appended to
  * its READY queue and may preempt a lower-priority current task.
  */
-void
+nxt_kernel_status_t
 nxt_scheduler_resume_task(
     nxt_tcb_t *tcb
 );

@@ -165,6 +165,12 @@ nxt_trace_command_handle_test(
 
 #endif
 
+#ifdef NXT_FIRMWARE_TEST_ID
+static bool
+nxt_trace_command_handle_firmware_test(
+    const nxt_trace_command_t *command);
+
+#endif
 
 /*
  * ============================================================================
@@ -222,9 +228,15 @@ nxt_trace_command_table[NXT_TRACE_CMD_COUNT] =
         NXT_TRACE_CMD_TEST,
         nxt_trace_command_handle_test
     },
-
 #endif
+#ifdef NXT_FIRMWARE_TEST_ID
 
+    [NXT_TRACE_CMD_FIRMWARE_TEST_ID] =
+    {
+        NXT_TRACE_CMD_FIRMWARE_TEST_ID,
+        nxt_trace_command_handle_firmware_test
+    },
+#endif
     [NXT_TRACE_CMD_SET_EVENT_MASK] =
     {
         NXT_TRACE_CMD_SET_EVENT_MASK,
@@ -855,6 +867,44 @@ nxt_trace_command_handle_test(
 }
 
 #endif /* NXT_CONFIG_TEST_ENABLE */
+
+#ifdef NXT_FIRMWARE_TEST_ID
+static bool
+nxt_trace_command_handle_firmware_test(
+    const nxt_trace_command_t *command
+){
+    const char *test_id = NXT_FIRMWARE_TEST_ID;
+
+    uint16_t msg_length;
+    bool result;
+
+    msg_length = (uint16_t)strlen(test_id);
+
+    result = nxt_trace_write_message(
+        NXT_TRACE_MESSAGE_FIRMWARE_TEST_ID,
+        NXT_TRACE_MESSAGE_FLAG_NONE,
+        command->sequence,
+        test_id,
+        msg_length
+    );
+
+    /*
+     * Complete the command after the response message
+     * has been written.
+     */
+    nxt_trace_command_complete(
+        command->sequence,
+        result
+            ? NXT_TRACE_RESULT_OK
+            : NXT_TRACE_RESULT_ERROR,
+        msg_length,
+        0U
+    );
+
+    return result;
+}
+
+#endif /* NXT_FIRMWARE_TEST_ID */
 
 /*==============================================================================
  *                              END OF FILE

@@ -55,7 +55,6 @@ add_library(nxtCore STATIC)
 # ============================================================================
 add_library(NxtCore::Core ALIAS nxtCore)
 
-
 # ============================================================================
 # NxtCore Version
 # ============================================================================
@@ -162,6 +161,8 @@ set(NXTCORE_KERNEL_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/panic/nxt_panic.c
 
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/stats/nxt_cpu_stats.c
+
+    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/memory/heap/nxt_heap.c
 )
 
 # ============================================================================
@@ -201,7 +202,7 @@ set(NXTCORE_SYNC_SOURCES)
 # ----------------------------------------------------------------------------
 if(CONFIG_NXT_MUTEX_ENABLE)
     list(APPEND NXTCORE_SYNC_SOURCES
-        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/mutex/nxt_mutex.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/sync/mutex/nxt_mutex.c
     )
 endif()
 
@@ -210,7 +211,7 @@ endif()
 # ----------------------------------------------------------------------------
 if(CONFIG_NXT_EVENT_FLAGS_ENABLE)
     list(APPEND NXTCORE_SYNC_SOURCES
-        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/event_flag/nxt_event_flags.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/sync/event_flag/nxt_event_flags.c
     )
 endif()
 
@@ -219,7 +220,7 @@ endif()
 # ----------------------------------------------------------------------------
 if(CONFIG_NXT_SEMAPHORE_ENABLE)
     list(APPEND NXTCORE_SYNC_SOURCES
-        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/semaphore/nxt_semaphore.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/sync/semaphore/nxt_semaphore.c
     )
 endif()
 
@@ -230,13 +231,13 @@ set(NXTCORE_IPC_SOURCES)
 
 if(CONFIG_NXT_MAILBOX_ENABLE)
     list(APPEND NXTCORE_IPC_SOURCES
-        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/mailbox/nxt_mailbox.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/ipc/mailbox/nxt_mailbox.c
     )
 endif()
 
 if(CONFIG_NXT_QUEUE_ENABLE)
     list(APPEND NXTCORE_IPC_SOURCES
-        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/queue/nxt_queue.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/ipc/queue/nxt_queue.c
     )
 endif()
 
@@ -338,12 +339,13 @@ target_include_directories(
         ${CMAKE_CURRENT_SOURCE_DIR}/kernel/panic
         ${CMAKE_CURRENT_SOURCE_DIR}/kernel/stats
         ${CMAKE_CURRENT_SOURCE_DIR}/kernel/timer
-        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/mutex
-        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/event_flag
+        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/sync/mutex
+        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/sync/event_flag
+        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/sync/semaphore
         ${CMAKE_CURRENT_SOURCE_DIR}/kernel/memory
-        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/mailbox
-        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/queue
-        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/semaphore
+        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/memory/heap
+        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/ipc/mailbox
+        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/ipc/queue
 
         # Syscall
         ${CMAKE_CURRENT_SOURCE_DIR}/kernel/syscall
@@ -384,6 +386,8 @@ target_include_directories(
 # ============================================================================
 target_compile_definitions(
     nxtCore
+    PRIVATE
+        NXT_FIRMWARE_TEST_ID="Unknown"
 
     PUBLIC
         NXT_CONFIGURED

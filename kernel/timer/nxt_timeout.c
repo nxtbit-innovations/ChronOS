@@ -182,16 +182,16 @@ void nxt_timeout_remove(nxt_timeout_t *timeout) {
 
     state = nxt_kernel_enter_critical();
 
-    // if(timeout->state == NXT_TIMEOUT_ACTIVE) {
+    if (timeout->state == NXT_TIMEOUT_ACTIVE &&
+        timeout->node.owner == &g_timeout_manager.timeout_list) {
+        nxt_list_remove(
+            &g_timeout_manager.timeout_list,
+            &timeout->node
+        );
 
-    nxt_list_remove(
-        &g_timeout_manager.timeout_list,
-        &timeout->node
-    );
-
-    timeout->state       = NXT_TIMEOUT_IDLE;
-    timeout->expiry_tick = 0;
-    // }
+        timeout->state       = NXT_TIMEOUT_IDLE;
+        timeout->expiry_tick = 0;
+    }
 
     nxt_kernel_exit_critical(state);
 

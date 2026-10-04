@@ -1,0 +1,54 @@
+id: scheduler.equal_priority
+
+version: 1
+
+firmware:
+  target: test_scheduler_equal_priority
+
+trace:
+  required: true
+
+scheduler:
+  policy: priority_round_robin
+  preemptive: true
+  timeslice: true
+
+tasks:
+  - name: Task A
+    priority: 1
+
+  - name: Task B
+    priority: 1
+
+  - name: Task C
+    priority: 1
+
+invariants:
+  - valid_task_states
+  - single_running_task
+  - valid_task_switches
+  - equal_priority_tasks_rotate
+  - running_task_is_ready
+  - no_task_starvation
+
+scenarios:
+  - check: all_tasks_created
+  - check: tasks_at_priority_run
+    priority: 1
+  - check: equal_priority_tasks_rotate
+    priority: 1
+  - check: minimum_rotation_events
+    minimum: 3
+
+metrics:
+  tick:
+    required: true
+
+  context_switch:
+    required: true
+
+  round_robin:
+    required: true
+
+  task_execution:
+    required: true

@@ -52,43 +52,60 @@ typedef enum
 /** @brief Stable identifiers assigned to built-in NxtTest cases. */
 typedef enum
 {
-    NXT_TEST_NONE = 0, /**< Invalid or unassigned test identifier. */
+    NXT_TEST_NONE = 0,
 
-    NXT_TEST_SCHEDULER_BASIC,          /**< Highest-ready-priority selection. */
-    NXT_TEST_SCHEDULER_PREEMPTION,     /**< Higher-priority execution ordering. */
-    NXT_TEST_SCHEDULER_PRIORITY_RR,    /**< Equal-priority round-robin progress. */
-    NXT_TEST_SCHEDULER_DELAY_WAKEUP,   /**< Delayed task wakeup. */
-    NXT_TEST_SCHEDULER_SUSPEND_RESUME, /**< Suspended task resumption. */
+    /* Scheduler */
+    NXT_TEST_SCHEDULER_BASIC,
+    NXT_TEST_SCHEDULER_PREEMPTION,
+    NXT_TEST_SCHEDULER_PRIORITY_RR,
+    NXT_TEST_SCHEDULER_DELAY_WAKEUP,
+    NXT_TEST_SCHEDULER_SUSPEND_RESUME,
+    NXT_TEST_SCHEDULER_THREE_PRIORITIES,
+    NXT_TEST_SCHEDULER_TASK_EXECUTION,
+    NXT_TEST_SCHEDULER_INVALID_TASK_CREATE,
 
-    NXT_TEST_TASK_CREATE, /**< Task creation and initial execution. */
-    NXT_TEST_TASK_DELAY,  /**< Delay and subsequent task wakeup. */
+    /* List */
+    NXT_TEST_LIST_INIT,
+    NXT_TEST_LIST_PUSH_BACK,
+    NXT_TEST_LIST_PUSH_FRONT,
+    NXT_TEST_LIST_INSERT_BEFORE,
+    NXT_TEST_LIST_REMOVE,
+    NXT_TEST_LIST_POP_FRONT,
 
-    NXT_TEST_MUTEX_BASIC,            /**< Blocking acquisition and handoff. */
-    NXT_TEST_MUTEX_TIMEOUT,          /**< Timed acquisition failure. */
-    NXT_TEST_MUTEX_RECURSIVE,        /**< Recursive owner locking. */
-    NXT_TEST_MUTEX_TRY_LOCK,         /**< Nonblocking busy result. */
-    NXT_TEST_MUTEX_FIFO_WAITERS,     /**< FIFO waiter ownership order. */
-    NXT_TEST_MUTEX_NON_OWNER_UNLOCK, /**< Non-owner permission check. */
-    NXT_TEST_MUTEX_INVALID_OBJECT,   /**< Invalid-object validation. */
+    /* Task */
+    NXT_TEST_TASK_CREATE,
+    NXT_TEST_TASK_DELAY,
 
-    NXT_TEST_EVENT_FLAGS_BASIC,             /**< WAIT_ANY with automatic clear. */
-    NXT_TEST_EVENT_FLAGS_TIMEOUT,           /**< Wait timeout with no producer. */
-    NXT_TEST_EVENT_FLAGS_WAIT_ALL,          /**< WAIT_ALL synchronization. */
-    NXT_TEST_EVENT_FLAGS_NO_CLEAR,          /**< WAIT_ANY without clear. */
-    NXT_TEST_EVENT_FLAGS_WAIT_ALL_NO_CLEAR, /**< WAIT_ALL without clear. */
-    NXT_TEST_EVENT_FLAGS_MULTIWAITER,       /**< Multiple waiter wake behavior. */
-    NXT_TEST_EVENT_FLAGS_CLEAR,             /**< Explicit flag clearing. */
-    NXT_TEST_EVENT_FLAGS_INVALID_PARAM,     /**< Zero-bit wait validation. */
+    /* Mutex */
+    NXT_TEST_MUTEX_BASIC,
+    NXT_TEST_MUTEX_TIMEOUT,
+    NXT_TEST_MUTEX_RECURSIVE,
+    NXT_TEST_MUTEX_TRY_LOCK,
+    NXT_TEST_MUTEX_FIFO_WAITERS,
+    NXT_TEST_MUTEX_NON_OWNER_UNLOCK,
+    NXT_TEST_MUTEX_INVALID_OBJECT,
 
-    NXT_TEST_TIMER_BASIC,    /**< One-shot timer expiration. */
-    NXT_TEST_TIMER_PERIODIC, /**< Periodic expiration and stop. */
+    /* Event Flags */
+    NXT_TEST_EVENT_FLAGS_BASIC,
+    NXT_TEST_EVENT_FLAGS_TIMEOUT,
+    NXT_TEST_EVENT_FLAGS_WAIT_ALL,
+    NXT_TEST_EVENT_FLAGS_NO_CLEAR,
+    NXT_TEST_EVENT_FLAGS_WAIT_ALL_NO_CLEAR,
+    NXT_TEST_EVENT_FLAGS_MULTIWAITER,
+    NXT_TEST_EVENT_FLAGS_CLEAR,
+    NXT_TEST_EVENT_FLAGS_INVALID_PARAM,
 
-    NXT_TEST_SECURITY_NULL_REQUEST, /**< Null syscall request validation. */
-    NXT_TEST_SECURITY_BAD_MAGIC,    /**< Syscall magic validation. */
-    NXT_TEST_SECURITY_BAD_VERSION,  /**< Syscall ABI-version validation. */
-    NXT_TEST_SECURITY_BAD_SIZE,     /**< Syscall request-size validation. */
-    NXT_TEST_SECURITY_INVALID_ID,   /**< Unsupported syscall ID validation. */
-    NXT_TEST_SECURITY_OBJECT_OWNER, /**< Kernel-object ownership semantics. */
+    /* Timer */
+    NXT_TEST_TIMER_BASIC,
+    NXT_TEST_TIMER_PERIODIC,
+
+    /* Security / validation */
+    NXT_TEST_SECURITY_NULL_REQUEST,
+    NXT_TEST_SECURITY_BAD_MAGIC,
+    NXT_TEST_SECURITY_BAD_VERSION,
+    NXT_TEST_SECURITY_BAD_SIZE,
+    NXT_TEST_SECURITY_INVALID_ID,
+    NXT_TEST_SECURITY_OBJECT_OWNER,
 
     NXT_TEST_MAX /**< Sentinel; not a valid test identifier. */
 

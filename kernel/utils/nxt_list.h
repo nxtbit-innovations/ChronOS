@@ -31,6 +31,8 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+typedef struct nxt_list nxt_list_t;
+
 /* =========================================================
  * Intrusive doubly linked list node
  * ========================================================= */
@@ -38,16 +40,16 @@
 typedef struct nxt_list_node {
     struct nxt_list_node *next; /**< Next node, or NULL at the tail. */
     struct nxt_list_node *prev; /**< Previous node, or NULL at the head. */
+    nxt_list_t *owner;
 } nxt_list_node_t;
 
 /* =========================================================
  * List head
  * ========================================================= */
-/** @brief Head, tail, and element count for an intrusive list. */
 typedef struct {
-    nxt_list_node_t *head; /**< First node, or NULL when empty. */
-    nxt_list_node_t *tail; /**< Last node, or NULL when empty. */
-    uint32_t size; /**< Number of linked nodes according to list operations. */
+    nxt_list_node_t *head;
+    nxt_list_node_t *tail;
+    uint32_t size;
 } nxt_list_t;
 
 /* =========================================================

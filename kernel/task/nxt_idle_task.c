@@ -101,10 +101,9 @@ static void nxt_idle_task(void *arg)
  * Create Idle Task
  *---------------------------------------------------------------------------*/
 
-/* Create the privileged idle task; the current API cannot report failure. */
 void nxt_idle_task_create(void)
 {
-    __nxt_internal_task_create(
+    return __nxt_internal_task_create(
         &g_idle_tcb,
         nxt_idle_task,
         NULL,
@@ -115,6 +114,15 @@ void nxt_idle_task_create(void)
         NXT_PRIV_KERNEL,
         NXT_PERM_ALL
     );
+}
+
+/*----------------------------------------------------------------------------
+ * Get Idle Task
+ *---------------------------------------------------------------------------*/
+nxt_tcb_t *
+nxt_idle_task_get_tcb(void)
+{
+    return &g_idle_tcb;
 }
 
 /*----------------------------------------------------------------------------

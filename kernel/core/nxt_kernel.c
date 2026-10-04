@@ -33,7 +33,6 @@
 #include "stm32f401xe.h"
 #include "nxt_task.h"
 #include "nxt_cpu_stats.h"
-#include "nxt_idle_task.h"
 #include "nxt_api_section.h"
 #include "nxt_mutex.h"
 #include "nxt_timeout.h"
@@ -41,6 +40,7 @@
 #include "nxt_trace.h"
 #include "nxt_event_flags.h"
 #include "nxt_scheduler_policy.h"
+#include "nxt_heap.h"
 
 /* =========================================================
  * INTERNAL KERNEL STATE
@@ -115,6 +115,11 @@ NXT_SECTION_KERNEL
 /* Initialize kernel subsystems in dependency order, then create the idle task. */
 void nxt_kernel_init(void)
 {
+    
+#if CONFIG_NXT_HEAP_ENABLE
+    nxt_heap_init();
+#endif
+
     nxt_scheduler_init();
     nxt_timeout_init();
     nxt_cpu_stats_init();
@@ -127,7 +132,6 @@ void nxt_kernel_init(void)
     NXTRACE_EVENT_SIMPLE(NXT_TRACE_EVENT_KERNEL_INIT);
     
     g_nxt_kernel_state = NXT_KERNEL_INITIALIZED;
-    nxt_idle_task_create();
 }
 
 /* =========================================================
@@ -219,7 +223,23 @@ nxt_kernel_status_t nxt_kernel_task_create(nxt_syscall_req_t *req)
 NXT_SECTION_KERNEL
 /* Task deletion remains an explicit unsupported-operation stub. */
 nxt_kernel_status_t nxt_kernel_task_delete(nxt_syscall_req_t *req){
-    return NXT_KERNEL_UNSUPPORTED;
+    nxt_tcb_t *tcb;
+    nxt_kernel_status_t status;
+
+    if (req == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
+
+    tcb = (nxt_tcb_t *)req->args.a;
+    status = nxt_object_is_valid(&tcb->obj_header, NXT_OBJECT_TASK);
+    if (status != NXT_KERNEL_OK)
+        return status;
+
+    if (tcb->state == NXT_TASK_BLOCKED)
+        return NXT_KERNEL_TASK_INVALID_STATE;
+
+    nxt_scheduler_delete_task(tcb);
+
+    return nxt_object_destroy(&tcb->obj_header);
 }
 
 /* =========================================================
@@ -239,8 +259,9 @@ nxt_kernel_status_t nxt_kernel_task_suspend(nxt_syscall_req_t *req){
     if (status != NXT_KERNEL_OK)
         return status;
 
-    /*validate task state here later */
-    nxt_scheduler_suspend_task(tcb);
+    status = nxt_scheduler_suspend_task(tcb);
+    if (status != NXT_KERNEL_OK)
+        return status;
 
     NXTRACE_EVENT_OBJECT(NXT_TRACE_EVENT_TASK_SUSPEND, &(tcb->obj_header));
 
@@ -263,8 +284,9 @@ nxt_kernel_status_t nxt_kernel_task_resume(nxt_syscall_req_t *req){
     if (status != NXT_KERNEL_OK)
         return status;
 
-    /*validate task state here later */
-    nxt_scheduler_resume_task(tcb);
+    status = nxt_scheduler_resume_task(tcb);
+    if (status != NXT_KERNEL_OK)
+        return status;
 
     NXTRACE_EVENT_OBJECT(NXT_TRACE_EVENT_TASK_RESUME, &(tcb->obj_header));
 
@@ -277,29 +299,15 @@ nxt_kernel_status_t nxt_kernel_task_resume(nxt_syscall_req_t *req){
 NXT_SECTION_KERNEL
 /* Preserve diagnostic CPU-register reads and signal syscall blocking. */
 nxt_kernel_status_t nxt_kernel_task_yield(nxt_syscall_req_t *req){
-
-    uint32_t primask;
-    uint32_t basepri;
-    uint32_t control;
-    uint32_t icsr;
-
-    __asm volatile("mrs %0, primask":"=r"(primask));
-    __asm volatile("mrs %0, basepri":"=r"(basepri));
-    __asm volatile("mrs %0, control":"=r"(control));
-
-    icsr = SCB->ICSR;
-
     (void)req;
-    // uint32_t state = nxt_kernel_enter_critical();
-    // nxt_scheduler_schedule();
-    // nxt_kernel_exit_critical(state);
 
-    __asm volatile("mrs %0, primask":"=r"(primask));
-    __asm volatile("mrs %0, basepri":"=r"(basepri));
-    __asm volatile("mrs %0, control":"=r"(control));
+    if (nxt_scheduler_get_current() == NULL)
+        return NXT_KERNEL_INVALID_CONTEXT;
 
-    icsr = SCB->ICSR;
-    return NXT_KERNEL_SYSBLOCK;
+    nxt_scheduler_rotate_current_priority();
+    nxt_scheduler_schedule();
+
+    return NXT_KERNEL_OK;
 }
 
 /* =========================================================

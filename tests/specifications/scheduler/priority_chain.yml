@@ -1,0 +1,60 @@
+id: scheduler.priority_chain
+version: 1
+
+firmware:
+  target: test_scheduler_priority_chain
+
+trace:
+  required: true
+
+scheduler:
+  policy: fixed_priority
+  preemptive: true
+
+tasks:
+  - name: Priority 1
+    priority: 1
+    delay_ms: 100
+
+  - name: Priority 2
+    priority: 2
+    delay_ms: 150
+
+  - name: Priority 3
+    priority: 3
+    delay_ms: 200
+
+invariants:
+  - valid_task_states
+  - single_running_task
+  - valid_task_switches
+  - blocked_task_never_runs
+  - delayed_task_does_not_run
+  - delayed_task_becomes_ready
+  - highest_ready_priority_runs
+
+scenarios:
+  - check: all_tasks_created
+  - check: tasks_at_priority_run
+    priority: 1
+  - check: tasks_at_priority_run
+    priority: 2
+  - check: tasks_at_priority_run
+    priority: 3
+  - check: all_delayed_tasks_delay
+  - check: all_delayed_tasks_wake
+  - check: delay_wakeup_cycles
+    minimum_cycles: 1
+
+metrics:
+  tick:
+    required: true
+
+  context_switch:
+    required: true
+
+  task_execution:
+    required: true
+
+  delay_wakeup:
+    required: true

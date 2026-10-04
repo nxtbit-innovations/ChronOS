@@ -80,8 +80,9 @@ typedef enum
     NXT_TRACE_MESSAGE_COMMAND_RESPONSE = 2U, /**< Generic command response. */
 
     /* Test framework */
-    NXT_TRACE_MESSAGE_TEST_COMMAND = 10U, /**< NxtTest command. */
-    NXT_TRACE_MESSAGE_TEST_RESPONSE = 11U, /**< NxtTest response or data. */
+    NXT_TRACE_MESSAGE_TEST_COMMAND = 10U,
+    NXT_TRACE_MESSAGE_TEST_RESPONSE = 11U,
+    NXT_TRACE_MESSAGE_FIRMWARE_TEST_ID = 12U,
 
     /* Trace events */
     NXT_TRACE_MESSAGE_EVENT = 20U, /**< Generic trace event. */

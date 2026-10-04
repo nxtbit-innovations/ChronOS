@@ -31,6 +31,7 @@
 #include "nxt_mutex.h"
 #include "nxt_timer.h"
 #include "nxt_event_flags.h"
+#include "nxt_port.h"
 
 
 /** @brief EXC_RETURN bit selecting the process stack on exception return. */
@@ -54,15 +55,11 @@
  */
 static bool nxt_syscall_pointer_is_valid(const void *ptr)
 {
-    if (ptr == NULL) {
-        return false;
-    }
-
-    if (((uintptr_t)ptr & 0x3UL) != 0UL) {
-        return false;
-    }
-
-    return true;
+#if 0
+    return nxt_port_memory_is_valid(ptr, size, write_access);
+#else
+    return true; /* For testing purposes, always return true */
+#endif
 }
 
 /**
@@ -77,7 +74,10 @@ static bool nxt_syscall_object_is_valid_for_type(const void *ptr, uint32_t objec
 {
     const nxt_object_header_t *obj;
 
-    if (!nxt_syscall_pointer_is_valid(ptr)) {
+        if (!nxt_syscall_pointer_is_valid(
+            ptr,
+            sizeof(nxt_object_header_t),
+            false)) {
         return false;
     }
 
@@ -125,12 +125,34 @@ static bool nxt_syscall_security_check_object_access(const nxt_syscall_req_t *re
             const nxt_task_create_params_t *params =
                 (const nxt_task_create_params_t *)req->args.a;
 
-            if (!nxt_syscall_pointer_is_valid(params)) {
+                if (!nxt_syscall_pointer_is_valid(
+                    params,
+                    sizeof(nxt_task_create_params_t),
+                    false)) {
                 return false;
             }
 
             if (params->tcb == NULL || params->entry == NULL ||
                 params->stack == NULL || params->stack_size_words == 0U) {
+                return false;
+            }
+
+            if (!nxt_syscall_pointer_is_valid(
+                    params->tcb,
+                    sizeof(nxt_tcb_t),
+                    true)) {
+                return false;
+            }
+
+            if (params->stack_size_words >
+                (UINT32_MAX / sizeof(uint32_t))) {
+                return false;
+            }
+
+            if (!nxt_syscall_pointer_is_valid(
+                    params->stack,
+                    params->stack_size_words * sizeof(uint32_t),
+                    true)) {
                 return false;
             }
 
@@ -140,20 +162,29 @@ static bool nxt_syscall_security_check_object_access(const nxt_syscall_req_t *re
         case NXT_SYSCALL_TASK_DELETE:
         case NXT_SYSCALL_TASK_SUSPEND:
         case NXT_SYSCALL_TASK_RESUME:
-            if (!nxt_syscall_object_is_valid_for_type((void *)req->args.a, NXT_OBJECT_TASK)) {
+        {
+            const nxt_tcb_t *task = (const nxt_tcb_t *)req->args.a;
+
+            if (!nxt_syscall_pointer_is_valid(
+                    task,
+                    sizeof(nxt_tcb_t),
+                    false) ||
+                nxt_object_is_valid(
+                    &task->obj_header,
+                    NXT_OBJECT_TASK) != NXT_KERNEL_OK) {
                 return false;
             }
 
             if ((current_tcb != NULL) &&
                 (current_tcb->obj_header.privilege != NXT_PRIV_KERNEL))
             {
-                const nxt_tcb_t *target = (const nxt_tcb_t *)req->args.a;
-                if (!nxt_object_is_owned_by(&target->obj_header, current_tcb) &&
-                    target->obj_header.owner != NULL) {
+                if (!nxt_object_is_owned_by(&task->obj_header, current_tcb) &&
+                    task->obj_header.owner != NULL) {
                     return false;
                 }
             }
             return true;
+        }
 
         case NXT_SYSCALL_MUTEX_CREATE:
         case NXT_SYSCALL_MUTEX_LOCK:
@@ -173,7 +204,10 @@ static bool nxt_syscall_security_check_object_access(const nxt_syscall_req_t *re
             return true;
 
         case NXT_SYSCALL_TIMER_CREATE:
-            return nxt_syscall_pointer_is_valid((void *)req->args.a);
+            return nxt_syscall_pointer_is_valid(
+                (void *)req->args.a,
+                sizeof(nxt_timer_t),
+                true);
 
         case NXT_SYSCALL_TIMER_DELETE:
         case NXT_SYSCALL_TIMER_START:

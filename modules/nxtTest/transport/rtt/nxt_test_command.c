@@ -485,8 +485,13 @@ static bool nxt_cmd_get_result(
 
     ctx = nxt_test_get_context();
 
-    memcpy(&data,  &ctx, sizeof(ctx));
-    *length = sizeof(ctx);
+    if (data == NULL || length == NULL) {
+        response->status = NXT_TEST_CMD_INVALID;
+        return false;
+    }
+
+    memcpy(data, ctx, sizeof(*ctx));
+    *length = sizeof(*ctx);
 
     response->status =  NXT_TEST_CMD_OK;
 

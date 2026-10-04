@@ -28,6 +28,9 @@
 /* Reset only the control block; any formerly linked nodes remain untouched. */
 void nxt_list_init(nxt_list_t *list)
 {
+    if (list == NULL)
+        return;
+
     list->head = NULL;
     list->tail = NULL;
     list->size = 0;
@@ -36,8 +39,12 @@ void nxt_list_init(nxt_list_t *list)
 /* Link after the old tail, with a separate empty-list path. */
 void nxt_list_push_back(nxt_list_t *list, nxt_list_node_t *node)
 {
+    if (list == NULL || node == NULL || node->owner != NULL)
+        return;
+
     node->next = NULL;
     node->prev = list->tail;
+    node->owner = list;
 
     if (list->tail)
         list->tail->next = node;
@@ -51,8 +58,12 @@ void nxt_list_push_back(nxt_list_t *list, nxt_list_node_t *node)
 /* Link before the old head, with a separate empty-list path. */
 void nxt_list_push_front(nxt_list_t *list, nxt_list_node_t *node)
 {
+    if (list == NULL || node == NULL || node->owner != NULL)
+        return;
+
     node->prev = NULL;
     node->next = list->head;
+    node->owner = list;
 
     if (list->head)
         list->head->prev = node;
@@ -69,8 +80,13 @@ void nxt_list_insert_before(
         nxt_list_node_t *before,
         nxt_list_node_t *node)
 {
+    if (list == NULL || before == NULL || node == NULL ||
+        before->owner != list || node->owner != NULL)
+        return;
+
     node->next = before;
     node->prev = before->prev;
+    node->owner = list;
 
     if(before->prev) {
         before->prev->next = node;
@@ -86,6 +102,10 @@ void nxt_list_insert_before(
 /* Repair neighbors and endpoints using the member's existing links. */
 void nxt_list_remove(nxt_list_t *list, nxt_list_node_t *node)
 {
+    if (list == NULL || node == NULL || node->owner != list ||
+        list->size == 0U)
+        return;
+
     if (node->prev)
         node->prev->next = node->next;
     else
@@ -97,6 +117,9 @@ void nxt_list_remove(nxt_list_t *list, nxt_list_node_t *node)
         list->tail = node->prev;
 
     list->size--;
+    node->next = NULL;
+    node->prev = NULL;
+    node->owner = NULL;
 }
 
 /* Delegate unlinking so endpoint and size updates stay identical to remove. */
@@ -113,7 +136,7 @@ nxt_list_node_t* nxt_list_pop_front(nxt_list_t *list)
 /* Size is authoritative; link consistency is not inspected. */
 bool nxt_list_is_empty(const nxt_list_t *list)
 {
-    return list->size == 0;
+    return list == NULL || list->size == 0U;
 }
 
 /*==============================================================================

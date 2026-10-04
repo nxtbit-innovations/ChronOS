@@ -70,7 +70,7 @@ function(nxt_configure_kconfig)
 
     set(
         NXT_KCONFIG_ROOT
-        "${CMAKE_CURRENT_SOURCE_DIR}/Kconfig"
+        "${CMAKE_CURRENT_SOURCE_DIR}/kconfig"
     )
 
     set(
@@ -90,7 +90,7 @@ function(nxt_configure_kconfig)
 
     set(
         NXT_KCONFIG_MENUCONFIG_SCRIPT
-        "${NXT_KCONFIG_SOURCE_DIR}/Kconfig"
+        "${NXT_KCONFIG_SOURCE_DIR}/kconfig"
     )
 
     set(

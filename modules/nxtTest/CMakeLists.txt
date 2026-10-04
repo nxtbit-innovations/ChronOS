@@ -186,7 +186,33 @@ if(CONFIG_NXT_TEST_SCHEDULER)
 
         PRIVATE
 
-            ${CMAKE_CURRENT_SOURCE_DIR}/tests/scheduler/test_scheduler.c
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/scheduler/test_scheduler_basic.c
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/scheduler/test_scheduler_preemption.c
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/scheduler/test_scheduler_round_robin.c
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/scheduler/test_scheduler_delay.c
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/scheduler/test_scheduler_suspend_resume.c
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/scheduler/test_scheduler_three_priorities.c
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/scheduler/test_scheduler_execution.c
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/scheduler/test_scheduler_invalid.c
+    )
+
+endif()
+
+
+# ============================================================================
+# List Unit Tests
+# ============================================================================
+
+if(CONFIG_NXT_TEST_ENABLE)
+
+    message(STATUS "NxtTest: enabling List unit tests")
+
+    target_sources(
+        nxtCore
+
+        PRIVATE
+
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/untis/test_list.c
     )
 
 endif()

@@ -1,0 +1,50 @@
+id: scheduler.basic_priority
+
+version: 1
+
+firmware:
+  target: test_scheduler_basic_priority
+
+trace:
+  required: true
+
+scheduler:
+  policy: fixed_priority
+  preemptive: true
+
+tasks:
+  - name: High
+    priority: 3
+
+  - name: Low
+    priority: 1
+
+invariants:
+  - valid_task_states
+  - single_running_task
+  - valid_task_switches
+  - blocked_task_never_runs
+  - highest_ready_priority_runs
+
+scenarios:
+  - check: all_tasks_created
+  - check: task_runs
+    task: High
+  - check: task_delays
+    task: High
+  - check: task_runs
+    task: Low
+  - check: task_delays
+    task: Low
+  - check: task_wakes
+    task: High
+  - check: task_runs_after_delay
+    task: High
+
+metrics:
+  context_switch:
+    required: true
+
+  tick:
+    required: true
+

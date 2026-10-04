@@ -110,6 +110,11 @@ void nxt_port_disable_interrupts(void);
  */
 void nxt_port_enable_interrupts(void);
 
+bool nxt_port_memory_is_valid(
+    const void *address,
+    uint32_t size,
+    bool write_access);
+
 /**
  * @brief Enter a platform critical section and preserve interrupt state.
  *
