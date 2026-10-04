@@ -27,11 +27,24 @@ if(CONFIG_NXT_TRACE_ENABLE)
     )
 endif()
 
+
 # -----------------------------------------------------------------------------
 # Helper function for creating an STM32 firmware test
+#
+# TEST_NAME   : CMake target name
+# TEST_ID     : Unique logical test ID
+# TEST_SOURCE : Firmware test source
+#
+# Example:
+#
+#   nxt_add_firmware_test(
+#       test_scheduler_many_task
+#       scheduler.many_task
+#       ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_many_task_main.c
+#   )
+#
 # -----------------------------------------------------------------------------
-
-function(nxt_add_firmware_test TEST_NAME TEST_SOURCE)
+function(nxt_add_firmware_test TEST_NAME TEST_ID TEST_SOURCE)
 
     add_executable(${TEST_NAME})
 
@@ -54,6 +67,8 @@ function(nxt_add_firmware_test TEST_NAME TEST_SOURCE)
 
     target_compile_definitions(${TEST_NAME} PRIVATE
         STM32F401xE
+
+        NXT_FIRMWARE_TEST_ID="${TEST_ID}"
 
         $<$<CONFIG:Debug>:DEBUG>
     )
@@ -155,56 +170,67 @@ if(NXT_SCHEDULER_TEST STREQUAL "all")
 
     nxt_add_firmware_test(
         test_scheduler_basic_priority
+        "scheduler.basic_priority"
         ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_basic_priority_main.c
     )
 
     nxt_add_firmware_test(
         test_scheduler_delay_wakeup
+        "scheduler.delay_wakeup"
         ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_delay_wakeup_main.c
     )
 
     nxt_add_firmware_test(
         test_scheduler_equal_priority
+        "scheduler.equal_priority"  
         ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_equal_priority_main.c
     )
 
     nxt_add_firmware_test(
         test_scheduler_idle
+        "scheduler.idle"    
         ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_idle_main.c
     )
 
     nxt_add_firmware_test(
         test_scheduler_long_stress
+        "scheduler.long_stress"
         ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_long_stress_main.c
     )
 
     nxt_add_firmware_test(
         test_scheduler
+        "scheduler.basic"
         ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_main.c
     )
 
     nxt_add_firmware_test(
         test_scheduler_many_task
+        "scheduler.many_task"
         ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_many_task_main.c
     )
 
     nxt_add_firmware_test(
         test_scheduler_mixed_work_load
+        "scheduler.mixed_work_load"
         ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_mixed_work_load_main.c
     )
 
     nxt_add_firmware_test(
         test_scheduler_preemption
+        "scheduler.preemption"
         ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_preemption_main.c
     )
 
     nxt_add_firmware_test(
         test_scheduler_priority_chain
+        "scheduler.priority_chain"
         ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_priority_chain_main.c
     )
 
     nxt_add_firmware_test(
         test_scheduler_rapid_switch
+        "scheduler.rapid_switch"
         ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_rapid_switch_main.c
     )
 
@@ -212,6 +238,7 @@ elseif(NXT_SCHEDULER_TEST STREQUAL "basic_priority")
 
     nxt_add_firmware_test(
         test_scheduler_basic_priority
+        "scheduler.basic_priority"
         ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_basic_priority_main.c
     )
 
@@ -219,6 +246,7 @@ elseif(NXT_SCHEDULER_TEST STREQUAL "delay_wakeup")
 
     nxt_add_firmware_test(
         test_scheduler_delay_wakeup
+        "scheduler.delay_wakeup"
         ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_delay_wakeup_main.c
     )
 
@@ -226,6 +254,7 @@ elseif(NXT_SCHEDULER_TEST STREQUAL "equal_priority")
 
     nxt_add_firmware_test(
         test_scheduler_equal_priority
+        "scheduler.equal_priority"
         ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_equal_priority_main.c
     )
 
@@ -233,6 +262,7 @@ elseif(NXT_SCHEDULER_TEST STREQUAL "idle")
 
     nxt_add_firmware_test(
         test_scheduler_idle
+        "scheduler.idle"
         ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_idle_main.c
     )
 
@@ -240,6 +270,7 @@ elseif(NXT_SCHEDULER_TEST STREQUAL "long_stress")
 
     nxt_add_firmware_test(
         test_scheduler_long_stress
+        "scheduler.long_stress"
         ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_long_stress_main.c
     )
 
@@ -247,6 +278,7 @@ elseif(NXT_SCHEDULER_TEST STREQUAL "many_task")
 
     nxt_add_firmware_test(
         test_scheduler_many_task
+        "scheduler.many_task"
         ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_many_task_main.c
     )
 
@@ -254,6 +286,7 @@ elseif(NXT_SCHEDULER_TEST STREQUAL "mixed_work_load")
 
     nxt_add_firmware_test(
         test_scheduler_mixed_work_load
+        "scheduler.mixed_work_load"
         ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_mixed_work_load_main.c
     )
 
@@ -261,6 +294,7 @@ elseif(NXT_SCHEDULER_TEST STREQUAL "preemption")
 
     nxt_add_firmware_test(
         test_scheduler_preemption
+        "scheduler.preemption"
         ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_preemption_main.c
     )
 
@@ -268,6 +302,7 @@ elseif(NXT_SCHEDULER_TEST STREQUAL "priority_chain")
 
     nxt_add_firmware_test(
         test_scheduler_priority_chain
+        "scheduler.priority_chain"
         ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_priority_chain_main.c
     )
 
@@ -275,6 +310,7 @@ elseif(NXT_SCHEDULER_TEST STREQUAL "rapid_switch")
 
     nxt_add_firmware_test(
         test_scheduler_rapid_switch
+        "scheduler.rapid_switch"
         ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_rapid_switch_main.c
     )
 

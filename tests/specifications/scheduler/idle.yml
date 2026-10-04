@@ -1,0 +1,58 @@
+id: scheduler.idle
+
+version: 1
+
+firmware:
+  target: test_scheduler_idle
+
+trace:
+  required: true
+
+scheduler:
+  policy: fixed_priority
+  idle_priority: 0
+
+tasks:
+  - name: Task 1
+    priority: 1
+    delay_ms: 1000
+
+  - name: Task 2
+    priority: 2
+    delay_ms: 1000
+
+  - name: Task 3
+    priority: 3
+    delay_ms: 1000
+
+invariants:
+  - valid_task_states
+  - single_running_task
+  - valid_task_switches
+  - blocked_task_never_runs
+  - idle_task_is_always_runnable
+  - idle_task_runs_when_no_application_task_is_ready
+  - application_task_preempts_idle_when_ready
+
+scenarios:
+  - all_tasks_created
+  - task_1_runs
+  - task_2_runs
+  - task_3_runs
+  - all_application_tasks_block
+  - idle_task_runs
+  - application_task_wakes
+  - application_task_runs_again
+  - all_application_tasks_block_again
+  - idle_task_runs_again
+
+metrics:
+  tick:
+    required: true
+
+  context_switch:
+    required: true
+    max_cycles: 500
+
+  idle_execution:
+    required: true

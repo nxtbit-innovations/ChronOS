@@ -1,0 +1,69 @@
+id: scheduler.rapid_switch
+version: 1
+
+firmware:
+  target: test_scheduler_rapid_switch
+
+trace:
+  required: true
+
+scheduler:
+  policy: fixed_priority
+  preemptive: true
+
+tasks:
+  - name: Rapid1
+    priority: 1
+    delay_ms: 1
+
+  - name: Rapid2
+    priority: 1
+    delay_ms: 2
+
+  - name: Rapid3
+    priority: 2
+    delay_ms: 3
+
+  - name: Rapid4
+    priority: 2
+    delay_ms: 4
+
+  - name: Rapid5
+    priority: 3
+    delay_ms: 5
+
+invariants:
+  - valid_task_states
+  - single_running_task
+  - valid_task_switches
+  - blocked_task_never_runs
+  - delayed_task_does_not_run
+  - delayed_task_becomes_ready
+  - highest_ready_priority_runs
+  - equal_priority_tasks_rotate
+
+scenarios:
+  - all_tasks_created
+  - priority_1_tasks_execute
+  - priority_2_tasks_execute
+  - priority_3_task_executes
+  - tasks_enter_delayed_state
+  - delayed_tasks_wake
+  - highest_priority_ready_task_executes
+  - equal_priority_tasks_rotate
+  - rapid_delay_wakeup_cycles
+  - frequent_context_switching
+  - repeated_scheduler_activity
+
+metrics:
+  tick:
+    required: true
+
+  context_switch:
+    required: true
+
+  task_execution:
+    required: true
+
+  delay_wakeup:
+    required: true

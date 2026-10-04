@@ -386,6 +386,8 @@ target_include_directories(
 # ============================================================================
 target_compile_definitions(
     nxtCore
+    PRIVATE
+        NXT_FIRMWARE_TEST_ID="Unknown"
 
     PUBLIC
         NXT_CONFIGURED

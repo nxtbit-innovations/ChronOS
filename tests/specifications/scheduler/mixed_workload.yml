@@ -1,0 +1,68 @@
+id: scheduler.mixed_workload
+version: 1
+
+firmware:
+  target: test_scheduler_mixed_workload
+
+trace:
+  required: true
+
+scheduler:
+  policy: fixed_priority
+  preemptive: true
+
+tasks:
+  - name: Sensor
+    priority: 3
+    delay_ms: 10
+
+  - name: Communication
+    priority: 3
+    delay_ms: 25
+
+  - name: Control
+    priority: 2
+    delay_ms: 5
+
+  - name: Logger
+    priority: 1
+    delay_ms: 50
+
+  - name: Background
+    priority: 1
+    delay_ms: 100
+
+invariants:
+  - valid_task_states
+  - single_running_task
+  - valid_task_switches
+  - blocked_task_never_runs
+  - delayed_task_does_not_run
+  - delayed_task_becomes_ready
+  - highest_ready_priority_runs
+  - equal_priority_tasks_rotate
+
+scenarios:
+  - all_tasks_created
+  - priority_3_tasks_execute
+  - priority_2_task_executes
+  - priority_1_tasks_execute
+  - tasks_enter_delayed_state
+  - delayed_tasks_wake
+  - highest_priority_ready_task_executes
+  - equal_priority_tasks_rotate
+  - repeated_delay_wakeup_cycles
+  - all_tasks_receive_cpu_time
+
+metrics:
+  tick:
+    required: true
+
+  context_switch:
+    required: true
+
+  task_execution:
+    required: true
+
+  delay_wakeup:
+    required: true

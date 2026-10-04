@@ -1,0 +1,82 @@
+id: scheduler.many_task
+version: 1
+
+firmware:
+  target: test_scheduler_many_task
+
+trace:
+  required: true
+
+scheduler:
+  policy: fixed_priority
+  preemptive: true
+
+tasks:
+  - name: Task 1
+    priority: 1
+    delay_ms: 10
+  - name: Task 2
+    priority: 1
+    delay_ms: 20
+  - name: Task 3
+    priority: 1
+    delay_ms: 30
+  - name: Task 4
+    priority: 1
+    delay_ms: 40
+  - name: Task 5
+    priority: 2
+    delay_ms: 15
+  - name: Task 6
+    priority: 2
+    delay_ms: 25
+  - name: Task 7
+    priority: 2
+    delay_ms: 35
+  - name: Task 8
+    priority: 2
+    delay_ms: 45
+  - name: Task 9
+    priority: 3
+    delay_ms: 20
+  - name: Task 10
+    priority: 3
+    delay_ms: 30
+  - name: Task 11
+    priority: 3
+    delay_ms: 40
+  - name: Task 12
+    priority: 3
+    delay_ms: 50
+
+invariants:
+  - valid_task_states
+  - single_running_task
+  - valid_task_switches
+  - blocked_task_never_runs
+  - delayed_task_does_not_run
+  - delayed_task_becomes_ready
+  - highest_ready_priority_runs
+  - equal_priority_tasks_rotate
+
+scenarios:
+  - all_tasks_created
+  - priority_1_tasks_execute
+  - priority_2_tasks_execute
+  - priority_3_tasks_execute
+  - tasks_enter_delayed_state
+  - delayed_tasks_wake
+  - highest_priority_ready_task_executes
+  - equal_priority_tasks_rotate
+  - repeated_delay_wakeup_cycles
+  - all_tasks_receive_cpu_time
+
+metrics:
+  tick:
+    required: true
+  context_switch:
+    required: true
+  task_execution:
+    required: true
+  delay_wakeup:
+    required: true
