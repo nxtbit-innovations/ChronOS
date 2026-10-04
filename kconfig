@@ -280,7 +280,7 @@ config NXT_HEAP_ALIGNMENT
 
 config NXT_HEAP_MAX_SIZE
     int "Maximum heap size"
-    default 65536
+    default 10240
     range 1024 1048576
     depends on NXT_HEAP_ENABLE
     help
