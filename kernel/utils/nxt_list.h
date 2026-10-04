@@ -36,7 +36,6 @@ typedef struct nxt_list nxt_list_t;
 /* =========================================================
  * Intrusive doubly linked list node
  * ========================================================= */
-/** @brief Link fields embedded in an owning kernel object. */
 typedef struct nxt_list_node {
     struct nxt_list_node *next; /**< Next node, or NULL at the tail. */
     struct nxt_list_node *prev; /**< Previous node, or NULL at the head. */
@@ -46,11 +45,11 @@ typedef struct nxt_list_node {
 /* =========================================================
  * List head
  * ========================================================= */
-typedef struct {
+struct nxt_list {
     nxt_list_node_t *head;
     nxt_list_node_t *tail;
     uint32_t size;
-} nxt_list_t;
+};
 
 /* =========================================================
  * API

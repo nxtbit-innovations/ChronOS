@@ -101,7 +101,7 @@ static void nxt_idle_task(void *arg)
  * Create Idle Task
  *---------------------------------------------------------------------------*/
 
-void nxt_idle_task_create(void)
+nxt_kernel_status_t nxt_idle_task_create(void)
 {
     return __nxt_internal_task_create(
         &g_idle_tcb,

@@ -49,11 +49,16 @@
 /**
  * @brief Apply the component's basic pointer-shape check.
  * @param[in] ptr Pointer to inspect.
+ * @param[in] size memory size.
+ * @param[in] write_access write access flag.
  * @retval true Pointer is non-NULL and four-byte aligned.
  * @retval false Pointer is NULL or misaligned.
  * @warning This does not establish address accessibility or object extent.
  */
-static bool nxt_syscall_pointer_is_valid(const void *ptr)
+static bool nxt_syscall_pointer_is_valid(
+        const void *ptr,
+        uint32_t size,
+        bool write_access)
 {
 #if 0
     return nxt_port_memory_is_valid(ptr, size, write_access);
