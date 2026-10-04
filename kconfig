@@ -258,7 +258,7 @@ config NXT_HEAP_ENABLE
 
 config NXT_HEAP_SIZE
     int "Heap size"
-    default 65536
+    default 10240
     range 1024 262144
     depends on NXT_HEAP_ENABLE
     help
