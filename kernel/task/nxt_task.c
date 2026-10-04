@@ -1,3 +1,29 @@
+/******************************************************************************
+ * @file    nxt_task.c
+ * @author  NxtCore-SRT
+ * @date    2026-09-27
+ * @version 1.0.0
+ * @brief   Static task and initial Cortex-M context construction.
+ *
+ * @details
+ * Validates caller-owned storage, initializes task/object/wait metadata, fills
+ * the stack pattern, constructs the hardware and software-saved register frame,
+ * inserts the task into scheduling, and registers it globally.
+ *
+ * @note
+ * Created tasks receive a ten-tick time slice and are initially exposed to the
+ * scheduler before global object registration completes.
+ *
+ * @warning
+ * Context words contain 32-bit pointer conversions and assume the ARM EABI,
+ * Thumb execution, and the port's R4-R11 save/restore order. No rollback removes
+ * a scheduler entry when subsequent object registration fails.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
+ ******************************************************************************/
+
 #include "nxt_task.h"
 #include "nxt_scheduler.h"
 #include "nxt_priority.h"
@@ -14,14 +40,28 @@
  * R0, R1, R2, R3, R12, LR, PC, xPSR
  * ========================================================= */
 
+/** @brief Number of registers in the Cortex-M hardware exception frame. */
 #define STACK_FRAME_SIZE         8
+/** @brief Minimum accepted stack capacity in 32-bit words. */
 #define NXT_TASK_MIN_STACK_WORDS 16
+/** @brief Initial and reload round-robin quantum in scheduler ticks. */
 #define NXT_DEFAULT_TIME_SLICE   10
 
 /* =========================================================
  * STACK INITIALIZATION
  * ========================================================= */
 
+/**
+ * @brief Build the initial port-compatible task context.
+ *
+ * @param[in] stack_top One-past-end pointer for the task stack array.
+ * @param[in] entry Task entry address written to the stacked PC.
+ * @param[in] arg Task argument written to the stacked R0.
+ * @return Saved stack pointer positioned below software-saved R4-R11.
+ *
+ * @note The one-past-end address is rounded down to eight-byte alignment before
+ * sixteen words are pushed. LR is zero, so @p entry must not return.
+ */
 static uint32_t* nxt_task_init_stack(
     uint32_t *stack_top,
     void (*entry)(void *),
@@ -64,6 +104,7 @@ static uint32_t* nxt_task_init_stack(
  * TASK CREATE
  * ========================================================= */
 
+/* Build the complete TCB and publish it to scheduler and object registry. */
 nxt_kernel_status_t __nxt_internal_task_create(
     nxt_tcb_t *tcb,
     void     (*entry)(void *),
@@ -91,7 +132,7 @@ nxt_kernel_status_t __nxt_internal_task_create(
     if (priority >= NXT_CONFIG_MAX_PRIORITY)
         return NXT_KERNEL_INVALID_PARAM;
 
-    /* Clear TCB */
+    /* Clearing also initializes intrusive nodes and optional scheduling fields. */
     memset(tcb, 0, sizeof(nxt_tcb_t));
 
     nxt_timeout_object_init(&tcb->timeout);
@@ -135,14 +176,14 @@ nxt_kernel_status_t __nxt_internal_task_create(
     tcb->stack_size = stack_size_words;
     tcb->priority   = priority;
 
-    /* Initialize stack protection pattern */
+    /* Fill before constructing the initial frame so used words become visible. */
     nxt_stack_init_pattern(stack_mem, stack_size_words);
 
     /* Initialize scheduler timing */
     tcb->time_quota = NXT_DEFAULT_TIME_SLICE;
     tcb->time_slice = tcb->time_quota;
 
-    /* Build initial CPU context */
+    /* The saved SP is consumed directly by the architecture context switch. */
     tcb->sp = nxt_task_init_stack(stack_top, entry, arg);
 
     tcb->state = NXT_TASK_SUSPENDED;
@@ -169,3 +210,7 @@ nxt_kernel_status_t __nxt_internal_task_create(
 
     return NXT_KERNEL_OK;
 }
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

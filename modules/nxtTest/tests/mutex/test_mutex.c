@@ -1,9 +1,12 @@
 /******************************************************************************
  * @file    test_mutex.c
  * @author  NxtCore-SRT
+ * @date    2026-09-19
+ * @version 1.0.0
  *
  * @brief   Mutex kernel tests.
  *
+ * @details
  * Tests:
  *  - Basic mutex lock/unlock
  *  - Mutex blocking behavior
@@ -15,6 +18,17 @@
  *  - Non-owner unlock permission denial
  *  - Invalid mutex object handling
  *
+ * @note
+ * Worker tasks communicate observations through volatile shared state and use
+ * nxtTest task-pool handles to report completion.
+ *
+ * @warning
+ * Several waits have no timeout. Task-pool reset does not delete prior kernel
+ * tasks. The non-owner case also reuses one handle for both worker creations.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
  ******************************************************************************/
 
 #include "nxt_test.h"
@@ -96,6 +110,10 @@ static volatile bool mutex_bad_unlock_holder_locked;
  *
  * Task A acquires the mutex first and holds it for a period of time.
  * ========================================================================== */
+/**
+ * @brief Acquires and holds the mutex before releasing it for waiting tasks.
+ * @param[in] argument Unused task argument.
+ */
 static void mutex_task_a_entry(void *argument)
 {
     (void)argument;
@@ -124,6 +142,10 @@ static void mutex_task_a_entry(void *argument)
  *
  * Task B waits until Task A owns the mutex and then attempts to acquire it.
  * ========================================================================== */
+/**
+ * @brief Waits for Task A to own the mutex, then records its acquisition order.
+ * @param[in] argument Unused task argument.
+ */
 static void mutex_task_b_entry(void *argument)
 {
     (void)argument;
@@ -159,6 +181,10 @@ static void mutex_task_b_entry(void *argument)
  *
  * A second waiter to validate FIFO ownership order.
  * ========================================================================== */
+/**
+ * @brief Queues after Task B and records the second waiter's acquisition order.
+ * @param[in] argument Unused task argument.
+ */
 static void mutex_task_c_entry(void *argument)
 {
     (void)argument;
@@ -190,6 +216,10 @@ static void mutex_task_c_entry(void *argument)
  *
  * Holds the mutex while a second task performs a non-blocking lock.
  * ========================================================================== */
+/**
+ * @brief Holds the mutex while another worker attempts a non-blocking lock.
+ * @param[in] argument Unused task argument.
+ */
 static void mutex_try_holder_entry(void *argument)
 {
     (void)argument;
@@ -215,6 +245,10 @@ static void mutex_try_holder_entry(void *argument)
  *
  * Attempts a non-blocking lock while the mutex is held.
  * ========================================================================== */
+/**
+ * @brief Attempts NXT_NO_WAIT locking while the holder owns the mutex.
+ * @param[in] argument Unused task argument.
+ */
 static void mutex_try_waiter_entry(void *argument)
 {
     (void)argument;
@@ -232,6 +266,10 @@ static void mutex_try_waiter_entry(void *argument)
 /* ============================================================================
  * Timeout holder
  * ========================================================================== */
+/**
+ * @brief Holds the mutex longer than the timeout waiter's lock interval.
+ * @param[in] argument Unused task argument.
+ */
 static void mutex_timeout_holder_entry(void *argument)
 {
     (void)argument;
@@ -255,6 +293,10 @@ static void mutex_timeout_holder_entry(void *argument)
 /* ============================================================================
  * Timeout waiter
  * ========================================================================== */
+/**
+ * @brief Attempts a bounded lock while the timeout holder owns the mutex.
+ * @param[in] argument Unused task argument.
+ */
 static void mutex_timeout_waiter_entry(void *argument)
 {
     (void)argument;
@@ -272,6 +314,10 @@ static void mutex_timeout_waiter_entry(void *argument)
 /* ============================================================================
  * Recursive lock/unlock task
  * ========================================================================== */
+/**
+ * @brief Locks and unlocks the same mutex twice from one task.
+ * @param[in] argument Unused task argument.
+ */
 static void mutex_recursive_entry(void *argument)
 {
     (void)argument;
@@ -293,6 +339,10 @@ static void mutex_recursive_entry(void *argument)
 /* ============================================================================
  * Non-owner unlock holder task
  * ========================================================================== */
+/**
+ * @brief Owns the mutex while a second task attempts to unlock it.
+ * @param[in] argument Unused task argument.
+ */
 static void mutex_bad_unlock_holder_entry(void *argument)
 {
     (void)argument;
@@ -318,6 +368,10 @@ static void mutex_bad_unlock_holder_entry(void *argument)
 /* ============================================================================
  * Non-owner unlock attempt task
  * ========================================================================== */
+/**
+ * @brief Attempts to unlock a mutex owned by another task.
+ * @param[in] argument Unused task argument.
+ */
 static void mutex_bad_unlock_entry(void *argument)
 {
     (void)argument;
@@ -335,6 +389,7 @@ static void mutex_bad_unlock_entry(void *argument)
 /* ============================================================================
  * Setup
  * ========================================================================== */
+/** @brief Resets shared observations, task-pool bookkeeping, and the mutex. */
 static void mutex_test_setup(void)
 {
     nxt_kernel_status_t status;
@@ -382,6 +437,7 @@ static void mutex_test_setup(void)
 /* ============================================================================
  * Test 1: Basic blocking mutex behavior
  * ========================================================================== */
+/** @brief Verifies blocking acquisition and handoff from Task A to Task B. */
 static void mutex_test_blocking(void)
 {
     nxt_kernel_status_t status;
@@ -435,6 +491,7 @@ static void mutex_test_blocking(void)
 /* ============================================================================
  * Test 2: Recursive mutex lock/unlock
  * ========================================================================== */
+/** @brief Verifies two recursive locks require two successful unlocks. */
 static void mutex_test_recursive(void)
 {
     nxt_kernel_status_t status;
@@ -454,6 +511,7 @@ static void mutex_test_recursive(void)
 /* ============================================================================
  * Test 3: Non-blocking try-lock busy
  * ========================================================================== */
+/** @brief Verifies a non-blocking lock reports a held mutex as busy. */
 static void mutex_test_try_lock_busy(void)
 {
     nxt_kernel_status_t status;
@@ -475,6 +533,7 @@ static void mutex_test_try_lock_busy(void)
 /* ============================================================================
  * Test 4: Mutex timeout wait
  * ========================================================================== */
+/** @brief Verifies a bounded lock attempt expires while the mutex remains held. */
 static void mutex_test_timeout(void)
 {
     nxt_kernel_status_t status;
@@ -496,6 +555,7 @@ static void mutex_test_timeout(void)
 /* ============================================================================
  * Test 5: FIFO order for multiple waiters
  * ========================================================================== */
+/** @brief Verifies two queued waiters acquire the mutex in observed FIFO order. */
 static void mutex_test_fifo_waiters(void)
 {
     nxt_kernel_status_t status;
@@ -523,6 +583,7 @@ static void mutex_test_fifo_waiters(void)
 /* ============================================================================
  * Test 6: Non-owner unlock permission denial
  * ========================================================================== */
+/** @brief Exercises an unlock attempt from a task that does not own the mutex. */
 static void mutex_test_non_owner_unlock(void)
 {
     nxt_kernel_status_t status;
@@ -544,6 +605,7 @@ static void mutex_test_non_owner_unlock(void)
 /* ============================================================================
  * Test 7: Invalid mutex object handling
  * ========================================================================== */
+/** @brief Verifies lock and unlock reject a zero-initialized mutex object. */
 static void mutex_test_invalid_object(void)
 {
     nxt_api_status_t status;
@@ -559,6 +621,7 @@ static void mutex_test_invalid_object(void)
 /* ============================================================================
  * Teardown
  * ========================================================================== */
+/** @brief Performs no mutex or task cleanup. */
 static void mutex_test_teardown(void)
 {
     nxt_test_task_reset();
@@ -568,6 +631,7 @@ static void mutex_test_teardown(void)
 /* ============================================================================
  * Test Registration
  * ========================================================================== */
+/** @brief Test descriptor for blocking mutex handoff. */
 NXT_TEST_DEFINE(test_mutex_blocking)
 =
 {
@@ -578,6 +642,7 @@ NXT_TEST_DEFINE(test_mutex_blocking)
     .teardown = mutex_test_teardown
 };
 
+/** @brief Test descriptor for recursive locking. */
 NXT_TEST_DEFINE(test_mutex_recursive)
 =
 {
@@ -588,6 +653,7 @@ NXT_TEST_DEFINE(test_mutex_recursive)
     .teardown = mutex_test_teardown
 };
 
+/** @brief Test descriptor for non-blocking busy handling. */
 NXT_TEST_DEFINE(test_mutex_try_lock_busy)
 =
 {
@@ -598,6 +664,7 @@ NXT_TEST_DEFINE(test_mutex_try_lock_busy)
     .teardown = mutex_test_teardown
 };
 
+/** @brief Test descriptor for mutex wait timeout handling. */
 NXT_TEST_DEFINE(test_mutex_timeout)
 =
 {
@@ -608,6 +675,7 @@ NXT_TEST_DEFINE(test_mutex_timeout)
     .teardown = mutex_test_teardown
 };
 
+/** @brief Test descriptor for FIFO waiter ordering. */
 NXT_TEST_DEFINE(test_mutex_fifo_waiters)
 =
 {
@@ -618,6 +686,7 @@ NXT_TEST_DEFINE(test_mutex_fifo_waiters)
     .teardown = mutex_test_teardown
 };
 
+/** @brief Test descriptor for non-owner unlock behavior. */
 NXT_TEST_DEFINE(test_mutex_non_owner_unlock)
 =
 {
@@ -628,6 +697,7 @@ NXT_TEST_DEFINE(test_mutex_non_owner_unlock)
     .teardown = mutex_test_teardown
 };
 
+/** @brief Test descriptor for invalid mutex-object handling. */
 NXT_TEST_DEFINE(test_mutex_invalid_object)
 =
 {
@@ -642,6 +712,7 @@ NXT_TEST_DEFINE(test_mutex_invalid_object)
 /* ============================================================================
  * Test Initialization
  * ========================================================================== */
+/** @brief Registers all mutex test descriptors with the test framework. */
 void nxt_test_mutex_register(void)
 {
     NXT_REGISTER_TEST(test_mutex_blocking);
@@ -652,3 +723,7 @@ void nxt_test_mutex_register(void)
     NXT_REGISTER_TEST(test_mutex_non_owner_unlock);
     NXT_REGISTER_TEST(test_mutex_invalid_object);
 }
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

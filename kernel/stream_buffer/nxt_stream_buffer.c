@@ -1,46 +1,48 @@
-/**
- * ============================================================================
+/******************************************************************************
  * @file    nxt_stream_buffer.c
  * @author  NxtCore-SRT
- * @brief   NxtCore stream buffer implementation.
+ * @date    2026-09-27
+ * @version 1.0.0
+ * @brief   Static circular byte-stream implementation.
  *
  * @details
- * Implements a byte-oriented circular FIFO for NxtCore-SRT.
+ * Implements immediate partial send and receive operations over caller-owned
+ * storage. Transfers are split into at most two memcpy calls when they cross
+ * the physical end of the ring, and explicit occupancy distinguishes full from
+ * empty when read_index equals write_index.
  *
- * Design:
- *  - Static caller-provided storage
- *  - No dynamic allocation
- *  - Single-producer / single-consumer
- *  - Partial send and receive
- *  - Explicit byte count
- *  - Circular index wrapping
+ * @note
+ * Timeout parameters are deliberately unused; this component has no scheduler,
+ * wait-list, or wakeup integration.
  *
- * Blocking integration:
+ * @warning
+ * No lock, critical section, atomic operation, or memory barrier protects
+ * indices, count, or storage. Even the intended single-producer/single-consumer
+ * arrangement requires external synchronization because both sides update
+ * count.
  *
- * The current implementation keeps the data-path independent from the
- * scheduler. NxtCore task blocking/wakeup should be integrated through the
- * common wait infrastructure rather than implemented locally in this module.
- *
- * ============================================================================
- */
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
+ ******************************************************************************/
 
 #include "nxt_stream_buffer.h"
 
 #include <string.h>
 
 
-/* ============================================================================
- * Private helpers
- * ============================================================================
- */
+/*==============================================================================
+ *                          PRIVATE FUNCTIONS
+ *============================================================================*/
 
 /**
  * @brief Advance a circular buffer index.
  *
- * @param index     Current index.
- * @param capacity  Buffer capacity.
+ * @param[in] index    Current index.
+ * @param[in] capacity Nonzero buffer capacity.
  *
- * @return Advanced index.
+ * @return Incremented index, wrapped to zero at @p capacity.
+ * @note This helper is currently unused by the bulk-transfer implementation.
  */
 static size_t
 nxt_stream_buffer_advance_index(
@@ -60,11 +62,14 @@ nxt_stream_buffer_advance_index(
 
 
 /**
- * @brief Validate a stream buffer object.
+ * @brief Performs basic stream-buffer pointer and capacity validation.
  *
- * @param stream Stream buffer object.
+ * @param[in] stream Stream buffer to inspect.
  *
- * @return true if valid.
+ * @retval true Object, backing pointer, and nonzero capacity are present.
+ * @retval false A required pointer is NULL or capacity is zero.
+ * @warning Object metadata, indices, and count/capacity consistency are not
+ * validated.
  */
 static bool
 nxt_stream_buffer_is_valid(
@@ -90,11 +95,11 @@ nxt_stream_buffer_is_valid(
 }
 
 
-/* ============================================================================
- * Initialization
- * ============================================================================
- */
+/*==============================================================================
+ *                          PUBLIC FUNCTIONS
+ *============================================================================*/
 
+/* Clear the control block and attach caller-owned storage as an empty ring. */
 nxt_stream_buffer_status_t
 nxt_stream_buffer_init(
     nxt_stream_buffer_t *stream,
@@ -109,14 +114,7 @@ nxt_stream_buffer_init(
         return NXT_STREAM_BUFFER_INVALID;
     }
 
-    /*
-     * Initialize the common NxtCore object header.
-     *
-     * The exact object-header initialization should be connected to the
-     * project's common object initialization routine once that API is fixed.
-     *
-     * For now, clear the object header before assigning stream state.
-     */
+    /* Object metadata remains zero; generic initialization is not called. */
     memset(stream, 0, sizeof(*stream));
 
     stream->buffer = storage;
@@ -129,11 +127,7 @@ nxt_stream_buffer_init(
 }
 
 
-/* ============================================================================
- * Reset
- * ============================================================================
- */
-
+/* Discard logical contents without erasing caller-owned storage bytes. */
 nxt_stream_buffer_status_t
 nxt_stream_buffer_reset(
     nxt_stream_buffer_t *stream
@@ -152,11 +146,7 @@ nxt_stream_buffer_reset(
 }
 
 
-/* ============================================================================
- * Send
- * ============================================================================
- */
-
+/* Copy as many requested bytes as current free capacity permits. */
 size_t
 nxt_stream_buffer_send(
     nxt_stream_buffer_t *stream,
@@ -170,12 +160,7 @@ nxt_stream_buffer_send(
     size_t first_part;
     size_t second_part;
 
-    /*
-     * V1 data-path implementation.
-     *
-     * timeout is intentionally unused until the stream buffer is connected
-     * to the NxtCore wait/scheduler infrastructure.
-     */
+    /* Blocking integration is absent, so every timeout value behaves alike. */
     (void)timeout;
 
     if (!nxt_stream_buffer_is_valid(stream))
@@ -259,11 +244,7 @@ nxt_stream_buffer_send(
 }
 
 
-/* ============================================================================
- * Receive
- * ============================================================================
- */
-
+/* Copy as many requested bytes as current occupancy permits. */
 size_t
 nxt_stream_buffer_receive(
     nxt_stream_buffer_t *stream,
@@ -277,12 +258,7 @@ nxt_stream_buffer_receive(
     size_t first_part;
     size_t second_part;
 
-    /*
-     * V1 data-path implementation.
-     *
-     * timeout is intentionally unused until the stream buffer is connected
-     * to the NxtCore wait/scheduler infrastructure.
-     */
+    /* Blocking integration is absent, so every timeout value behaves alike. */
     (void)timeout;
 
     if (!nxt_stream_buffer_is_valid(stream))
@@ -354,11 +330,7 @@ nxt_stream_buffer_receive(
 }
 
 
-/* ============================================================================
- * State / Capacity
- * ============================================================================
- */
-
+/* Return occupancy, mapping every basic validation failure to zero. */
 size_t
 nxt_stream_buffer_bytes_available(
     const nxt_stream_buffer_t *stream
@@ -373,6 +345,7 @@ nxt_stream_buffer_bytes_available(
 }
 
 
+/* Return remaining capacity, mapping validation failure to zero. */
 size_t
 nxt_stream_buffer_space_available(
     const nxt_stream_buffer_t *stream
@@ -387,6 +360,7 @@ nxt_stream_buffer_space_available(
 }
 
 
+/* Return configured capacity, mapping validation failure to zero. */
 size_t
 nxt_stream_buffer_capacity(
     const nxt_stream_buffer_t *stream
@@ -401,6 +375,7 @@ nxt_stream_buffer_capacity(
 }
 
 
+/* Treat every invalid object as empty. */
 bool
 nxt_stream_buffer_is_empty(
     const nxt_stream_buffer_t *stream
@@ -415,6 +390,7 @@ nxt_stream_buffer_is_empty(
 }
 
 
+/* Treat every invalid object as not full. */
 bool
 nxt_stream_buffer_is_full(
     const nxt_stream_buffer_t *stream
@@ -427,3 +403,7 @@ nxt_stream_buffer_is_full(
 
     return (stream->count == stream->capacity);
 }
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

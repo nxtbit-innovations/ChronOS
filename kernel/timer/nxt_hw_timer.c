@@ -1,3 +1,28 @@
+/******************************************************************************
+ * @file    nxt_hw_timer.c
+ * @author  NxtCore-SRT
+ * @date    2026-09-27
+ * @version 1.0.0
+ * @brief   Disabled STM32F401 SysTick reference implementation.
+ *
+ * @details
+ * Preserves commented example code for configuring SysTick, maintaining a
+ * hardware tick counter, updating timeouts, and requesting PendSV. None of the
+ * shown includes, variables, functions, or interrupt handlers are compiled.
+ *
+ * @note
+ * The example references nxt_timer_tick(), which is not declared or defined in
+ * the repository; active software timers are advanced by nxt_timeout_tick().
+ *
+ * @warning
+ * This file contributes no executable hardware-timer implementation. A target
+ * integration must provide the actual periodic call to nxt_kernel_tick().
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
+ ******************************************************************************/
+
 // /******************************************************************************
 //  * @file    nxt_hw_timer.c
 //  * @brief   STM32F401 hardware timer implementation
@@ -141,3 +166,7 @@
 //     }
 
 // }
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

@@ -1,20 +1,28 @@
 /******************************************************************************
  * @file    nxt_policy_edf.c
  * @author  NxtCore-SRT
- * @brief   Earliest-deadline-first policy placeholder.
+ * @date    2026-09-26
+ * @version 1.0.0
+ * @brief   Provisional earliest-deadline-first policy implementation.
  *
  * @details
- * This file defines the EDF policy callback table and the initial selection
- * logic used until deadline bookkeeping is fully implemented.
+ * When compiled in isolation for EDF, selection scans every READY list and
+ * chooses the task with the earliest absolute_deadline using signed wrap-aware
+ * subtraction. READY notification derives the absolute deadline from release
+ * time and relative deadline, while the tick callback decrements the running
+ * task's remaining budget.
  *
- * Responsibilities:
- *   - evaluate the earliest-deadline runnable task
- *   - provide EDF lifecycle callbacks
- *   - expose the EDF policy object to the scheduler core
+ * @note
+ * The central policy dispatcher currently rejects EDF with a preprocessor
+ * error, so this callback table cannot be selected in a normal build.
  *
- * Design notes:
- *   - this is a framework implementation and may evolve toward full EDF
- *   - task deadline metadata is used where present in the TCB
+ * @warning
+ * This provisional policy performs no deadline-miss detection, job release,
+ * budget enforcement, admission control, or immediate deadline preemption.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
  ******************************************************************************/
 
 #include "nxt_scheduler_policy.h"
@@ -58,6 +66,7 @@ static void nxt_policy_edf_time_slice_expired(void);
  *
  */
 
+/** @brief Performs no initialization; EDF keeps no private data structure. */
 static void nxt_policy_edf_init(void)
 {
     /*
@@ -83,6 +92,12 @@ static void nxt_policy_edf_init(void)
  *
  */
 
+/**
+ * @brief Finds the READY task with the earliest absolute deadline.
+ * @return Earliest-deadline task, or NULL when all READY queues are empty.
+ * @note Equal deadlines retain the first task encountered by ascending priority
+ * and list order.
+ */
 static nxt_tcb_t *nxt_policy_edf_select_next(void)
 {
   nxt_tcb_t *selected = NULL;
@@ -131,6 +146,11 @@ static nxt_tcb_t *nxt_policy_edf_select_next(void)
  *
  */
 
+/**
+ * @brief Computes a task's absolute deadline on a READY notification.
+ * @param[in,out] task Task to update, or NULL.
+ * @note The addition is uint32_t wrapping arithmetic.
+ */
 static void nxt_policy_edf_task_ready(nxt_tcb_t *task)
 {
     if (task == NULL)
@@ -154,6 +174,10 @@ static void nxt_policy_edf_task_ready(nxt_tcb_t *task)
  *
  */
 
+/**
+ * @brief Accepts a BLOCKED notification without maintaining policy state.
+ * @param[in] task Ignored task pointer.
+ */
 static void nxt_policy_edf_task_block(nxt_tcb_t *task)
 {
     (void)task;
@@ -172,6 +196,10 @@ static void nxt_policy_edf_task_block(nxt_tcb_t *task)
  *
  */
 
+/**
+ * @brief Accepts a removal notification without maintaining policy state.
+ * @param[in] task Ignored task pointer.
+ */
 static void nxt_policy_edf_task_remove(nxt_tcb_t *task)
 {
     (void)task;
@@ -193,6 +221,11 @@ static void nxt_policy_edf_task_remove(nxt_tcb_t *task)
  *
  */
 
+/**
+ * @brief Decrements the current task's remaining execution budget.
+ * @note NULL current tasks and zero budgets are left unchanged; reaching zero
+ * does not block, signal, or reschedule the task.
+ */
 static void nxt_policy_edf_tick(void)
 {
     nxt_tcb_t *current = nxt_scheduler_get_current();
@@ -219,6 +252,7 @@ static void nxt_policy_edf_tick(void)
  *
  */
 
+/** @brief Ignores time-slice expiry; EDF does not rotate READY queues. */
 static void nxt_policy_edf_time_slice_expired(void)
 {
     /*
@@ -238,6 +272,7 @@ static void nxt_policy_edf_time_slice_expired(void)
  *
  */
 
+/** @brief Provisional EDF callback table; dispatcher selection is disabled. */
 const nxt_scheduler_policy_ops_t
 nxt_policy_edf =
 {
@@ -258,3 +293,7 @@ nxt_policy_edf =
 };
 
 #endif
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

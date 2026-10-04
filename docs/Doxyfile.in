@@ -14,6 +14,22 @@ CREATE_SUBDIRS         = NO
 
 GENERATE_HTML          = YES
 
+HTML_HEADER            = "@CMAKE_CURRENT_SOURCE_DIR@/docs/theme/header.html"
+
+HTML_FOOTER            = "@CMAKE_CURRENT_SOURCE_DIR@/docs/theme/footer.html"
+
+HTML_EXTRA_STYLESHEET  = "@CMAKE_CURRENT_SOURCE_DIR@/docs/theme/nxtcore-docs.css"
+
+HTML_EXTRA_FILES       = \
+    "@CMAKE_CURRENT_SOURCE_DIR@/docs/theme/nxtcore-docs.js" \
+    "@CMAKE_CURRENT_SOURCE_DIR@/docs/theme/nxtbit-logo.png"
+
+PROJECT_LOGO           = "@CMAKE_CURRENT_SOURCE_DIR@/docs/theme/nxtcore-logo.svg"
+
+HTML_COLORSTYLE        = LIGHT
+
+HTML_DYNAMIC_SECTIONS  = YES
+
 GENERATE_LATEX         = NO
 
 GENERATE_XML           = YES

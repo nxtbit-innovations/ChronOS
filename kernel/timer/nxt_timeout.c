@@ -1,28 +1,27 @@
 /******************************************************************************
  * @file    nxt_timeout.c
  * @author  NxtCore-SRT
+ * @date    2026-09-27
+ * @version 1.0.0
  * @brief   Kernel timeout management implementation.
  *
- * Features:
+ * @details
+ * Owns a single ordered intrusive list and independent wrapping tick counter.
+ * Insert/remove operations enter kernel critical sections; tick processing is
+ * called by nxt_kernel_tick() while its surrounding critical section is held.
  *
- *  - Ordered timeout queue
- *  - Insert timeout
- *  - Remove timeout
- *  - Tick processing
- *  - Callback expiration
+ * @note
+ * Equal expiry values preserve insertion order because insertion advances past
+ * existing equal entries.
  *
- * Architecture:
+ * @warning
+ * nxt_timeout_remove() unconditionally unlinks the supplied node. Tick
+ * processing unconditionally sets an expired object to IDLE after its callback,
+ * even when the callback has reinserted that object.
  *
- *                  Hardware Tick
- *                       |
- *                       v
- *              nxt_timeout_tick()
- *                       |
- *                       v
- *              Expired timeout list
- *                       |
- *                       v
- *              Object callback
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
  *
  ******************************************************************************/
 
@@ -35,18 +34,17 @@
 /* ============================================================================
  * Timeout Manager
  * ==========================================================================*/
+/** @brief Global ordered timeout-list state and its independent tick counter. */
 typedef struct
 {
-    /* Active timeout list : Sorted by expiry_tick */
-    nxt_list_t timeout_list;
+    nxt_list_t timeout_list; /**< Active nodes sorted by expiry_tick. */
 
-    /* Current kernel tick */
-    uint32_t current_tick;
+    uint32_t current_tick; /**< Wrapping tick incremented by nxt_timeout_tick(). */
 
 } nxt_timeout_manager_t;
 
 
-/* Global timeout manager */
+/** @brief Single timeout manager used by all kernel objects. */
 static nxt_timeout_manager_t g_timeout_manager;
 
 
@@ -54,7 +52,10 @@ static nxt_timeout_manager_t g_timeout_manager;
  * Internal helpers
  * ==========================================================================*/
 /**
- * @brief Insert timeout into sorted list.
+ * @brief Insert a timeout into expiry order.
+ * @param[in,out] timeout Initialized unlinked timeout with expiry_tick set.
+ * @note Nodes with equal expiries are inserted after existing equal nodes.
+ * @pre Serialized access is held and @p timeout is not currently linked.
  */
 static void nxt_timeout_insert_sorted (nxt_timeout_t *timeout) {
 
@@ -97,6 +98,7 @@ static void nxt_timeout_insert_sorted (nxt_timeout_t *timeout) {
 /* ============================================================================
  * Initialize timeout manager
  * ==========================================================================*/
+/* Reset the manager atomically during kernel initialization. */
 NXT_SECTION_KERNEL
 void nxt_timeout_init(void)
 {
@@ -117,6 +119,7 @@ void nxt_timeout_init(void)
 /* ============================================================================
  * Timeout object init
  * ==========================================================================*/
+/* Reset scalar metadata; embedded list links are intentionally untouched. */
 NXT_SECTION_KERNEL
 void nxt_timeout_object_init(nxt_timeout_t *timeout)
 {
@@ -132,6 +135,7 @@ void nxt_timeout_object_init(nxt_timeout_t *timeout)
 /* ============================================================================
  * Insert timeout
  * ==========================================================================*/
+/* Reposition an active object or add an inactive one at current_tick + ticks. */
 NXT_SECTION_KERNEL
 void nxt_timeout_insert (nxt_timeout_t *timeout, uint32_t ticks) {
 
@@ -151,7 +155,7 @@ void nxt_timeout_insert (nxt_timeout_t *timeout, uint32_t ticks) {
         );
     }
 
-    /* Calculate absolute expiry */
+    /* Unsigned addition provides natural tick-counter wraparound. */
     timeout->expiry_tick = g_timeout_manager.current_tick +  ticks;
     timeout->state       = NXT_TIMEOUT_ACTIVE;
 
@@ -166,6 +170,7 @@ void nxt_timeout_insert (nxt_timeout_t *timeout, uint32_t ticks) {
 /* ============================================================================
  * Remove timeout
  * ==========================================================================*/
+/* Unlink without checking state, matching current caller-owned invariants. */
 NXT_SECTION_KERNEL
 void nxt_timeout_remove(nxt_timeout_t *timeout) {
 
@@ -198,6 +203,7 @@ void nxt_timeout_remove(nxt_timeout_t *timeout) {
  *
  * Called from SysTick ISR
  * ==========================================================================*/
+/* Expire all due head entries and execute their callbacks synchronously. */
 NXT_SECTION_KERNEL
 void nxt_timeout_tick(void)
 {
@@ -239,12 +245,12 @@ void nxt_timeout_tick(void)
 
         timeout->state = NXT_TIMEOUT_EXPIRED;
 
-        /* Execute owner callback */
+        /* The callback may manipulate timeout state or reinsert this object. */
         if(timeout->callback != NULL) {
             timeout->callback(timeout);
         }
 
-        /* Mark available again */
+        /* This also overwrites ACTIVE if the callback reinserted the object. */
         timeout->state = NXT_TIMEOUT_IDLE;
 
     }
@@ -255,6 +261,7 @@ void nxt_timeout_tick(void)
 /* ============================================================================
  * Get current tick
  * ==========================================================================*/
+/* Return the timeout manager's counter without additional synchronization. */
 NXT_SECTION_KERNEL
 uint32_t nxt_timeout_get_tick(void) {
     return g_timeout_manager.current_tick;
@@ -265,6 +272,7 @@ uint32_t nxt_timeout_get_tick(void) {
 /* ============================================================================
  * Check active
  * ==========================================================================*/
+/* Report the state field only; list membership is not inspected. */
 NXT_SECTION_KERNEL
 bool nxt_timeout_is_active( const nxt_timeout_t *timeout) {
 
@@ -274,3 +282,7 @@ bool nxt_timeout_is_active( const nxt_timeout_t *timeout) {
 
     return  (timeout->state == NXT_TIMEOUT_ACTIVE);
 }
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

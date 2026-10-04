@@ -1,8 +1,31 @@
-/**
- * =========================================================
- * NxtCore-SRT
- * Kernel Panic
- * ========================================================= */
+/******************************************************************************
+ * @file    nxt_panic.c
+ * @author  NxtCore-SRT
+ * @date    2026-09-26
+ * @version 1.0.0
+ * @brief   Kernel panic capture and Cortex-M HardFault processing.
+ *
+ * @details
+ * Implements terminal software and exception panic paths. The module retains
+ * one static diagnostic record, samples Cortex-M fault state, records the
+ * current task where available, and emits configured trace/debug diagnostics
+ * before halting the processor.
+ *
+ * The assembly HardFault wrapper selects MSP or PSP from EXC_RETURN and passes
+ * the resulting basic exception frame to nxt_panic_hardfault_handler_c().
+ *
+ * @note
+ * The retained record uses ordinary static storage; it is not placed in a
+ * reset-persistent or no-initialize memory section.
+ *
+ * @warning
+ * The stack-dump helper currently reads configured words only; it does not
+ * populate the stack or stack_size fields in the retained panic record.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
+ ******************************************************************************/
 
 #include "nxt_panic.h"
 #include "nxt_tcb.h"
@@ -12,12 +35,26 @@
 #include "nxt_scheduler.h"
 #include "nxt_trace.h"
 
+/** @brief Module-owned diagnostic record for the most recent panic entry. */
 static volatile nxt_panic_info_t g_panic;
+
+/**
+ * @brief Guards the exception panic path against recursive entry.
+ * @note The software panic path tests this flag but does not set it.
+ */
 static volatile bool             g_panic_active = false;
 
 /* =========================================================
  * INTERNAL HELPERS
  * ========================================================= */
+/**
+ * @brief Captures a Cortex-M basic exception frame and special registers.
+ *
+ * @param[out] ctx         Destination CPU-context record.
+ * @param[in]  stack_frame Readable eight-word hardware exception frame.
+ *
+ * @note PRIMASK is sampled after the caller has disabled interrupts.
+ */
 static void nxt_panic_capture_cpu(nxt_cpu_context_t *ctx, uint32_t *stack_frame)
 {
     ctx->r0  = stack_frame[0];
@@ -39,6 +76,10 @@ static void nxt_panic_capture_cpu(nxt_cpu_context_t *ctx, uint32_t *stack_frame)
     ctx->faultmask = __get_FAULTMASK();
 }
 
+/**
+ * @brief Samples Cortex-M fault status and address registers.
+ * @param[out] f Destination fault-register record.
+ */
 static void capture_fault_registers(nxt_fault_regs_t *f)
 {
     f->cfsr  = SCB->CFSR;
@@ -49,6 +90,17 @@ static void capture_fault_registers(nxt_fault_regs_t *f)
 }
 
 #if NXT_PANIC_STACK_DUMP_SIZE
+/**
+ * @brief Reads configured words from an exception stack address.
+ *
+ * @param[in] sp First stack word to inspect, or NULL.
+ *
+ * @details The reads preserve the intended observation points for disabled
+ * debug-event calls. The current implementation does not store or emit them.
+ *
+ * @warning A non-NULL pointer must make NXT_PANIC_STACK_DUMP_SIZE consecutive
+ * words readable; no stack-boundary validation is performed.
+ */
 static void nxt_panic_dump_stack(uint32_t *sp)
 {
     if (sp == NULL)
@@ -56,12 +108,14 @@ static void nxt_panic_dump_stack(uint32_t *sp)
 
     uint32_t addr = (uint32_t)sp;
 
+    /* Reserved for a future stack-address debug event. */
     // nxt_debug_event(NXT_EVT_DEBUG_MEM_ADDR, addr, DWT->CYCCNT);
 
     for (int i = 0; i < NXT_PANIC_STACK_DUMP_SIZE; i++)
     {
         uint32_t word = sp[i];
 
+        /* Reading precedes a currently disabled per-word debug event. */
         // nxt_debug_event(
         //     NXT_EVT_DEBUG_MEM_DATA,
         //     i,
@@ -71,6 +125,9 @@ static void nxt_panic_dump_stack(uint32_t *sp)
 }
 #endif
 
+/*
+ * @brief Captures a software-detected panic and halts with IRQs disabled.
+ */
 void nxt_kernel_panic(
     nxt_panic_reason_t reason,
     const char *file,
@@ -79,6 +136,7 @@ void nxt_kernel_panic(
 {
     __disable_irq();
 
+    /* Do not overwrite an exception panic record during recursive entry. */
     if (g_panic_active) while (1); // prevent recursion
 
     g_panic.reason  = reason;
@@ -106,9 +164,13 @@ void nxt_kernel_panic(
     }
 }
 
-/* =========================================================
- * FROM EXCEPTION HANDLER
- * ========================================================= */
+/*==============================================================================
+ *                       EXCEPTION PANIC ENTRY
+ *============================================================================*/
+
+/*
+ * @brief Captures exception diagnostics and halts on breakpoint instructions.
+ */
 void nxt_panic_from_exception(nxt_panic_reason_t reason,
                               nxt_cpu_context_t *ctx)
 {
@@ -152,26 +214,36 @@ void nxt_panic_from_exception(nxt_panic_reason_t reason,
     }
 }
 
-/* =========================================================
- * GET INFO
- * ========================================================= */
+/*==============================================================================
+ *                         DIAGNOSTIC ACCESS
+ *============================================================================*/
+
+/* @brief Returns a read-only view of the module-owned panic record. */
 const nxt_panic_info_t *nxt_panic_get_info(void)
 {
     return (const nxt_panic_info_t *)&g_panic;
 }
 
-/* =========================================================
- * USER HOOK
- * ========================================================= */
+/*==============================================================================
+ *                            USER HOOK
+ *============================================================================*/
+
+/*
+ * @brief Default no-op software-panic notification hook.
+ */
 __attribute__((weak))
 void nxt_panic_user_hook(const nxt_panic_info_t *info)
 {
     (void)info;
 }
 
-/* =========================================================
- * HARDFAULT HANDLER
- * ========================================================= */
+/*==============================================================================
+ *                         HARDFAULT C ENTRY
+ *============================================================================*/
+
+/*
+ * @brief Captures a basic HardFault exception frame and enters panic handling.
+ */
 void nxt_panic_hardfault_handler_c(uint32_t *stack_frame)
 {
     nxt_cpu_context_t ctx;
@@ -184,3 +256,7 @@ void nxt_panic_hardfault_handler_c(uint32_t *stack_frame)
 
     while (1);
 }
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

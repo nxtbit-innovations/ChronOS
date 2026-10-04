@@ -1,9 +1,12 @@
 /****************************************************************************
  * @file    test_event_flags.c
  * @author  NxtCore-SRT
+ * @date    2026-09-19
+ * @version 1.0.0
  *
  * @brief   Event flags kernel tests.
  *
+ * @details
  * Tests:
  *
  *  1. Basic WAIT_ANY + AUTO_CLEAR
@@ -15,6 +18,17 @@
  *  7. Explicit clear API
  *  8. Invalid wait parameter
  *
+ * @note
+ * Worker tasks mark their pool handles finished and then enter the permanent
+ * nxtTest idle loop. Volatile state communicates observations to the test task.
+ *
+ * @warning
+ * Most synchronization waits are unbounded, and task-pool reset does not
+ * delete kernel tasks created by preceding cases.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
  ****************************************************************************/
 
 #include "nxt_test.h"
@@ -84,6 +98,10 @@ static volatile nxt_kernel_status_t event_invalid_status;
 /*===========================================================================
  * Task: Wait for single flag
  *===========================================================================*/
+/**
+ * @brief Waits indefinitely for any requested flag and auto-clears it.
+ * @param[in] arg Unused task argument.
+ */
 static void event_waiter_task(void *arg)
 {
     (void)arg;
@@ -110,6 +128,10 @@ static void event_waiter_task(void *arg)
 /*===========================================================================
  * Task: Set single flag
  *===========================================================================*/
+/**
+ * @brief Delays briefly and sets the first event flag.
+ * @param[in] arg Unused task argument.
+ */
 static void event_setter_task(void *arg)
 {
     (void)arg;
@@ -130,6 +152,10 @@ static void event_setter_task(void *arg)
 /*===========================================================================
  * Task: Timeout wait
  *===========================================================================*/
+/**
+ * @brief Records the result of waiting 20 ticks for an unset flag.
+ * @param[in] arg Unused task argument.
+ */
 static void event_timeout_task(void *arg)
 {
     (void)arg;
@@ -152,6 +178,10 @@ static void event_timeout_task(void *arg)
 /*===========================================================================
  * Task: WAIT_ALL
  *===========================================================================*/
+/**
+ * @brief Waits for both flags and consumes them with AUTO_CLEAR.
+ * @param[in] arg Unused task argument.
+ */
 static void event_wait_all_task(void *arg)
 {
     (void)arg;
@@ -178,6 +208,10 @@ static void event_wait_all_task(void *arg)
 /*===========================================================================
  * Task: WAIT_ALL no clear
  *===========================================================================*/
+/**
+ * @brief Waits for both flags without clearing either flag.
+ * @param[in] arg Unused task argument.
+ */
 static void event_wait_all_no_clear_task(void *arg)
 {
     (void)arg;
@@ -204,6 +238,10 @@ static void event_wait_all_no_clear_task(void *arg)
 /*===========================================================================
  * Task: WAIT_ANY no clear
  *===========================================================================*/
+/**
+ * @brief Waits for the first flag while preserving it in the event object.
+ * @param[in] arg Unused task argument.
+ */
 static void event_no_clear_waiter_task(void *arg)
 {
     (void)arg;
@@ -230,6 +268,10 @@ static void event_no_clear_waiter_task(void *arg)
 /*===========================================================================
  * Task: Multiple waiters
  *===========================================================================*/
+/**
+ * @brief First auto-clear waiter used to observe one-waiter-per-set behavior.
+ * @param[in] arg Unused task argument.
+ */
 static void event_multi_waiter_a_task(void *arg)
 {
     (void)arg;
@@ -254,6 +296,10 @@ static void event_multi_waiter_a_task(void *arg)
 }
 
 
+/**
+ * @brief Second auto-clear waiter used to observe one-waiter-per-set behavior.
+ * @param[in] arg Unused task argument.
+ */
 static void event_multi_waiter_b_task(void *arg)
 {
     (void)arg;
@@ -278,6 +324,10 @@ static void event_multi_waiter_b_task(void *arg)
 }
 
 
+/**
+ * @brief Sets the same flag twice so both auto-clear waiters can complete.
+ * @param[in] arg Unused task argument.
+ */
 static void event_multi_setter_task(void *arg)
 {
     (void)arg;
@@ -312,6 +362,10 @@ static void event_multi_setter_task(void *arg)
 /*===========================================================================
  * Task: Invalid wait parameter
  *===========================================================================*/
+/**
+ * @brief Records the status returned for a wait request with a zero mask.
+ * @param[in] arg Unused task argument.
+ */
 static void event_invalid_task(void *arg)
 {
     (void)arg;
@@ -330,6 +384,10 @@ static void event_invalid_task(void *arg)
 /*===========================================================================
  * Task: Set multiple flags
  *===========================================================================*/
+/**
+ * @brief Sets the two event flags in separate operations.
+ * @param[in] arg Unused task argument.
+ */
 static void event_set_all_task(void *arg)
 {
     (void)arg;
@@ -358,6 +416,10 @@ static void event_set_all_task(void *arg)
 /*===========================================================================
  * Task: Clear event flag
  *===========================================================================*/
+/**
+ * @brief Sets and then explicitly clears the first event flag.
+ * @param[in] arg Unused task argument.
+ */
 static void event_clear_task(void *arg)
 {
     (void)arg;
@@ -384,6 +446,7 @@ static void event_clear_task(void *arg)
 /*===========================================================================
  * Setup
  *===========================================================================*/
+/** @brief Resets observations and task-pool bookkeeping, then creates the flags. */
 static void event_flags_setup(void)
 {
     nxt_test_task_reset();
@@ -418,6 +481,7 @@ static void event_flags_setup(void)
  * AUTO_CLEAR removes flag
  *
  *===========================================================================*/
+/** @brief Verifies WAIT_ANY wakeup and automatic flag clearing. */
 static void test_event_basic(void)
 {
     NXT_TEST_ASSERT(
@@ -461,6 +525,7 @@ static void test_event_basic(void)
  * Wait should timeout.
  *
  *===========================================================================*/
+/** @brief Verifies a bounded wait returns the timeout status. */
 static void test_event_timeout(void)
 {
     NXT_TEST_ASSERT(
@@ -487,6 +552,7 @@ static void test_event_timeout(void)
  * Wait until both bits are set.
  *
  *===========================================================================*/
+/** @brief Verifies WAIT_ALL completes only after both flags have been set. */
 static void test_event_wait_all(void)
 {
     NXT_TEST_ASSERT(
@@ -528,6 +594,7 @@ static void test_event_wait_all(void)
  * Verify that the event bit remains set after success.
  *
  *===========================================================================*/
+/** @brief Verifies WAIT_ANY with NO_CLEAR leaves the matched flag set. */
 static void test_event_no_clear(void)
 {
     NXT_TEST_ASSERT(
@@ -569,6 +636,7 @@ static void test_event_no_clear(void)
  * Verify that all requested flags remain set after the wait.
  *
  *===========================================================================*/
+/** @brief Verifies WAIT_ALL with NO_CLEAR preserves both matched flags. */
 static void test_event_wait_all_no_clear(void)
 {
     NXT_TEST_ASSERT(
@@ -610,6 +678,7 @@ static void test_event_wait_all_no_clear(void)
  * Verify one waiter wakes on the first set and the second wakes after the second set.
  *
  *===========================================================================*/
+/** @brief Verifies two auto-clear waiters require two separate flag sets. */
 static void test_event_multi_waiters(void)
 {
     NXT_TEST_ASSERT(
@@ -651,6 +720,7 @@ static void test_event_multi_waiters(void)
  * Verify a set flag can be explicitly cleared.
  *
  *===========================================================================*/
+/** @brief Verifies the explicit clear API removes a set flag. */
 static void test_event_clear(void)
 {
     NXT_TEST_ASSERT(
@@ -684,6 +754,7 @@ static void test_event_clear(void)
  * Verify the API rejects a zero-bit wait request.
  *
  *===========================================================================*/
+/** @brief Verifies a wait request with a zero flag mask is rejected. */
 static void test_event_invalid_param(void)
 {
     NXT_TEST_ASSERT(
@@ -705,6 +776,7 @@ static void test_event_invalid_param(void)
 /*===========================================================================
  * Teardown
  *===========================================================================*/
+/** @brief Performs no event-object or task cleanup. */
 static void event_flags_teardown(void)
 {
     /* No special teardown required. Test task pool is reset in setup. */
@@ -716,6 +788,7 @@ static void event_flags_teardown(void)
  *===========================================================================*/
 
 
+/** @brief Test descriptor for basic WAIT_ANY and AUTO_CLEAR behavior. */
 NXT_TEST_DEFINE(test_event_flags_basic)
 =
 {
@@ -727,6 +800,7 @@ NXT_TEST_DEFINE(test_event_flags_basic)
 };
 
 
+/** @brief Test descriptor for event wait timeout behavior. */
 NXT_TEST_DEFINE(test_event_flags_timeout)
 =
 {
@@ -738,6 +812,7 @@ NXT_TEST_DEFINE(test_event_flags_timeout)
 };
 
 
+/** @brief Test descriptor for WAIT_ALL synchronization. */
 NXT_TEST_DEFINE(test_event_flags_wait_all)
 =
 {
@@ -749,6 +824,7 @@ NXT_TEST_DEFINE(test_event_flags_wait_all)
 };
 
 
+/** @brief Test descriptor for WAIT_ANY with NO_CLEAR. */
 NXT_TEST_DEFINE(test_event_flags_no_clear)
 =
 {
@@ -760,6 +836,7 @@ NXT_TEST_DEFINE(test_event_flags_no_clear)
 };
 
 
+/** @brief Test descriptor for WAIT_ALL with NO_CLEAR. */
 NXT_TEST_DEFINE(test_event_flags_wait_all_no_clear)
 =
 {
@@ -771,6 +848,7 @@ NXT_TEST_DEFINE(test_event_flags_wait_all_no_clear)
 };
 
 
+/** @brief Test descriptor for multiple auto-clear waiters. */
 NXT_TEST_DEFINE(test_event_flags_multiwaiter)
 =
 {
@@ -782,6 +860,7 @@ NXT_TEST_DEFINE(test_event_flags_multiwaiter)
 };
 
 
+/** @brief Test descriptor for explicit event-flag clearing. */
 NXT_TEST_DEFINE(test_event_flags_clear)
 =
 {
@@ -793,6 +872,7 @@ NXT_TEST_DEFINE(test_event_flags_clear)
 };
 
 
+/** @brief Test descriptor for invalid wait parameters. */
 NXT_TEST_DEFINE(test_event_flags_invalid_param)
 =
 {
@@ -807,6 +887,7 @@ NXT_TEST_DEFINE(test_event_flags_invalid_param)
 /*===========================================================================
  * Registration Function
  *===========================================================================*/
+/** @brief Registers all event-flag test descriptors with the framework. */
 void nxt_test_event_flags_register(void)
 {
     NXT_REGISTER_TEST(test_event_flags_basic);
@@ -818,3 +899,7 @@ void nxt_test_event_flags_register(void)
     NXT_REGISTER_TEST(test_event_flags_clear);
     NXT_REGISTER_TEST(test_event_flags_invalid_param);
 }
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

@@ -1,34 +1,32 @@
-/**
- * ============================================================================
+/******************************************************************************
  * @file    nxt_object.h
- * @brief   NxtCore-SRT Kernel Object Infrastructure
- * ============================================================================
+ * @author  NxtCore-SRT
+ * @date    2026-09-26
+ * @version 1.0.0
+ * @brief   Kernel object metadata, validation, ownership, and registry API.
  *
- * Every kernel object begins with an object header.
+ * @details
+ * Every registrable kernel object embeds nxt_object_header_t, normally as its
+ * first member. The header supplies a validation magic value, type, flags,
+ * monotonically assigned ID, name, access metadata, and registry linkage.
  *
- * This provides:
+ * The registry supports lookup and type-filtered iteration over live objects.
+ * Object storage remains owned by the creating subsystem; registration does
+ * not allocate or copy it.
  *
- *  - Runtime object validation
- *  - Object type identification
- *  - Unique object IDs
- *  - Object names
- *  - Future security ownership
- *  - Future capability permissions
- *  - Future kernel object enumeration
+ * @note
+ * A NULL owner represents an unrestricted object: nxt_object_is_owned_by()
+ * returns true for every queried owner in that state.
  *
- * All kernel objects shall embed this header as their FIRST member.
+ * @warning
+ * Registry and ID-counter operations contain no critical section or duplicate
+ * registration checks. Callers must serialize mutation and traversal and must
+ * unregister an object only when it is actually linked.
  *
- * Example:
- *
- * typedef struct
- * {
- *     nxt_object_header_t object;
- *
- *     ...
- * } nxt_mutex_t;
- *
- * ============================================================================
- */
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
+ ******************************************************************************/
 
 #ifndef NXT_OBJECT_H
 #define NXT_OBJECT_H
@@ -47,9 +45,11 @@ extern "C" {
  * ============================================================================
  */
 
+/** @brief Validation signature corresponding to the ASCII bytes "NXTO". */
 #define NXT_OBJECT_MAGIC        (0x4E58544FUL)     /* "NXTO" */
 
 #ifndef NXT_OBJECT_NAME_MAX_LEN
+/** @brief Object-name storage capacity including the terminating null byte. */
 #define NXT_OBJECT_NAME_MAX_LEN 16u
 #endif
 /* ============================================================================
@@ -57,24 +57,25 @@ extern "C" {
  * ============================================================================
  */
 
+/** @brief Kernel object classifications stored in object headers. */
 typedef enum
 {
-    NXT_OBJECT_NONE = 0,
+    NXT_OBJECT_NONE = 0, /**< Invalid, absent, or destroyed object type. */
 
     /* Kernel */
-    NXT_OBJECT_TASK,
-    NXT_OBJECT_MUTEX,
-    NXT_OBJECT_SEMAPHORE,
-    NXT_OBJECT_EVENT_FLAGS,
-    NXT_OBJECT_QUEUE,
-    NXT_OBJECT_TIMER,
-    NXT_OBJECT_MEMORY_POOL,
-    NXT_OBJECT_MAILBOX,
+    NXT_OBJECT_TASK, /**< Task control block. */
+    NXT_OBJECT_MUTEX, /**< Mutex object. */
+    NXT_OBJECT_SEMAPHORE, /**< Semaphore object. */
+    NXT_OBJECT_EVENT_FLAGS, /**< Event-flags object. */
+    NXT_OBJECT_QUEUE, /**< Queue object. */
+    NXT_OBJECT_TIMER, /**< Software timer object. */
+    NXT_OBJECT_MEMORY_POOL, /**< Memory-pool object. */
+    NXT_OBJECT_MAILBOX, /**< Mailbox object. */
 
     /* Future */
-    NXT_OBJECT_MESSAGE_QUEUE,
-    NXT_OBJECT_STREAM_BUFFER,
-    NXT_OBJECT_DEVICE,
+    NXT_OBJECT_MESSAGE_QUEUE, /**< Reserved message-queue object type. */
+    NXT_OBJECT_STREAM_BUFFER, /**< Reserved stream-buffer object type. */
+    NXT_OBJECT_DEVICE, /**< Reserved device object type. */
 
 } nxt_object_type_t;
 
@@ -83,16 +84,14 @@ typedef enum
  * ============================================================================
  */
 
+/** @brief Object allocation, privilege, and lifecycle flags. */
 typedef enum
 {
-    NXT_OBJECT_FLAG_NONE       = 0,
-
-    NXT_OBJECT_FLAG_STATIC     = (1u << 0),
-    NXT_OBJECT_FLAG_DYNAMIC    = (1u << 1),
-
-    NXT_OBJECT_FLAG_KERNEL     = (1u << 2),
-
-    NXT_OBJECT_FLAG_DELETED    = (1u << 3),
+    NXT_OBJECT_FLAG_NONE       = 0, /**< No object flags. */
+    NXT_OBJECT_FLAG_STATIC     = (1u << 0), /**< Statically owned storage. */
+    NXT_OBJECT_FLAG_DYNAMIC    = (1u << 1), /**< Dynamically owned storage. */
+    NXT_OBJECT_FLAG_KERNEL     = (1u << 2), /**< Kernel-owned object. */
+    NXT_OBJECT_FLAG_DELETED    = (1u << 3), /**< Object has been destroyed. */
 
 } nxt_object_flags_t;
 
@@ -101,34 +100,18 @@ typedef enum
  * ============================================================================
  */
 
+/** @brief Common metadata embedded in each registered kernel object. */
 typedef struct
 {
-    /* Runtime validation */
-    uint32_t magic;
-
-    /* Object type */
-    uint16_t type;
-
-    /* Object flags */
-    uint16_t flags;
-
-    /* Unique kernel object ID */
-    uint32_t id;
-
-    /* Object name */
-    uint8_t name[NXT_OBJECT_NAME_MAX_LEN];
-
-    /* Future owner (task/process) */
-    void *owner;
-
-    /* Privilege */
-    uint32_t privilege;
-
-    /* Future capability/permission mask */
-    uint32_t permissions;
-
-    /* This is only for linking the object into a list */
-    nxt_list_node_t registry_node;
+    uint32_t magic; /**< NXT_OBJECT_MAGIC while the object is valid. */
+    uint16_t type; /**< Value from nxt_object_type_t. */
+    uint16_t flags; /**< Bitwise combination of nxt_object_flags_t. */
+    uint32_t id; /**< ID assigned by nxt_object_init(). */
+    uint8_t name[NXT_OBJECT_NAME_MAX_LEN]; /**< Null-terminated object name. */
+    void *owner; /**< Owning task/context, or NULL for unrestricted ownership. */
+    uint32_t privilege; /**< Required privilege metadata. */
+    uint32_t permissions; /**< Capability/permission mask. */
+    nxt_list_node_t registry_node; /**< Link in the global object registry. */
 
 } nxt_object_header_t;
 
@@ -138,9 +121,10 @@ typedef struct
  */
 
 /**
- * @brief Initialize the global object registry.
+ * @brief Initializes the global object registry and resets ID allocation.
  *
- * Must be called once during kernel initialization.
+ * @warning Calling this after objects have been registered loses the registry
+ *          links and allows IDs to be reused.
  */
 void nxt_object_system_init(void);
 
@@ -149,7 +133,15 @@ void nxt_object_system_init(void);
  * ============================================================================
  */
 /**
- * Initialize an object header.
+ * @brief Initializes object metadata and assigns a new ID.
+ * @param[out] object Header storage to initialize.
+ * @param[in] type Object classification to store without range validation.
+ * @param[in] privilege Privilege metadata to store.
+ * @param[in] permission Permission mask to store.
+ * @param[in] flags Initial object flags.
+ * @retval NXT_KERNEL_OK Header initialized.
+ * @retval NXT_KERNEL_NULL_PTR @p object is NULL.
+ * @note This does not register the object or initialize registry_node.
  */
 nxt_kernel_status_t  nxt_object_init(
     nxt_object_header_t *object,
@@ -159,74 +151,122 @@ nxt_kernel_status_t  nxt_object_init(
     uint16_t flags);
 
 /**
- * Register an initialized kernel object.
+ * @brief Appends an initialized object to the global registry.
+ * @param[in,out] object Object header to register.
+ * @retval NXT_KERNEL_OK Object appended.
+ * @retval NXT_KERNEL_NULL_PTR @p object is NULL.
+ * @return A validation error from nxt_object_is_valid().
+ * @warning Registering the same header more than once may corrupt the list.
  */
 nxt_kernel_status_t nxt_object_register(
     nxt_object_header_t *object);
 
 /**
- * Remove an object from the global object registry.
+ * @brief Removes an object's registry node from the global list.
+ * @param[in,out] object Registered object header.
+ * @retval NXT_KERNEL_OK Removal requested.
+ * @retval NXT_KERNEL_NULL_PTR @p object is NULL.
+ * @warning No membership or validity check is performed.
  */
 nxt_kernel_status_t nxt_object_unregister(
     nxt_object_header_t *object);
 
 /**
- * Set object name
+ * @brief Copies a bounded, null-terminated name into an object header.
+ * @param[in,out] object Object whose name is updated.
+ * @param[in] name Source C string.
+ * @retval NXT_KERNEL_OK Name copied, possibly truncated.
+ * @retval NXT_KERNEL_NULL_PTR Either pointer is NULL.
  */
 nxt_kernel_status_t nxt_object_set_name(
     nxt_object_header_t *object,
     const char *name);
 
 /**
- * Validate object.
+ * @brief Validates an object's magic, lifecycle, and exact type.
+ * @param[in] object Object header to validate.
+ * @param[in] type Required object type.
+ * @retval NXT_KERNEL_OK Object passes all checks.
+ * @retval NXT_KERNEL_NULL_PTR @p object is NULL.
+ * @retval NXT_KERNEL_BAD_MAGIC Magic does not match NXT_OBJECT_MAGIC.
+ * @retval NXT_KERNEL_INVALID_OBJECT Stored type is NXT_OBJECT_NONE.
+ * @retval NXT_KERNEL_UNSUPPORTED_OP Deleted flag is set.
+ * @retval NXT_KERNEL_INVALID_TYPE Stored type differs from @p type.
  */
 nxt_kernel_status_t nxt_object_is_valid(
     const nxt_object_header_t *object,
           nxt_object_type_t type);
 
 /**
- * Destroy object.
+ * @brief Unregisters and poisons an object header.
+ * @param[in,out] object Registered object to destroy.
+ * @retval NXT_KERNEL_OK Object unregistered and invalidated.
+ * @retval NXT_KERNEL_NULL_PTR @p object is NULL.
+ * @return A validation or unregister error.
+ * @post On success, magic and permissions are zero, owner is NULL, type is
+ *       NXT_OBJECT_NONE, and the deleted flag remains set.
  */
 nxt_kernel_status_t  nxt_object_destroy(
     nxt_object_header_t *object);
 
 /**
- * Find an object by its unique ID.
+ * @brief Finds the first registered object with a matching ID.
+ * @param[in] id Object ID to locate.
+ * @return Matching object header, or NULL when no match exists.
  */
 nxt_object_header_t *nxt_object_find(
     uint32_t id);
 
 
 /**
- * Returns object ID.
+ * @brief Validates an object and returns its assigned ID.
+ * @param[in] object Object header to query.
+ * @param[out] id_out Destination for the ID.
+ * @retval NXT_KERNEL_OK ID written successfully.
+ * @retval NXT_KERNEL_NULL_PTR Either pointer is NULL.
+ * @return A validation error from nxt_object_is_valid().
  */
 nxt_kernel_status_t nxt_object_get_id(
     const nxt_object_header_t *object,
     uint32_t *id_out);
 
 /**
- * Set the owning task or kernel context for an object.
+ * @brief Stores an owning task or context pointer without validation.
+ * @param[in,out] object Object header to update.
+ * @param[in] owner Owner identity, or NULL to make ownership unrestricted.
+ * @retval NXT_KERNEL_OK Owner stored.
+ * @retval NXT_KERNEL_NULL_PTR @p object is NULL.
  */
 nxt_kernel_status_t nxt_object_set_owner(
     nxt_object_header_t *object,
     void *owner);
 
 /**
- * Check whether the current context owns the object.
+ * @brief Tests an owner pointer against the object's ownership policy.
+ * @param[in] object Object header to query.
+ * @param[in] owner Candidate owner identity, which may be NULL.
+ * @retval true The object has no owner or the pointers match.
+ * @retval false @p object is NULL, or a non-NULL owner does not match.
  */
 bool nxt_object_is_owned_by(
     const nxt_object_header_t *object,
     const void *owner);
 
 /**
- * Get the first registered object of a given type.
+ * @brief Returns the first registered object of an exact type.
+ * @param[in] type Object type to find.
+ * @return Matching header, or NULL when no object matches.
  */
 nxt_object_header_t *nxt_object_get_first(
     nxt_object_type_t type);
 
 
 /**
- * Get the next registered object of a given type.
+ * @brief Continues type-filtered traversal after a registered object.
+ * @param[in] current Current registered object, or NULL.
+ * @param[in] type Object type to find.
+ * @return Next matching header, or NULL at the end or for NULL @p current.
+ * @warning Registry mutation during traversal is not synchronized.
  */
 nxt_object_header_t *nxt_object_get_next(
     const nxt_object_header_t *current,
@@ -237,3 +277,7 @@ nxt_object_header_t *nxt_object_get_next(
 #endif
 
 #endif
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

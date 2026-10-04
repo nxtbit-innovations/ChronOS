@@ -1,41 +1,29 @@
 /******************************************************************************
  * @file    nxt_semaphore.c
  * @author  NxtCore-SRT
+ * @date    2026-09-26
+ * @version 1.0.0
  * @brief   Kernel semaphore implementation.
  *
- * Features:
- *  - Binary semaphore
- *  - Counting semaphore
- *  - Semaphore initialization
- *  - Take operation
- *  - Give operation
- *  - Blocking
- *  - No-wait operation
- *  - Timeout support
- *  - FIFO waiter queue
- *  - Object validation
- *  - Object registration through nxt_object_init()
+ * @details
+ * Implements ownerless binary and counting semaphores with a FIFO intrusive
+ * waiter list. Available takes decrement the counter. Gives transfer a token
+ * directly to the oldest waiter, or increment the counter when no waiter is
+ * present. Priority inheritance is not applicable because ownership is not
+ * tracked.
  *
- * Design:
+ * @note
+ * Initialization creates object metadata but does not add the semaphore to the
+ * central registry. Registration, if required, is the caller's responsibility.
  *
- *  A semaphore is a synchronization object represented by a counter.
+ * @warning
+ * Blocking support is incomplete: timeout start/cancellation and scheduler
+ * READY insertion are disabled, and the take path marks a task BLOCKED without
+ * removing its READY node. Operations also contain no critical sections.
  *
- *      take():
- *          count > 0  -> decrement count and succeed
- *          count == 0 -> block or return immediately
- *
- *      give():
- *          waiter exists -> wake one waiter
- *          no waiter     -> increment count
- *
- * Unlike a mutex:
- *
- *      - A semaphore has NO owner.
- *      - A task that gives a semaphore does not need to be
- *        the task that previously took it.
- *      - Priority inheritance is NOT applicable.
- *
- * Waiters are stored in the semaphore's intrusive wait list.
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
  ******************************************************************************/
 
 #include "nxt_semaphore.h"
@@ -68,11 +56,13 @@
  */
 
 /**
- * @brief Validate semaphore object.
+ * @brief Validates semaphore object metadata and lifecycle state.
  *
- * @param semaphore Semaphore object.
+ * @param[in] semaphore Semaphore object to validate.
  *
- * @return Kernel status.
+ * @retval NXT_KERNEL_OK Object is a valid NXT_OBJECT_SEMAPHORE.
+ * @retval NXT_KERNEL_NULL_PTR @p semaphore is NULL.
+ * @return Another error from nxt_object_is_valid().
  */
 static nxt_kernel_status_t nxt_semaphore_validate(
     const nxt_semaphore_t *semaphore)
@@ -89,17 +79,21 @@ static nxt_kernel_status_t nxt_semaphore_validate(
 
 
 /**
- * @brief Wake one task waiting on the semaphore.
+ * @brief Removes and updates the oldest semaphore waiter.
  *
  * The semaphore uses FIFO ordering for now.
  *
  * The first task in the wait queue is removed and returned to
  * the scheduler.
  *
- * @param semaphore Semaphore object.
+ * @param[in,out] semaphore Semaphore whose FIFO is processed.
  *
- * @return true if a task was woken.
- * @return false if there were no waiting tasks.
+ * @retval true A waiter was removed and its wait_result set to NXT_KERNEL_OK.
+ * @retval false @p semaphore is NULL or no waiter was available.
+ *
+ * @warning The task is marked READY but is not inserted into a scheduler READY
+ * queue and no reschedule is requested. Its timeout is not cancelled and its
+ * wait_state remains NXT_WAIT_STATE_SEMAPHORE_WAITING.
  */
 static bool nxt_semaphore_wake_one(
     nxt_semaphore_t *semaphore)
@@ -153,26 +147,13 @@ static bool nxt_semaphore_wake_one(
      */
     task->state = NXT_TASK_READY;
 
-    /*
-     * Clear the semaphore-specific wait state.
-     */
+    /* The current implementation retains the semaphore-waiting state. */
     task->wait_state = NXT_WAIT_STATE_SEMAPHORE_WAITING;
 
-    /*
-     * If the task has an active timeout, it must be cancelled here.
-     *
-     * This call assumes your timeout subsystem provides a way to
-     * remove a pending timeout.
-     *
-     * If timeout cancellation is not implemented yet, this section
-     * can temporarily be removed and the timeout handler should
-     * verify task->wait_object before acting.
-     */
+    /* Timeout cancellation is reserved for completed timeout integration. */
     // nxt_timeout_cancel(&task->timeout);
 
-    /*
-     * Insert the task into the scheduler ready structure.
-     */
+    /* Scheduler reinsertion is reserved for completed wakeup integration. */
     // nxt_scheduler_make_ready(task);
 
     return true;
@@ -184,7 +165,7 @@ static bool nxt_semaphore_wake_one(
  * ============================================================================
  */
 
-/**
+/*
  * @brief Initialize a semaphore.
  *
  * The semaphore can be configured as either binary or counting.
@@ -246,7 +227,7 @@ nxt_kernel_status_t nxt_semaphore_init(
      *      - flags
      *      - unique ID
      *      - permissions
-     *      - registry node
+     * The helper does not initialize registry linkage or register the object.
      */
     status = nxt_object_init(
         &semaphore->object,
@@ -288,13 +269,14 @@ nxt_kernel_status_t nxt_semaphore_init(
  *      0 -> unavailable
  *      1 -> available
  *
- * @param semaphore Semaphore object.
- * @param initial_state Initial state.
- * @param privilege Object privilege.
- * @param permission Object permission mask.
- * @param flags Object flags.
+ * @param[out] semaphore    Semaphore object to initialize.
+ * @param[in]  initial_state true for one available token; false for zero.
+ * @param[in]  privilege    Object privilege metadata.
+ * @param[in]  permission   Object permission mask.
+ * @param[in]  flags        Object flags.
  *
- * @return Kernel status.
+ * @return Status returned by nxt_semaphore_init() with max_count equal to one.
+ * @note This public definition is not declared in nxt_semaphore.h.
  */
 nxt_kernel_status_t nxt_binary_semaphore_init(
     nxt_semaphore_t *semaphore,
@@ -318,7 +300,7 @@ nxt_kernel_status_t nxt_binary_semaphore_init(
  * ============================================================================
  */
 
-/**
+/*
  * @brief Take a semaphore.
  *
  * Behavior:
@@ -415,9 +397,8 @@ nxt_kernel_status_t nxt_semaphore_take(
         &current_task->wait_node);
 
     /*
-     * Configure timeout.
-     *
-     * NXT_WAIT_FOREVER means that no timeout should be armed.
+     * Finite timeout arming is currently disabled. status still contains the
+     * successful validation result, so the following error path is not entered.
      */
     if (timeout != NXT_WAIT_FOREVER)
     {
@@ -445,9 +426,7 @@ nxt_kernel_status_t nxt_semaphore_take(
         }
     }
 
-    /*
-     * Block the current task.
-     */
+    /* The READY node is not removed before this state transition. */
     current_task->state = NXT_TASK_BLOCKED;
 
     /*
@@ -472,7 +451,7 @@ nxt_kernel_status_t nxt_semaphore_take(
  * ============================================================================
  */
 
-/**
+/*
  * @brief Give a semaphore.
  *
  * If tasks are waiting:
@@ -542,7 +521,7 @@ nxt_kernel_status_t nxt_semaphore_give(
  * ============================================================================
  */
 
-/**
+/*
  * @brief Reset semaphore count.
  *
  * This operation sets the semaphore count to zero.
@@ -576,7 +555,7 @@ nxt_kernel_status_t nxt_semaphore_reset(
  * ============================================================================
  */
 
-/**
+/*
  * @brief Get current semaphore count.
  *
  * @param semaphore Semaphore object.
@@ -613,7 +592,7 @@ nxt_kernel_status_t nxt_semaphore_get_count(
  * ============================================================================
  */
 
-/**
+/*
  * @brief Get maximum semaphore count.
  *
  * @param semaphore Semaphore object.
@@ -653,9 +632,11 @@ nxt_kernel_status_t nxt_semaphore_get_max_count(
 /**
  * @brief Get number of tasks currently waiting on semaphore.
  *
- * @param semaphore Semaphore object.
+ * @param[in] semaphore Semaphore object to query.
  *
- * @return Number of waiting tasks.
+ * @return Current wait-list size, or 0U when validation fails.
+ * @warning The returned value is unsynchronized and does not distinguish an
+ * invalid semaphore from an empty wait list.
  */
 uint32_t nxt_semaphore_get_waiter_count(
     const nxt_semaphore_t *semaphore)
@@ -674,7 +655,7 @@ uint32_t nxt_semaphore_get_waiter_count(
  * ============================================================================
  */
 
-/**
+/*
  * @brief Destroy semaphore.
  *
  * A semaphore should normally be destroyed only when no tasks are
@@ -713,3 +694,7 @@ nxt_kernel_status_t nxt_semaphore_destroy(
      */
     return nxt_object_destroy(&semaphore->object);
 }
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

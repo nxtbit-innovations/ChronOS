@@ -1,23 +1,26 @@
-/**
- * ============================================================================
- * @file    nxt_trace_itm.c
+/******************************************************************************
+ * @file    nxt_channel_itm.c
+ * @author  NxtCore-SRT
+ * @date    2026-09-19
+ * @version 0.1.0
+ * @brief   Legacy NxTrace ITM/SWO backend implementation.
  *
- * @brief   NxTrace ITM/SWO Transport Backend
+ * @details
+ * This file adapts the processor port's trace initialization and write hooks
+ * to nxt_trace_backend_t. It does not currently implement the nxt_channel_t
+ * operation table expected by the generic NxtChannel router.
  *
- * ============================================================================
+ * @note Compilation is guarded by the legacy NXT_CONFIG_TRACE_BACKEND and
+ *       NXT_TRACE_BACKEND_ITM symbols rather than CONFIG_NXT_CHANNEL_ITM.
  *
- * This module implements the ITM backend for NxTrace.
+ * @warning The required nxt_trace_backend.h interface and the
+ *          nxt_channel_itm symbols referenced by the generic router are not
+ *          present in this component.
  *
- * Responsibilities:
- *      - Initialize ITM transport
- *      - Send trace bytes through ITM
- *
- * This module DOES NOT:
- *      - Create trace events
- *      - Manage trace buffer
- *      - Decode trace packets
- * ============================================================================
- */
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
+ ******************************************************************************/
 
 #include "nxt_config.h"
 #include "nxt_trace_backend.h"
@@ -34,16 +37,13 @@
  * ============================================================================
  */
 #ifndef NXT_TRACE_ITM_PORT
+/** @brief Legacy ITM stimulus-port selection; unused by this implementation. */
 #define NXT_TRACE_ITM_PORT     0U
 #endif
 
 
 /**
- * ============================================================================
- * Initialize ITM backend
- * ============================================================================
- * ITM hardware initialization is handled by the port layer because
- * register access is CPU dependent.
+ * @brief Initialize CPU-specific trace hardware through the port layer.
  */
 static void nxt_trace_itm_init(void) {
 
@@ -53,10 +53,17 @@ static void nxt_trace_itm_init(void) {
 
 
 /**
- * ============================================================================
- * Write trace data
- * ============================================================================
- * The trace core provides a complete event packet.
+ * @brief Forward one complete trace packet to the port's ITM writer.
+ *
+ * @param[in] data   Trace packet bytes.
+ * @param[in] length Packet size in bytes.
+ *
+ * @retval true  The arguments were non-null and nonzero and the port function
+ *               was called.
+ * @retval false @p data was NULL or @p length was zero.
+ *
+ * @warning A true result does not prove that hardware accepted the bytes;
+ *          nxt_port_trace_write() has no status return.
  */
 static bool nxt_trace_itm_write( const uint8_t *data, uint32_t length) {
 
@@ -71,10 +78,9 @@ static bool nxt_trace_itm_write( const uint8_t *data, uint32_t length) {
 
 
 /**
- * ============================================================================
- * Flush ITM backend
- * ============================================================================
- * ITM is a streaming peripheral.
+ * @brief Complete the trace-backend flush operation.
+ *
+ * @details ITM is treated as a streaming peripheral, so no action is taken.
  */
 
 static void nxt_trace_itm_flush(void) {
@@ -85,10 +91,8 @@ static void nxt_trace_itm_flush(void) {
 
 }
 
-/*
- * ============================================================================
- * ITM Backend Instance
- * ============================================================================
+/**
+ * @brief Legacy trace-backend operation table for ITM/SWO output.
  */
 
  const nxt_trace_backend_t
@@ -114,3 +118,7 @@ nxt_trace_itm_backend =
 };
 
 #endif
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

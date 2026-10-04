@@ -1,11 +1,11 @@
-/**
- * ============================================================================
+/******************************************************************************
  * @file    nxt_test_config.h
+ * @author  NxtCore-SRT
+ * @date    2026-09-19
+ * @version 0.1.0
+ * @brief   Legacy compile-time configuration defaults for NxtTest.
  *
- * @brief   NxCore-SRT Test Framework Configuration
- *
- * ============================================================================
- *
+ * @details
  * Central configuration for the NxCore-SRT kernel test framework.
  *
  * This file contains compile-time configuration only. Test implementation
@@ -25,8 +25,17 @@
  * The configuration can be overridden by the build system using compiler
  * definitions where appropriate.
  *
- * ============================================================================
- */
+ * @note Each value is guarded by #ifndef, allowing a compiler definition to
+ *       replace the default before this header is included.
+ *
+ * @warning Current NxtTest sources do not include this header and CMake/Kconfig
+ *          use CONFIG_NXT_TEST_* symbols instead. These NXT_TEST_CONFIG_*
+ *          defaults therefore do not currently control framework behavior.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
+ ******************************************************************************/
 
 #ifndef NXT_TEST_CONFIG_H
 #define NXT_TEST_CONFIG_H
@@ -415,3 +424,7 @@
 
 
 #endif /* NXT_TEST_CONFIG_H */
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

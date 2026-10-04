@@ -1,9 +1,11 @@
 /******************************************************************************
  * @file    nxt_test_task.c
  * @author  NxtCore-SRT
- *
+ * @date    2026-09-19
+ * @version 0.1.0
  * @brief   Test task manager implementation.
  *
+ * @details
  * Provides static task allocation for RTOS kernel tests.
  *
  * Features:
@@ -14,6 +16,16 @@
  *  - Task statistics
  *  - No dynamic memory usage
  *
+ * @note Each kernel task starts through a wrapper that records completion if
+ *       the user entry returns, then delays forever.
+ *
+ * @warning Pool reset does not delete or suspend kernel tasks. Reusing a slot
+ *          while its previous task remains scheduled can corrupt its TCB or
+ *          stack and violates the manager's ownership assumptions.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
  ******************************************************************************/
 
 #include "nxt_test_task.h"
@@ -36,22 +48,21 @@
  */
 typedef struct
 {
-    bool allocated;
+    bool allocated; /**< Slot has been assigned to a kernel task. */
 
-    bool finished;
+    bool finished; /**< Test entry reported completion. */
 
-    nxt_test_task_state_t state;
+    nxt_test_task_state_t state; /**< Framework bookkeeping state. */
 
-    /* Actual kernel task object */
+    /** Kernel-owned task control block stored in the slot. */
     nxt_tcb_t tcb;
 
-    /* Static task stack */
+    /** Word-addressed static stack passed to nxt_task_create(). */
     uint32_t stack[NXT_TEST_TASK_STACK_SIZE];
 
-    /* User task information */
-    nxt_test_task_entry_t entry;
+    nxt_test_task_entry_t entry; /**< User entry called by the wrapper. */
 
-    void *argument;
+    void *argument; /**< Opaque user entry argument. */
 
 } nxt_test_task_slot_t;
 
@@ -63,6 +74,7 @@ typedef struct
 /*
  * Test task pool
  */
+/** @brief Fixed storage for all test TCBs, stacks, and wrapper metadata. */
 static nxt_test_task_slot_t
 g_test_task_pool[NXT_TEST_MAX_TASKS];
 
@@ -70,6 +82,7 @@ g_test_task_pool[NXT_TEST_MAX_TASKS];
 /*
  * Runtime statistics
  */
+/** @brief Manager counters cleared by initialization and reset. */
 static nxt_test_task_stats_t
 g_test_task_stats;
 
@@ -81,7 +94,9 @@ g_test_task_stats;
 
 
 /**
- * @brief Find free task slot.
+ * @brief Find the first slot whose allocated flag is clear.
+ *
+ * @return Zero-based slot index, or -1 when the pool is full.
  */
 static int32_t nxt_test_task_allocate_slot(void) {
     uint32_t i;
@@ -106,6 +121,9 @@ static int32_t nxt_test_task_allocate_slot(void) {
  *  - Mark task completed
  *  - Keep task alive
  *
+ * @param[in] argument Internal nxt_test_task_slot_t pointer.
+ *
+ * @warning A NULL wrapper argument traps the task in an infinite delay loop.
  */
 static void
 nxt_test_task_wrapper(void *argument)
@@ -146,9 +164,7 @@ nxt_test_task_wrapper(void *argument)
 /*=============================================================================
  * Public API
  *===========================================================================*/
-/******************************************************************************
- * Initialize
- *****************************************************************************/
+/* Clear all pool storage and statistics. No kernel task deletion occurs. */
 void
 nxt_test_task_init(void)
 {
@@ -158,9 +174,8 @@ nxt_test_task_init(void)
 }
 
 
-/******************************************************************************
- * Reset
- *****************************************************************************/
+/* Release bookkeeping slots and counters without touching scheduler state or
+ * clearing TCB/stack/entry storage. */
 void
 nxt_test_task_reset(void)
 {
@@ -176,9 +191,7 @@ nxt_test_task_reset(void)
     memset(&g_test_task_stats, 0, sizeof(g_test_task_stats));
 }
 
-/******************************************************************************
- * Task Idle
- *****************************************************************************/
+/* Keep a completed task schedulable but blocked in repeated 1000-tick delays. */
 void nxt_test_task_idle(void)
 {
     while (1)
@@ -188,9 +201,8 @@ void nxt_test_task_idle(void)
     }
 }
 
-/******************************************************************************
- * Create task
- *****************************************************************************/
+/* Reserve a slot before kernel creation, roll the complete slot back on
+ * failure, and update allocation/active/peak statistics on success. */
 nxt_kernel_status_t
 nxt_test_task_create(
         nxt_test_task_handle_t *handle,
@@ -265,9 +277,8 @@ nxt_test_task_create(
 }
 
 
-/******************************************************************************
- * Finish
- *****************************************************************************/
+/* Mark completion for any in-range handle; allocation and statistics are not
+ * consulted or updated. */
 void
 nxt_test_task_finish(
         nxt_test_task_handle_t *handle)
@@ -289,9 +300,7 @@ nxt_test_task_finish(
 }
 
 
-/******************************************************************************
- * Check completion
- *****************************************************************************/
+/* Return a slot's completion flag after pointer/range checks. */
 bool
 nxt_test_task_is_finished(
         const nxt_test_task_handle_t *handle)
@@ -308,9 +317,8 @@ nxt_test_task_is_finished(
 }
 
 
-/******************************************************************************
- * Wait all
- *****************************************************************************/
+/* Cooperatively poll allocated slots forever, yielding for one tick whenever
+ * at least one completion flag remains clear. */
 void
 nxt_test_task_wait_all(void)
 {
@@ -342,9 +350,7 @@ nxt_test_task_wait_all(void)
 }
 
 
-/******************************************************************************
- * Get TCB
- *****************************************************************************/
+/* Resolve valid slot indices even if their allocated flag is clear. */
 nxt_tcb_t *
 nxt_test_task_get_tcb(
         const nxt_test_task_handle_t *handle)
@@ -362,11 +368,13 @@ nxt_test_task_get_tcb(
 
 
 
-/******************************************************************************
- * Get statistics
- *****************************************************************************/
+/* Expose live counters through a borrowed read-only pointer. */
 const nxt_test_task_stats_t *
 nxt_test_task_get_stats(void)
 {
     return &g_test_task_stats;
 }
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

@@ -1,3 +1,28 @@
+/******************************************************************************
+ * @file    nxt_object.c
+ * @author  NxtCore-SRT
+ * @date    2026-09-26
+ * @version 1.0.0
+ * @brief   Implements kernel object metadata and the global registry.
+ *
+ * @details
+ * Assigns monotonically increasing IDs, validates object headers, manages
+ * object names and owner identities, and links caller-owned headers into a
+ * single type-filterable registry list.
+ *
+ * @note
+ * Destruction invalidates metadata but does not release the containing object
+ * storage. ID wraparound and reuse are not handled.
+ *
+ * @warning
+ * The ID counter and registry are unsynchronized. Callers must prevent
+ * concurrent initialization, registration, removal, lookup, and traversal.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
+ ******************************************************************************/
+
 #include "nxt_object.h"
 #include "nxt_scheduler.h"
 #include "nxt_list.h"
@@ -11,6 +36,7 @@
  * NOTE:
  * For SMP future → replace with atomic or critical section protected counter
  */
+/** @brief Next object ID; incremented without overflow or concurrency checks. */
 static uint32_t nxt_object_id_counter = 1;
 
 /* ============================================================================
@@ -21,6 +47,7 @@ static uint32_t nxt_object_id_counter = 1;
  *
  * The list stores object headers through their embedded registry_node.
  */
+/** @brief Global intrusive list containing all registered object headers. */
 static nxt_list_t g_object_list;
 
 /* ============================================================================
@@ -28,6 +55,7 @@ static nxt_list_t g_object_list;
  * ============================================================================
  */
 
+/* Reset registry linkage and restart ID assignment from one. */
 void nxt_object_system_init(void)
 {
     nxt_list_init(&g_object_list);
@@ -41,6 +69,7 @@ void nxt_object_system_init(void)
  * ============================================================================
  */
 
+/* Populate metadata without registering or initializing the intrusive node. */
 nxt_kernel_status_t nxt_object_init(
     nxt_object_header_t *object,
     nxt_object_type_t type,
@@ -70,6 +99,7 @@ nxt_kernel_status_t nxt_object_init(
  * REGISTER OBJECT
  * ============================================================================
  */
+/* Validate the header and append its embedded node to the global list. */
 nxt_kernel_status_t nxt_object_register(
     nxt_object_header_t *object)
 {
@@ -99,6 +129,7 @@ nxt_kernel_status_t nxt_object_register(
  * UNREGISTER OBJECT
  * ============================================================================
  */
+/* Remove the embedded node without checking membership or header validity. */
 nxt_kernel_status_t nxt_object_unregister(
     nxt_object_header_t *object)
 {
@@ -119,6 +150,7 @@ nxt_kernel_status_t nxt_object_unregister(
  * SET OBJECT NAME
  * ============================================================================
  */
+/* Copy at most capacity minus one bytes and force null termination. */
 nxt_kernel_status_t nxt_object_set_name(
     nxt_object_header_t *object,
     const char *name)
@@ -141,6 +173,7 @@ nxt_kernel_status_t nxt_object_set_name(
  * FIND OBJECT
  * ============================================================================
  */
+/* Perform a linear registry scan for the first matching ID. */
 nxt_object_header_t *nxt_object_find(uint32_t id)
 {
     nxt_list_node_t *node;
@@ -169,6 +202,7 @@ nxt_object_header_t *nxt_object_find(uint32_t id)
  * ============================================================================
  */
 
+/* Check magic and lifecycle before enforcing an exact type match. */
 nxt_kernel_status_t nxt_object_is_valid(
     const nxt_object_header_t *object,
           nxt_object_type_t type
@@ -197,6 +231,7 @@ nxt_kernel_status_t nxt_object_is_valid(
  * ============================================================================
  */
 
+/* Unlink the object, retain the deleted flag, and poison identifying fields. */
 nxt_kernel_status_t nxt_object_destroy(
     nxt_object_header_t *object)
 {
@@ -237,6 +272,7 @@ nxt_kernel_status_t nxt_object_destroy(
  * ============================================================================
  */
 
+/* Validate against the object's own stored type before returning its ID. */
 nxt_kernel_status_t nxt_object_get_id(
     const nxt_object_header_t *object,
     uint32_t *id_out)
@@ -257,6 +293,7 @@ nxt_kernel_status_t nxt_object_get_id(
  * SET OWNER
  * ============================================================================
  */
+/* Store owner identity directly; NULL denotes unrestricted ownership. */
 nxt_kernel_status_t nxt_object_set_owner(
     nxt_object_header_t *object,
     void *owner)
@@ -272,6 +309,7 @@ nxt_kernel_status_t nxt_object_set_owner(
  * IS OWNED BY
  * ============================================================================
  */
+/* Treat unowned objects as accessible to every candidate owner. */
 bool nxt_object_is_owned_by(
     const nxt_object_header_t *object,
     const void *owner)
@@ -292,6 +330,7 @@ bool nxt_object_is_owned_by(
  * GET FIRST OBJECT
  * ============================================================================
  */
+/* Start a linear type-filtered traversal at the registry head. */
 nxt_object_header_t *nxt_object_get_first(
     nxt_object_type_t type)
 {
@@ -321,6 +360,7 @@ nxt_object_header_t *nxt_object_get_first(
  * ============================================================================
  */
 
+/* Continue a linear type-filtered traversal after the current node. */
 nxt_object_header_t *nxt_object_get_next(
     const nxt_object_header_t *current,
     nxt_object_type_t type)
@@ -349,3 +389,7 @@ nxt_object_header_t *nxt_object_get_next(
 
     return NULL;
 }
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

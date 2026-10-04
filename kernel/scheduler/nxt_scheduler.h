@@ -1,27 +1,31 @@
 /******************************************************************************
  * @file    nxt_scheduler.h
  * @author  NxtCore-SRT
- * @brief   Scheduler interface and runtime control definitions.
+ * @date    2026-09-26
+ * @version 1.0.0
+ * @brief   Scheduler state, ready-queue, and task-transition interface.
  *
- * This header provides:
- *   - scheduler control block definitions
- *   - task queue management interfaces
- *   - scheduler lifecycle and state APIs
- *   - policy integration hooks
+ * @details
+ * Defines the single-core scheduler control block and the internal kernel APIs
+ * that maintain READY, delayed, and suspended task lists. Runnable selection is
+ * delegated to the configured policy, while this module owns task-state changes
+ * and publishes current/next TCB pointers to the Cortex-M context switch.
  *
- * Configuration:
- *   - NXT_CONFIG_MAX_PRIORITY
+ * Running tasks remain linked in their priority READY list. Higher numeric
+ * priority values are selected before lower values. A 32-bit bitmap tracks
+ * which priority lists contain runnable tasks.
  *
- * Dependencies:
- *   - nxt_tcb.h
- *   - nxt_list.h
- *   - nxt_kernel_status.h
+ * @note
+ * Most state-transition helpers do not enter a critical section themselves.
+ * Trusted kernel callers must invoke them from an already serialized context.
  *
- * Copyright:
- *   Copyright (c) 2026 NxtCore-SRT
+ * @warning
+ * NXT_CONFIG_MAX_PRIORITY must not exceed 32 because READY membership is stored
+ * in a uint32_t bitmap. TCB priorities must be validated before queue access.
  *
- * License:
- *   Project license
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
  ******************************************************************************/
 
 #ifndef NXT_SCHEDULER_H
@@ -31,9 +35,9 @@
 extern "C" {
 #endif
 
-/* ============================================================================
- * Includes
- * ========================================================================== */
+/*==============================================================================
+ *                              INCLUDES
+ *============================================================================*/
 
 #include <stddef.h>
 #include <stdint.h>
@@ -44,21 +48,22 @@ extern "C" {
 #include "nxt_list.h"
 #include "nxt_config_internal.h"
 
-/* ============================================================================
- * Configuration / Build Switches
- * ========================================================================== */
+/*==============================================================================
+ *                          PUBLIC DEFINITIONS
+ *============================================================================*/
 
 /**
  * @brief Maximum number of task priority levels.
  *
  * This value is normally supplied by nxt_config_internal.h.
+ * @warning Values above 32 are incompatible with the READY bitmap.
  */
 #ifndef NXT_CONFIG_MAX_PRIORITY
 #define NXT_CONFIG_MAX_PRIORITY    32U
 #endif
 
 /**
- * @brief Maximum number of scheduler priority levels.
+ * @brief Number of scheduler priority queues and valid priority values.
  */
 #define NXT_MAX_PRIORITY           NXT_CONFIG_MAX_PRIORITY
 
@@ -73,44 +78,32 @@ extern "C" {
  *
  * @param[in] member
  *     Name of the list-node member.
+ *
+ * @return Pointer to the containing object.
+ * @warning @p ptr must address @p member within an object of @p type.
  */
 #define NXT_CONTAINER_OF(ptr, type, member) \
     ((type *)((uint8_t *)(ptr) - offsetof(type, member)))
 
-/* ============================================================================
- * Public Types
- * ========================================================================== */
+/*==============================================================================
+ *                         PUBLIC ENUMERATIONS
+ *============================================================================*/
 
 /**
  * @brief Scheduler runtime state.
  */
 typedef enum
 {
-    /**
-     * @brief Scheduler resources have been initialized.
-     */
-    NXT_SCHEDULER_INITIALIZED = 0,
-
-    /**
-     * @brief Scheduler startup has been requested.
-     */
-    NXT_SCHEDULER_STARTED,
-
-    /**
-     * @brief Scheduler is actively scheduling tasks.
-     */
-    NXT_SCHEDULER_RUNNING,
-
-    /**
-     * @brief Scheduler has been stopped.
-     */
-    NXT_SCHEDULER_STOPPED,
+    NXT_SCHEDULER_INITIALIZED = 0, /**< Queues and policy are initialized. */
+    NXT_SCHEDULER_STARTED, /**< Reserved startup state; currently never assigned. */
+    NXT_SCHEDULER_RUNNING, /**< Initial runnable task has been selected. */
+    NXT_SCHEDULER_STOPPED, /**< Reserved stopped state; currently never assigned. */
 
 } nxt_scheduler_state_t;
 
-/* ============================================================================
- * Public Structures
- * ========================================================================== */
+/*==============================================================================
+ *                          PUBLIC STRUCTURES
+ *============================================================================*/
 
 /**
  * @brief Scheduler control block.
@@ -122,30 +115,11 @@ typedef enum
  */
 typedef struct
 {
-    /**
-     * @brief Current scheduler state.
-     */
-    nxt_scheduler_state_t state;
-
-    /**
-     * @brief Currently running task.
-     */
-    nxt_tcb_t *current_tcb;
-
-    /**
-     * @brief Pending task selected for execution.
-     */
-    nxt_tcb_t *next_tcb;
-
-    /**
-     * @brief Kernel idle task.
-     */
-    nxt_tcb_t *idle_tcb;
-
-    /**
-     * @brief Bitmap indicating priorities containing READY tasks.
-     */
-    uint32_t ready_bitmap;
+    nxt_scheduler_state_t state; /**< Scheduler lifecycle state. */
+    nxt_tcb_t *current_tcb; /**< Task treated as currently running. */
+    nxt_tcb_t *next_tcb; /**< Reserved pending selection; normally NULL. */
+    nxt_tcb_t *idle_tcb; /**< Idle-task fallback pointer; currently never assigned. */
+    uint32_t ready_bitmap; /**< Bit p is set when READY list p is nonempty. */
 
     /**
      * @brief READY task queues indexed by priority.
@@ -153,37 +127,42 @@ typedef struct
      * The queue order is significant for scheduling policies that use
      * round-robin execution.
      */
-    nxt_list_t ready_list[NXT_MAX_PRIORITY];
+    nxt_list_t ready_list[NXT_MAX_PRIORITY]; /**< Per-priority runnable queues. */
 
     /**
      * @brief Tasks waiting for a scheduler delay to expire.
      */
-    nxt_list_t delayed_list;
+    nxt_list_t delayed_list; /**< Tasks awaiting absolute wake ticks. */
 
     /**
      * @brief Suspended tasks.
      */
-    nxt_list_t suspended_list;
+    nxt_list_t suspended_list; /**< Explicitly suspended tasks. */
 
     /**
      * @brief Timeout entries associated with kernel objects.
      *
      * Object synchronization primitives may use this list for timed waits.
      */
-    nxt_list_t timeout_list;
+    nxt_list_t timeout_list; /**< Reserved scheduler timeout list; not initialized here. */
 
 } nxt_scheduler_control_t;
 
 
-/* ============================================================================
- * Public API
- * ========================================================================== */
+/*==============================================================================
+ *                      PUBLIC FUNCTION DECLARATIONS
+ *============================================================================*/
 
 /**
  * @brief Initialize the scheduler.
  *
- * Initializes scheduler resources, task queues, scheduler state,
- * and the configured scheduling policy.
+ * @details Clears the global control block, initializes every READY list plus
+ * the delayed and suspended lists, clears architecture-visible TCB pointers,
+ * enters NXT_SCHEDULER_INITIALIZED, and initializes the selected policy.
+ *
+ * @note The reserved timeout_list member is left zeroed rather than explicitly
+ * initialized. Calling this while tasks are registered discards all scheduler
+ * linkage.
  */
 void
 nxt_scheduler_init(void);
@@ -192,7 +171,12 @@ nxt_scheduler_init(void);
 /**
  * @brief Start the scheduler.
  *
- * Selects the initial runnable task and starts scheduler execution.
+ * @details Selects the initial runnable task, marks it RUNNING, publishes it as
+ * both architecture-visible current and next task, starts its CPU accounting,
+ * and changes the scheduler state to NXT_SCHEDULER_RUNNING.
+ *
+ * @note If the READY bitmap is empty, or selection and the unassigned idle
+ * fallback both return NULL, this function returns without starting.
  */
 void
 nxt_scheduler_start(void);
@@ -204,6 +188,13 @@ nxt_scheduler_start(void);
  * Invokes the configured scheduling policy and requests an architecture-
  * specific context switch when the selected task differs from the current
  * task.
+ *
+ * @details The decision and scheduler-state publication occur with interrupts
+ * masked through the kernel critical-section API. The outgoing stack is checked
+ * before PendSV is requested after leaving the critical section.
+ *
+ * @note No switch is requested when the policy returns NULL or reselects the
+ * current task.
  */
 void
 nxt_scheduler_schedule(void);
@@ -211,11 +202,8 @@ nxt_scheduler_schedule(void);
 /**
  * @brief Determine whether the scheduler is running.
  *
- * @return
- *     true if the scheduler is running.
- *
- * @return
- *     false otherwise.
+ * @retval true Scheduler state is NXT_SCHEDULER_RUNNING.
+ * @retval false Scheduler is in any other state.
  */
 bool
 nxt_scheduler_is_running(void);
@@ -232,11 +220,12 @@ nxt_scheduler_is_running(void);
  * @param[in] tcb
  *     Task control block.
  *
- * @return
- *     NXT_KERNEL_OK on success.
- *
- * @return
- *     NXT_KERNEL_INVALID_PARAM if tcb is NULL.
+ * @retval NXT_KERNEL_OK Task was appended and the policy was notified.
+ * @retval NXT_KERNEL_INVALID_PARAM @p tcb is NULL.
+ * @pre tcb->priority must be less than NXT_MAX_PRIORITY and the task must not
+ * already be linked in a READY queue.
+ * @note Reloads time_slice from time_quota and emits a TASK_CREATE trace event.
+ * @warning This function does not validate priority or synchronize access.
  */
 nxt_kernel_status_t
 nxt_scheduler_add_task(
@@ -247,18 +236,19 @@ nxt_scheduler_add_task(
 /**
  * @brief Remove a task from the scheduler.
  *
- * Removes the task from scheduler-owned queues and marks it deleted.
- *
- * Object-specific wait queues must be handled by their owning kernel object.
+ * Removes the task from a scheduler-owned list according to its state and marks
+ * it deleted. Removing the current RUNNING task invokes scheduling.
  *
  * @param[in] tcb
  *     Task control block.
  *
- * @return
- *     NXT_KERNEL_OK on success.
- *
- * @return
- *     NXT_KERNEL_INVALID_PARAM if tcb is NULL.
+ * @retval NXT_KERNEL_OK Removal processing completed.
+ * @retval NXT_KERNEL_INVALID_PARAM @p tcb is NULL.
+ * @warning BLOCKED tasks are removed through delay_node even when blocked on an
+ * object-specific wait list. The caller must first unlink all applicable object
+ * and timeout nodes. Removing the current task also clears current_tcb before
+ * scheduling, so the current implementation can publish NULL as the outgoing
+ * architecture TCB.
  */
 nxt_kernel_status_t
 nxt_scheduler_remove_task(
@@ -273,6 +263,11 @@ nxt_scheduler_remove_task(
  *
  * @param[in] tcb
  *     Task control block.
+ * @note NULL is ignored. READY and RUNNING tasks leave their READY queue;
+ * BLOCKED tasks are removed through delay_node before entering the suspended
+ * list. Suspending the current task schedules immediately.
+ * @warning The caller must ensure the task is linked in the list implied by its
+ * state and must serialize scheduler mutations.
  */
 void
 nxt_scheduler_suspend_task(
@@ -287,6 +282,8 @@ nxt_scheduler_suspend_task(
  *
  * @param[in] tcb
  *     Task control block.
+ * @note NULL and non-suspended tasks are ignored. A resumed task is appended to
+ * its READY queue and may preempt a lower-priority current task.
  */
 void
 nxt_scheduler_resume_task(
@@ -296,11 +293,8 @@ nxt_scheduler_resume_task(
 /**
  * @brief Get the currently running task.
  *
- * @return
- *     Pointer to the current task control block.
- *
- * @retval NULL
- *     No task is currently running.
+ * @return Current task control block, or NULL before start or while current-task
+ * removal is in progress.
  */
 nxt_tcb_t *
 nxt_scheduler_get_current(void);
@@ -319,6 +313,10 @@ nxt_scheduler_get_current(void);
  *
  * @param[in] wake_ticks
  *     Absolute kernel tick at which the task becomes READY.
+ * @note NULL current tasks and tasks not in RUNNING state are ignored. On
+ * success the task becomes DELAYED and scheduling is requested immediately.
+ * @warning The caller must calculate @p wake_ticks using wrapping tick
+ * arithmetic and invoke this from a serialized kernel context.
  */
 void
 nxt_scheduler_delay_current_task(
@@ -333,6 +331,10 @@ nxt_scheduler_delay_current_task(
  *
  * @param[in] cur_tick
  *     Current kernel tick.
+ * @details Expiry uses signed subtraction to tolerate uint32_t tick wrap for
+ * intervals shorter than 2^31 ticks. Each expired task is unblocked in list
+ * order; an individual wakeup can schedule immediately when it outranks the
+ * current task.
  */
 void
 nxt_scheduler_update_delays(
@@ -348,6 +350,8 @@ nxt_scheduler_update_delays(
  *
  * Object-specific synchronization primitives are responsible for placing
  * the task into their own wait queues.
+ * @note NULL current tasks and non-RUNNING current tasks are ignored. The
+ * policy is notified before scheduling is requested.
  */
 void
 nxt_scheduler_block_current(void);
@@ -360,6 +364,10 @@ nxt_scheduler_block_current(void);
  *
  * @param[in] task
  *     Task to make READY.
+ * @note NULL is ignored. This helper does not unlink any previous list node,
+ * notify the active policy, or request scheduling.
+ * @warning The caller must remove the task from its wait/delay structure and
+ * ensure it is not already READY before calling.
  */
 void
 nxt_scheduler_ready_task(
@@ -377,11 +385,9 @@ nxt_scheduler_ready_task(
  * @param[in] priority
  *     Priority whose READY queue is requested.
  *
- * @return
- *     Pointer to the READY queue.
- *
- * @retval NULL
- *     Priority is outside the configured range.
+ * @return Mutable pointer to the scheduler-owned READY queue, or NULL when
+ * @p priority is outside the configured range.
+ * @warning Direct mutation can desynchronize ready_bitmap and task states.
  */
 nxt_list_t *
 nxt_scheduler_get_ready_queue(
@@ -396,28 +402,31 @@ nxt_scheduler_get_ready_queue(
  * policy. Policy implementations may use this function when their selection
  * semantics require the highest-priority READY task.
  *
- * @return
- *     Pointer to the highest-priority READY task.
- *
- * @retval NULL
- *     No READY task exists.
+ * @return Head task from the highest numeric READY priority, or NULL when no
+ * READY task exists or its bitmap/list state is inconsistent.
  */
 nxt_tcb_t *
 nxt_scheduler_pick_highest_ready(void);
 
 
 /**
- * @brief Select next task using round robin.
+ * @brief Selects the successor in the current task's priority queue.
  *
- * @return Selected task.
+ * @details If no current task or no task at its priority is available, falls
+ * back to nxt_scheduler_pick_highest_ready(). This helper does not provide
+ * global priority-independent round robin and does not rotate list nodes.
+ * @return Selected task, or NULL when no READY task exists.
  */
 nxt_tcb_t *nxt_scheduler_pick_round_robin(void);
 
 
 /**
- * @brief Select task using priority round robin.
+ * @brief Selects a task using highest-priority round-robin ordering.
  *
- * @return Selected task.
+ * @details Scans priorities from highest to lowest. At the current priority it
+ * selects the current task's successor, wrapping to the list head; at another
+ * priority it selects the list head.
+ * @return Selected task, or NULL when no READY list contains a task.
  */
 nxt_tcb_t *nxt_scheduler_pick_priority_rr(void);
 
@@ -431,16 +440,14 @@ nxt_tcb_t *nxt_scheduler_pick_priority_rr(void);
  *
  * Decrements the current task's remaining time slice and notifies the
  * scheduling policy when the slice expires.
+ * @note A NULL current task or zero time_quota disables processing. Expiry
+ * reloads time_slice, invokes the policy callback, and schedules.
  */
 void
 nxt_scheduler_update_time_slice(void);
 
 
-/**
- * @brief Check scheduler status.
- *
- * @return true if scheduler is running.
- */
+/* Repeated declaration retained for source compatibility. */
 bool nxt_scheduler_is_running(void);
 
 
@@ -448,22 +455,24 @@ bool nxt_scheduler_is_running(void);
  * @brief Trigger context switch.
  *
  * Requests architecture specific switch.
+ * @note Implemented by the selected architecture port, not this component.
  */
 void nxt_trigger_context_switch(void);
 
 
 /**
- * @brief Task yield.
- *
- * Yeild a task upon a request
+ * @brief Declares the task-yield helper.
+ * @warning No implementation of this symbol exists in the current repository.
  */
 void nxt_task_yield(void);
 
 
 /**
- * @brief Rotate current priority task
+ * @brief Moves the current task to its READY queue tail.
  *
- * Rotate a same priority task
+ * @note Does nothing when no current task exists or the queue contains at most
+ * one node. It changes queue order but does not itself schedule.
+ * @warning The current task and its priority are assumed valid and linked.
  */
 void nxt_scheduler_rotate_current_priority(void);
 
@@ -477,3 +486,7 @@ void nxt_scheduler_rotate_current_priority(void);
 #endif
 
 #endif /* NXT_SCHEDULER_H */
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

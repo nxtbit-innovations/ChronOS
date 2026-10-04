@@ -1,9 +1,36 @@
+/******************************************************************************
+ * @file    nxt_channel_version.h.in
+ * @author  NxtCore-SRT
+ * @date    2026-09-19
+ * @version 0.1.0
+ * @brief   CMake template for NxtChannel version definitions.
+ *
+ * @details
+ * The configured header is intended to expose the module's major, minor,
+ * patch, and combined semantic-version values as preprocessor definitions.
+ *
+ * @note This is an input template; @NXT_TRANSPORT_VERSION_*@ placeholders
+ *       must be substituted before the result is included by C or C++ code.
+ *
+ * @warning The current NxtChannel CMake file defines NXT_CHANNEL_VERSION_*
+ *          variables and does not configure this template. The transport-named
+ *          placeholders therefore have no producer in this component.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
+ ******************************************************************************/
+
 #ifndef NXT_TRANSPORT_VERSION_H
 #define NXT_TRANSPORT_VERSION_H
 
+/** @brief Configured transport major version. */
 #define NXT_TRANSPORT_VERSION_MAJOR @NXT_TRANSPORT_VERSION_MAJOR@
+/** @brief Configured transport minor version. */
 #define NXT_TRANSPORT_VERSION_MINOR @NXT_TRANSPORT_VERSION_MINOR@
+/** @brief Configured transport patch version. */
 #define NXT_TRANSPORT_VERSION_PATCH @NXT_TRANSPORT_VERSION_PATCH@
+/** @brief Configured transport version string. */
 #define NXT_TRANSPORT_VERSION "@NXT_TRANSPORT_VERSION@"
 
 #endif /* NXT_TRANSPORT_VERSION_H */

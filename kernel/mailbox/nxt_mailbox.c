@@ -1,15 +1,28 @@
 /******************************************************************************
  * @file    nxt_mailbox.c
  * @author  NxtCore-SRT
+ * @date    2026-09-26
+ * @version 1.0.0
  *
- * @brief   Kernel mailbox implementation.
+ * @brief   Implements the kernel's single-slot copy mailbox.
  *
- * Features:
- *  - Static memory mailbox
- *  - Single message storage
- *  - Message overwrite
- *  - Object validation
- *  - Statistics
+ * @details
+ * Registers mailbox metadata around caller-owned storage and provides direct
+ * fixed-size copy, consume, peek, clear, state, and statistics operations.
+ * A send never blocks and replaces any unread message already in the slot.
+ *
+ * @note
+ * Timeout parameters and the initialized wait list are currently unused.
+ * No destroy/unregister operation is provided by this component.
+ *
+ * @warning
+ * State, storage, and counters are updated without a critical section. Callers
+ * must serialize concurrent access and must not use the API from an interrupt
+ * concurrently with task-context operations.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
  *
  ******************************************************************************/
 
@@ -25,6 +38,7 @@
  */
 
 
+/* Bind caller storage, reset state/statistics, and register object metadata. */
 nxt_kernel_status_t
 nxt_mailbox_create(
         nxt_mailbox_t *mailbox,
@@ -79,6 +93,7 @@ nxt_mailbox_create(
  * Send Message
  * ==========================================================================
  */
+/* Ignore timeout and overwrite the single stored message when already full. */
 nxt_kernel_status_t
 nxt_mailbox_send(
         nxt_mailbox_t *mailbox,
@@ -124,6 +139,7 @@ nxt_mailbox_send(
  * Receive Message
  * ==========================================================================
  */
+/* Ignore timeout, fail immediately when empty, or copy and consume the slot. */
 nxt_kernel_status_t
 nxt_mailbox_receive(
         nxt_mailbox_t *mailbox,
@@ -167,6 +183,7 @@ nxt_mailbox_receive(
  * Peek
  * ==========================================================================
  */
+/* Copy the slot without validation, consumption, or statistics updates. */
 nxt_kernel_status_t
 nxt_mailbox_peek(
         nxt_mailbox_t *mailbox,
@@ -191,6 +208,7 @@ nxt_mailbox_peek(
  * Clear
  * ==========================================================================
  */
+/* Empty the slot and erase exactly the configured storage size. */
 nxt_kernel_status_t
 nxt_mailbox_clear(
         nxt_mailbox_t *mailbox)
@@ -212,6 +230,7 @@ nxt_mailbox_clear(
  * ==========================================================================
  */
 
+/* Return EMPTY for NULL; otherwise expose state without object validation. */
 nxt_mailbox_state_t
 nxt_mailbox_get_state(
         const nxt_mailbox_t *mailbox)
@@ -230,6 +249,7 @@ nxt_mailbox_get_state(
  * ==========================================================================
  */
 
+/* Expose internal counters directly for the lifetime of the mailbox object. */
 const nxt_mailbox_stats_t *
 nxt_mailbox_get_stats(
         const nxt_mailbox_t *mailbox)
@@ -241,3 +261,7 @@ nxt_mailbox_get_stats(
 
     return &mailbox->stats;
 }
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

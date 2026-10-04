@@ -1,3 +1,27 @@
+/******************************************************************************
+ * @file    nxt_priority.h
+ * @author  NxtCore-SRT
+ * @date    2026-09-26
+ * @version 1.0.0
+ * @brief   Task-priority types, named levels, and validation helper.
+ *
+ * @details
+ * Higher numeric values represent higher scheduling priority. Equal-priority
+ * scheduling behavior is selected by the configured scheduler policy.
+ *
+ * @note
+ * The named levels span 0 through 7, while actual validity is determined by
+ * NXT_MAX_PRIORITY from the scheduler configuration.
+ *
+ * @warning
+ * NXT_PRIORITY_IS_VALID() evaluates its argument once but requires
+ * NXT_MAX_PRIORITY to be visible at the expansion site.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
+ ******************************************************************************/
+
 #ifndef NXT_PRIORITY_H
 #define NXT_PRIORITY_H
 
@@ -18,8 +42,7 @@ extern "C" {
  * --------------
  * - Higher numerical values represent higher priorities.
  * - Lower numerical values represent lower priorities.
- * - Tasks with the same priority are scheduled using
- *   Round-Robin time slicing.
+ * - Equal-priority scheduling depends on the configured policy.
  *
  * Priority Range
  * --------------
@@ -71,10 +94,10 @@ typedef enum
 /**
  * @brief Returns true if the priority value is valid.
  *
- * @param priority Priority value to validate.
+ * @param[in] priority Priority value to validate.
  *
- * @return true if valid.
- * @return false if outside the supported range.
+ * @retval true @p priority is below NXT_MAX_PRIORITY.
+ * @retval false @p priority is outside the configured range.
  */
 #define NXT_PRIORITY_IS_VALID(priority) \
     ((priority) < NXT_MAX_PRIORITY)
@@ -84,3 +107,7 @@ typedef enum
 #endif
 
 #endif /* NXT_PRIORITY_H */
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

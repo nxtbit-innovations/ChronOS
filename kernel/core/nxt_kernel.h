@@ -1,3 +1,28 @@
+/******************************************************************************
+ * @file    nxt_kernel.h
+ * @author  NxtCore-SRT
+ * @date    2026-09-26
+ * @version 1.0.0
+ * @brief   Privileged kernel lifecycle and syscall-handler interface.
+ *
+ * @details
+ * Declares kernel initialization, scheduler launch, system-tick processing,
+ * critical-section control, state queries, and the internal handlers selected
+ * by the syscall dispatch table for tasks, mutexes, timers, and event flags.
+ *
+ * @note
+ * Syscall handlers interpret nxt_syscall_req_t argument slots according to the
+ * operation and may write results back through req->value.
+ *
+ * @warning
+ * This is not an application API. Callers must enter through the validated
+ * syscall layer unless they are trusted privileged kernel code.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
+ ******************************************************************************/
+
 #ifndef NXT_KERNEL_H
 #define NXT_KERNEL_H
 
@@ -46,12 +71,13 @@ extern "C" {
 /* ============================================================================
  * KERNEL STATE
  * ============================================================================ */
+/** @brief Kernel lifecycle state. */
 typedef enum
 {
-    NXT_KERNEL_INITIALIZED = 0,
-    NXT_KERNEL_STARTED,
-    NXT_KERNEL_RUNNING,
-    NXT_KERNEL_STOPPED,
+    NXT_KERNEL_INITIALIZED = 0, /**< Subsystems initialized; bootstrap pending. */
+    NXT_KERNEL_STARTED, /**< Bootstrap syscall has been entered. */
+    NXT_KERNEL_RUNNING, /**< First syscall transition marked normal operation. */
+    NXT_KERNEL_STOPPED, /**< Initial or stopped state. */
 } nxt_kernel_state_t;
 
 /* =========================================================
@@ -59,25 +85,20 @@ typedef enum
  * ========================================================= */
 
 /**
- * @brief Initialize kernel subsystems
+ * @brief Initializes kernel subsystems and creates the idle task.
  *
- * Initializes:
- * - task lists
- * - scheduler state
- * - system control flags
+ * Initializes the scheduler, timeout manager, CPU statistics, port, and
+ * optional tracing, then sets INITIALIZED before creating the idle task.
+ *
+ * @note The object registry is not explicitly initialized here.
  */
 void nxt_kernel_init(void);
 
 /**
- * @brief Start kernel scheduler and first task
+ * @brief Starts bootstrap and transfers control to the first scheduled task.
  *
- * This function:
- * - selects first task
- * - sets up CPU context
- * - enters thread mode
- *
- * WARNING:
- * This function does NOT return.
+ * @warning Requires the INITIALIZED state and must not return. An invalid state
+ *          or unexpected bootstrap return causes a kernel panic.
  */
 void nxt_kernel_start(void);
 
@@ -90,48 +111,57 @@ void nxt_kernel_start(void);
  */
 
 /**
- * @brief Handle task creation syscall
- *
- * Extracts parameters from syscall request and creates task.
- *
- * @param req Syscall request structure
- * @return Kernel execution status
+ * @brief Handles a task-creation syscall request.
+ * @param[in,out] req Valid request whose args.a points to
+ *                    nxt_task_create_params_t.
+ * @retval NXT_KERNEL_INVALID_PARAM Required request, parameter, entry, stack,
+ *                                  or TCB pointer is NULL.
+ * @retval NXT_KERNEL_DENIED Request magic is invalid.
+ * @return Status returned by __nxt_internal_task_create().
+ * @note The local privilege-policy helper is currently not enforced.
  */
 nxt_kernel_status_t nxt_kernel_task_create(nxt_syscall_req_t *req);
 
 /**
- * @brief Delete a suspended task
- *
- * Removes task from scheduler and frees resources.
+ * @brief Handles task deletion, which is currently unsupported.
+ * @param[in,out] req Ignored request pointer.
+ * @retval NXT_KERNEL_UNSUPPORTED Always.
  */
 nxt_kernel_status_t nxt_kernel_task_delete(nxt_syscall_req_t *req);
 
 /**
- * @brief Suspend a task (manual stop)
- *
- * Task is removed from scheduling until resumed.
+ * @brief Suspends the task referenced by req->args.a.
+ * @param[in,out] req Request containing an nxt_tcb_t pointer in args.a.
+ * @retval NXT_KERNEL_INVALID_PARAM @p req is NULL.
+ * @return Object-validation error or NXT_KERNEL_OK after scheduler suspension.
+ * @warning A NULL args.a value is dereferenced before it can be validated.
  */
 nxt_kernel_status_t nxt_kernel_task_suspend(nxt_syscall_req_t *req);
 
 /**
- * @brief Resume a suspended task
- *
- * Moves task back to READY state.
+ * @brief Resumes the task referenced by req->args.a.
+ * @param[in,out] req Request containing an nxt_tcb_t pointer in args.a.
+ * @retval NXT_KERNEL_INVALID_PARAM @p req is NULL.
+ * @return Object-validation error or NXT_KERNEL_OK after scheduler resumption.
+ * @warning A NULL args.a value is dereferenced before it can be validated.
  */
 nxt_kernel_status_t nxt_kernel_task_resume(nxt_syscall_req_t *req);
 
 /**
- * @brief Yield current task execution
- *
- * Forces scheduler to switch to next ready task.
+ * @brief Handles a yield request.
+ * @param[in,out] req Ignored request pointer.
+ * @retval NXT_KERNEL_SYSBLOCK Always.
+ * @note The current implementation reads CPU registers for diagnostics but
+ *       does not invoke the scheduler directly.
  */
 nxt_kernel_status_t nxt_kernel_task_yield(nxt_syscall_req_t *req);
 
 /**
- * @brief Block current task for given ticks
- *
- * Moves task from RUNNING → BLOCKED state.
- * Scheduler will re-activate after timeout.
+ * @brief Delays the current task by the tick count in req->args.a.
+ * @param[in,out] req Request containing the relative delay in args.a.
+ * @retval NXT_KERNEL_INVALID_PARAM @p req is NULL.
+ * @retval NXT_KERNEL_OK Zero delay or successful scheduler delay request.
+ * @warning The current scheduler task is assumed non-NULL.
  */
 nxt_kernel_status_t nxt_kernel_task_delay(nxt_syscall_req_t *req);
 
@@ -139,26 +169,35 @@ nxt_kernel_status_t nxt_kernel_task_delay(nxt_syscall_req_t *req);
  * Mutex
  * ========================================================= */
 /**
- * @brief Create and initialize a mutex object.
- *
- * Initializes the supplied mutex object 
- * and prepares it for use.
+ * @brief Creates the mutex referenced by req->args.a.
+ * @param[in,out] req Request containing an nxt_mutex_t pointer in args.a.
+ * @retval NXT_KERNEL_NULL_PTR @p req is NULL.
+ * @retval NXT_KERNEL_BAD_MAGIC Request magic is invalid.
+ * @retval NXT_KERNEL_INVALID_PARAM Mutex pointer is NULL.
+ * @return Status returned by __nxt_internal_mutex_init().
  */
 nxt_kernel_status_t nxt_kernel_mutex_create(nxt_syscall_req_t *req);
 
 /**
- * @brief Acquire ownership of a mutex.
- *
- * If the mutex is unlocked, ownership 
- * is assigned to the calling task.
+ * @brief Locks a mutex using the timeout in req->args.b.
+ * @param[in,out] req Request with mutex in args.a and timeout in args.b.
+ * @retval NXT_KERNEL_NULL_PTR @p req is NULL.
+ * @retval NXT_KERNEL_BAD_MAGIC Request magic is invalid.
+ * @retval NXT_KERNEL_INVALID_PARAM Mutex pointer is NULL.
+ * @retval NXT_KERNEL_INVALID_CONTEXT No current task exists.
+ * @return Status returned by __nxt_internal_mutex_lock().
+ * @note Stores @p req in the current task's pending_syscall field before the
+ *       internal lock attempt, including attempts that do not block.
  */
 nxt_kernel_status_t nxt_kernel_mutex_lock(nxt_syscall_req_t *req);
 
 /**
- * @brief Release a mutex.
- *
- * Releases ownership of the specified mutex. 
- * If other tasks are waiting,
+ * @brief Unlocks the mutex referenced by req->args.a.
+ * @param[in,out] req Request containing an nxt_mutex_t pointer in args.a.
+ * @retval NXT_KERNEL_NULL_PTR @p req is NULL.
+ * @retval NXT_KERNEL_BAD_MAGIC Request magic is invalid.
+ * @retval NXT_KERNEL_INVALID_PARAM Mutex pointer is NULL.
+ * @return Status returned by __nxt_internal_mutex_unlock().
  */
 nxt_kernel_status_t nxt_kernel_mutex_unlock(nxt_syscall_req_t *req);
 
@@ -166,67 +205,74 @@ nxt_kernel_status_t nxt_kernel_mutex_unlock(nxt_syscall_req_t *req);
  * Software Timer
  * ========================================================= */
 /**
- * @brief Create a software timer.
- *
- * Creates and initializes a software timer object.
- * The timer remains in the stopped state until started.
+ * @brief Creates a software timer from parameters referenced by req->args.a.
+ * @param[in,out] req Request pointing to nxt_timer_create_params_t.
+ * @retval NXT_KERNEL_INVALID_PARAM A required pointer is NULL.
+ * @retval NXT_KERNEL_DENIED Request magic is invalid.
+ * @return Status returned by __nxt_internal_timer_create().
  */
 nxt_kernel_status_t nxt_kernel_timer_create(nxt_syscall_req_t *req);
 
 /**
- * @brief Delete a software timer.
- *
- * Stops the timer if it is currently running and
- * releases all kernel resources associated with it.
+ * @brief Deletes the timer referenced by req->args.a.
+ * @param[in,out] req Request containing an nxt_timer_t pointer in args.a.
+ * @retval NXT_KERNEL_INVALID_PARAM A required pointer is NULL.
+ * @retval NXT_KERNEL_DENIED Request magic is invalid.
+ * @return Status returned by __nxt_internal_timer_delete().
  */
 nxt_kernel_status_t nxt_kernel_timer_delete(nxt_syscall_req_t *req);
 
 /**
- * @brief Start a software timer.
- *
- * Starts a previously created timer. The timer begins
- * counting from its configured period.
+ * @brief Starts the timer referenced by req->args.a.
+ * @param[in,out] req Request containing an nxt_timer_t pointer in args.a.
+ * @retval NXT_KERNEL_INVALID_PARAM A required pointer is NULL.
+ * @retval NXT_KERNEL_DENIED Request magic is invalid.
+ * @return Status returned by __nxt_internal_timer_start().
  */
 nxt_kernel_status_t nxt_kernel_timer_start(nxt_syscall_req_t *req);
 
 /**
- * @brief Restart a software timer.
- *
- * Stops the timer if it is active and restarts it
- * using its configured period.
+ * @brief Restarts the timer referenced by req->args.a.
+ * @param[in,out] req Request containing an nxt_timer_t pointer in args.a.
+ * @retval NXT_KERNEL_INVALID_PARAM A required pointer is NULL.
+ * @retval NXT_KERNEL_DENIED Request magic is invalid.
+ * @return Status returned by __nxt_internal_timer_restart().
  */
 nxt_kernel_status_t nxt_kernel_timer_restart(nxt_syscall_req_t *req);
 
 /**
- * @brief Stop a software timer.
- *
- * Stops a running timer without deleting the timer object.
- * The timer may be started again later.
+ * @brief Stops the timer referenced by req->args.a.
+ * @param[in,out] req Request containing an nxt_timer_t pointer in args.a.
+ * @retval NXT_KERNEL_INVALID_PARAM A required pointer is NULL.
+ * @retval NXT_KERNEL_DENIED Request magic is invalid.
+ * @return Status returned by __nxt_internal_timer_stop().
  */
 nxt_kernel_status_t nxt_kernel_timer_stop(nxt_syscall_req_t *req);
 
 /**
- * @brief Change the timer period.
- *
- * Updates the timer expiration period. If the timer is
- * currently running, the new period takes effect according
- * to the implementation policy.
+ * @brief Changes a timer's period to req->args.b.
+ * @param[in,out] req Request with timer in args.a and new period in args.b.
+ * @retval NXT_KERNEL_INVALID_PARAM A required pointer is NULL.
+ * @retval NXT_KERNEL_DENIED Request magic is invalid.
+ * @return Status returned by __nxt_internal_timer_change_period().
  */
 nxt_kernel_status_t nxt_kernel_timer_change_period(nxt_syscall_req_t *req);
 
 /**
- * @brief Retrieve the current timer state.
- *
- * Returns the current state of the specified timer,
- * such as running or stopped.
+ * @brief Writes a timer's current state to req->value.
+ * @param[in,out] req Request containing an nxt_timer_t pointer in args.a.
+ * @retval NXT_KERNEL_OK State written.
+ * @retval NXT_KERNEL_INVALID_PARAM A required pointer is NULL.
+ * @retval NXT_KERNEL_DENIED Request magic is invalid.
  */
 nxt_kernel_status_t nxt_kernel_timer_get_status(nxt_syscall_req_t *req);
 
 /**
- * @brief Retrieve the remaining timer duration.
- *
- * Returns the number of ticks remaining until the timer
- * expires. If the timer is stopped, zero is returned.
+ * @brief Writes a timer's remaining tick count to req->value.
+ * @param[in,out] req Request containing an nxt_timer_t pointer in args.a.
+ * @retval NXT_KERNEL_OK Remaining count written.
+ * @retval NXT_KERNEL_INVALID_PARAM A required pointer is NULL.
+ * @retval NXT_KERNEL_DENIED Request magic is invalid.
  */
 nxt_kernel_status_t nxt_kernel_timer_get_remaining(nxt_syscall_req_t *req);
 
@@ -236,64 +282,70 @@ nxt_kernel_status_t nxt_kernel_timer_get_remaining(nxt_syscall_req_t *req);
  * ========================================================= */
 
 /**
- * @brief Create an event flags object.
- *
- * Creates and initializes an event flags object.
- * All event bits are initially cleared.
+ * @brief Creates the event-flags object referenced by req->args.a.
+ * @param[in,out] req Request containing an nxt_event_flags_t pointer.
+ * @retval NXT_KERNEL_INVALID_PARAM A required pointer is NULL.
+ * @retval NXT_KERNEL_DENIED Request magic is invalid.
+ * @return Status returned by __nxt_internal_event_flags_init().
  */
 nxt_kernel_status_t nxt_kernel_event_flags_create(nxt_syscall_req_t *req);
 
 /**
- * @brief Delete an event flags object.
- *
- * Deletes the specified event flags object.
- * Any tasks waiting on the object are released according
- * to the kernel deletion policy.
+ * @brief Deletes the event-flags object referenced by req->args.a.
+ * @param[in,out] req Request containing an nxt_event_flags_t pointer.
+ * @retval NXT_KERNEL_INVALID_PARAM A required pointer is NULL.
+ * @retval NXT_KERNEL_DENIED Request magic is invalid.
+ * @return Status returned by __nxt_internal_event_flags_delete().
  */
 nxt_kernel_status_t nxt_kernel_event_flags_delete(nxt_syscall_req_t *req);
 
 /**
- * @brief Set one or more event flags.
- *
- * Sets the specified event bits. Any tasks waiting on
- * the event flags object are evaluated and awakened if
- * their wait conditions are satisfied.
+ * @brief Sets bits from req->args.b on the event object in req->args.a.
+ * @param[in,out] req Request containing the event pointer and bit mask.
+ * @retval NXT_KERNEL_INVALID_PARAM A required pointer is NULL.
+ * @retval NXT_KERNEL_DENIED Request magic is invalid.
+ * @return Status returned by __nxt_internal_event_flags_set().
  */
 nxt_kernel_status_t nxt_kernel_event_flags_set(nxt_syscall_req_t *req);
 
 /**
- * @brief Clear one or more event flags.
- *
- * Clears the specified event bits without affecting
- * any other bits in the event flags object.
+ * @brief Clears bits from req->args.b on the event object in req->args.a.
+ * @param[in,out] req Request containing the event pointer and bit mask.
+ * @retval NXT_KERNEL_INVALID_PARAM A required pointer is NULL.
+ * @retval NXT_KERNEL_DENIED Request magic is invalid.
+ * @return Status returned by __nxt_internal_event_flags_clear().
  */
 nxt_kernel_status_t nxt_kernel_event_flags_clear(nxt_syscall_req_t *req);
 
 /**
- * @brief Wait for event flags.
- *
- * Blocks the calling task until the requested event
- * condition is satisfied or the specified timeout expires.
- *
- * The wait condition may be configured as WAIT_ANY or
- * WAIT_ALL depending on the supplied options.
+ * @brief Waits for event flags using request arguments a through d.
+ * @param[in,out] req Request containing event, mask, option, and timeout.
+ * @retval NXT_KERNEL_INVALID_PARAM A required pointer is NULL.
+ * @retval NXT_KERNEL_INVALID_CONTEXT No current task exists.
+ * @retval NXT_KERNEL_DENIED Request magic is invalid.
+ * @return Status returned by __nxt_internal_event_flags_wait().
+ * @note The current task retains @p req in pending_syscall for blocking
+ *       completion and wakeup processing.
  */
 nxt_kernel_status_t nxt_kernel_event_flags_wait(nxt_syscall_req_t *req);
 
 /**
- * @brief Retrieve the current event flags value.
- *
- * Returns the current event bit mask without modifying
- * the event flags object.
+ * @brief Writes the current event bit mask to req->value.
+ * @param[in,out] req Request containing the event pointer in args.a.
+ * @retval NXT_KERNEL_INVALID_PARAM A required pointer is NULL.
+ * @retval NXT_KERNEL_DENIED Request magic is invalid.
+ * @return Status returned by __nxt_internal_event_flags_get(); req->value is
+ *         modified only on success.
  */
 nxt_kernel_status_t nxt_kernel_event_flags_get(nxt_syscall_req_t *req);
 
 /**
- * @brief Retrieve the current event flags state.
- *
- * Returns implementation-specific information about
- * the event flags object, such as current flags and
- * object status.
+ * @brief Copies the event object's flags field directly to req->value.
+ * @param[in,out] req Request containing the event pointer in args.a.
+ * @retval NXT_KERNEL_OK Field copied.
+ * @retval NXT_KERNEL_INVALID_PARAM A required pointer is NULL.
+ * @retval NXT_KERNEL_DENIED Request magic is invalid.
+ * @note This does not invoke the event-flags query helper.
  */
 nxt_kernel_status_t nxt_kernel_event_flags_get_status(nxt_syscall_req_t *req);
 
@@ -301,9 +353,9 @@ nxt_kernel_status_t nxt_kernel_event_flags_get_status(nxt_syscall_req_t *req);
  * DEFAULT CALL
  * ========================================================= */
 /**
- * @brief Kernel default function
- *
- * @return kernel not implemented
+ * @brief Handles an unimplemented syscall table entry.
+ * @param[in,out] req Ignored request pointer.
+ * @retval NXT_KERNEL_UNSUPPORTED Always.
  */
 nxt_kernel_status_t nxt_kernel_default(nxt_syscall_req_t *req);
 
@@ -313,13 +365,14 @@ nxt_kernel_status_t nxt_kernel_default(nxt_syscall_req_t *req);
  * ========================================================= */
 
 /**
- * @brief SysTick handler hook
+ * @brief Advances kernel time and all tick-driven subsystems.
  *
- * Called from interrupt handler.
- * Used for:
- * - time slicing
- * - delay counters
- * - scheduler tick updates
+ * Enters a critical section, increments the wrapping 32-bit tick, updates the
+ * scheduling policy, delayed tasks, time slicing, and timeouts, and optionally
+ * records a periodic trace event before restoring interrupt state.
+ *
+ * @warning Intended for the system-tick interrupt path. Its callees must obey
+ *          interrupt-context restrictions.
  */
 void nxt_kernel_tick(void);
 
@@ -341,20 +394,18 @@ void nxt_kernel_tick(void);
  */
 
 /**
- * @brief Enter critical section
- *
- * Disables interrupts (or raises priority mask).
- *
- * @return previous interrupt state (restore value)
+ * @brief Disables maskable interrupts and enters a nested critical section.
+ * @return PRIMASK value observed before interrupts were disabled.
+ * @note Pass the returned value to the matching nxt_kernel_exit_critical().
  */
 uint32_t nxt_kernel_enter_critical(void);
 
 /**
- * @brief Exit critical section
- *
- * Restores previous interrupt state.
- *
- * @param state value returned from enter_critical()
+ * @brief Leaves a nested critical section and conditionally restores PRIMASK.
+ * @param[in] state Value returned by the matching critical-section entry.
+ * @note PRIMASK is restored only when the global nesting count reaches zero.
+ * @warning Calling without a matching entry underflows the nesting counter and
+ *          can leave interrupts disabled indefinitely.
  */
 void nxt_kernel_exit_critical(uint32_t state);
 
@@ -362,23 +413,20 @@ void nxt_kernel_exit_critical(uint32_t state);
  * KERNEL STATE CONTROL
  * ========================================================= */
 
-/**
- * @brief Set kernel running flag
- */
+/** @brief Sets the global lifecycle state to NXT_KERNEL_RUNNING. */
 void nxt_kernel_set_running(void);
 
 /**
- * @brief Get kernel state
- *
- * @return Current kernel state
+ * @brief Gets the current kernel lifecycle state.
+ * @return Current value of nxt_kernel_state_t.
  */
 
 nxt_kernel_state_t nxt_kernel_get_state(void);
 
 /**
- * @brief Get kernal tick
- *
- * @return current kernel tick
+ * @brief Gets the wrapping kernel tick counter.
+ * @return Current 32-bit tick value.
+ * @note The read is not enclosed in a critical section.
  */
 uint32_t nxt_kernel_get_tick(void);
 
@@ -388,3 +436,7 @@ uint32_t nxt_kernel_get_tick(void);
 #endif
 
 #endif /* NXT_KERNEL_H */
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

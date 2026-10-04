@@ -1,20 +1,27 @@
 /******************************************************************************
  * @file    nxt_policy_fixed_priority.c
  * @author  NxtCore-SRT
+ * @date    2026-09-26
+ * @version 1.0.0
  * @brief   Fixed-priority scheduler policy implementation.
  *
  * @details
  * This policy selects the highest-priority ready task and keeps the scheduler
  * core responsible for queue management and task state transitions.
  *
- * Responsibilities:
- *   - select the runnable task from the highest ready priority
- *   - provide task lifecycle callbacks for the active policy
- *   - define the fixed-priority policy operation table
+ * The policy owns no private state and leaves all lifecycle notifications and
+ * timing callbacks as no-ops. It always selects the head task at the highest
+ * numeric READY priority and never rotates equal-priority tasks.
  *
- * Design notes:
- *   - fixed priority does not perform time-slice rotation
- *   - equal-priority tasks are handled by the scheduler queue ordering
+ * @note This file emits code only when CONFIG_NXT_SCHEDULER_POLICY selects
+ * NXT_SCHED_POLICY_FIXED_PRIORITY.
+ *
+ * @warning Equal-priority tasks behind the queue head do not run until earlier
+ * tasks block, suspend, or are removed.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
  ******************************************************************************/
 
 #include "nxt_scheduler_policy.h"
@@ -55,6 +62,7 @@ static void nxt_policy_fixed_priority_time_slice_expired(void);
  *
  */
 
+/** @brief Performs no initialization because this policy has no private state. */
 static void nxt_policy_fixed_priority_init(void)
 {
     /*
@@ -89,6 +97,10 @@ static void nxt_policy_fixed_priority_init(void)
  *
  */
 
+/**
+ * @brief Selects the head of the highest-priority READY queue.
+ * @return Selected task, or NULL when no READY task exists.
+ */
 static nxt_tcb_t *nxt_policy_fixed_priority_select_next(void)
 {
     return nxt_scheduler_pick_highest_ready();
@@ -110,6 +122,10 @@ static nxt_tcb_t *nxt_policy_fixed_priority_select_next(void)
  *
  */
 
+/**
+ * @brief Accepts a READY notification without maintaining policy state.
+ * @param[in] task Ignored task pointer.
+ */
 static void nxt_policy_fixed_priority_task_ready(nxt_tcb_t *task)
 {
     /*
@@ -137,6 +153,10 @@ static void nxt_policy_fixed_priority_task_ready(nxt_tcb_t *task)
  *
  */
 
+/**
+ * @brief Accepts a BLOCKED notification without maintaining policy state.
+ * @param[in] task Ignored task pointer.
+ */
 static void nxt_policy_fixed_priority_task_block(nxt_tcb_t *task)
 {
     /*
@@ -158,6 +178,10 @@ static void nxt_policy_fixed_priority_task_block(nxt_tcb_t *task)
  *
  */
 
+/**
+ * @brief Accepts a removal notification without maintaining policy state.
+ * @param[in] task Ignored task pointer.
+ */
 static void nxt_policy_fixed_priority_task_remove(nxt_tcb_t *task)
 {
     /*
@@ -184,6 +208,7 @@ static void nxt_policy_fixed_priority_task_remove(nxt_tcb_t *task)
  *
  */
 
+/** @brief Performs no per-tick policy processing. */
 static void nxt_policy_fixed_priority_tick(void)
 {
 }
@@ -199,6 +224,7 @@ static void nxt_policy_fixed_priority_tick(void)
  *
  */
 
+/** @brief Ignores time-slice expiry; fixed priority does not rotate tasks. */
 static void nxt_policy_fixed_priority_time_slice_expired(void)
 {
     /*
@@ -214,6 +240,7 @@ static void nxt_policy_fixed_priority_time_slice_expired(void)
  * This object is registered with the scheduler core.
  */
 
+/** @brief Fixed-priority callback table selected by the policy dispatcher. */
 const nxt_scheduler_policy_ops_t
 nxt_policy_fixed_priority =
 {
@@ -234,3 +261,7 @@ nxt_policy_fixed_priority =
 };
 
 #endif
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

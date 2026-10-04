@@ -1,14 +1,26 @@
 /****************************************************************************
  * @file    test_scheduler.c
  * @author  NxtCore-SRT
+ * @date    2026-09-19
+ * @version 1.0.0
  *
  * @brief   Scheduler kernel tests.
  *
- * Tests:
- *  - Ready queue priority selection
- *  - Priority Round Robin fairness
- *  - Delay wakeup behavior
- *  - Suspend/resume scheduling
+ * @details
+ * Exercises highest-ready selection, higher-priority execution, equal-priority
+ * progress, delayed wakeup, and task suspension and resumption.
+ *
+ * @note
+ * Worker tasks use the nxtTest task pool and mark themselves finished before
+ * entering the pool's permanent idle loop.
+ *
+ * @warning
+ * Polling and nxt_test_task_wait_all() have no timeout. The pool reset used by
+ * setup clears bookkeeping but does not delete previously created kernel tasks.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
  *
  ****************************************************************************/
 
@@ -38,6 +50,10 @@ static volatile uint32_t scheduler_rr_count_b;
 static volatile uint32_t scheduler_delay_count;
 static volatile uint32_t scheduler_suspend_count;
 
+/**
+ * @brief Records execution of the lower-priority worker and marks it finished.
+ * @param[in] arg Unused task argument.
+ */
 static void scheduler_priority_low_task(void *arg)
 {
     (void)arg;
@@ -48,6 +64,10 @@ static void scheduler_priority_low_task(void *arg)
     nxt_test_task_idle();
 }
 
+/**
+ * @brief Records execution of the higher-priority worker and marks it finished.
+ * @param[in] arg Unused task argument.
+ */
 static void scheduler_priority_high_task(void *arg)
 {
     (void)arg;
@@ -58,6 +78,10 @@ static void scheduler_priority_high_task(void *arg)
     nxt_test_task_idle();
 }
 
+/**
+ * @brief Performs the first equal-priority progress loop.
+ * @param[in] arg Unused task argument.
+ */
 static void scheduler_rr_task_a(void *arg)
 {
     (void)arg;
@@ -72,6 +96,10 @@ static void scheduler_rr_task_a(void *arg)
     nxt_test_task_idle();
 }
 
+/**
+ * @brief Performs the second equal-priority progress loop.
+ * @param[in] arg Unused task argument.
+ */
 static void scheduler_rr_task_b(void *arg)
 {
     (void)arg;
@@ -86,6 +114,10 @@ static void scheduler_rr_task_b(void *arg)
     nxt_test_task_idle();
 }
 
+/**
+ * @brief Delays before recording wakeup and marking the worker finished.
+ * @param[in] arg Unused task argument.
+ */
 static void scheduler_delay_task(void *arg)
 {
     (void)arg;
@@ -96,6 +128,10 @@ static void scheduler_delay_task(void *arg)
     nxt_test_task_idle();
 }
 
+/**
+ * @brief Records execution after the test permits this worker to run.
+ * @param[in] arg Unused task argument.
+ */
 static void scheduler_suspend_task(void *arg)
 {
     (void)arg;
@@ -105,6 +141,7 @@ static void scheduler_suspend_task(void *arg)
     nxt_test_task_idle();
 }
 
+/** @brief Resets task-pool bookkeeping and all scheduler observation counters. */
 static void scheduler_test_setup(void)
 {
     nxt_test_task_reset();
@@ -117,6 +154,7 @@ static void scheduler_test_setup(void)
     scheduler_suspend_count = 0;
 }
 
+/** @brief Verifies highest-ready selection favors the higher priority value. */
 static void scheduler_test_basic(void)
 {
     nxt_kernel_status_t status;
@@ -141,6 +179,7 @@ static void scheduler_test_basic(void)
     NXT_TEST_ASSERT(selected->priority == SCHEDULER_TEST_TASK_PRIORITY_HIGH);
 }
 
+/** @brief Verifies the high-priority worker runs before the low-priority worker. */
 static void scheduler_test_preemption(void)
 {
     nxt_kernel_status_t status;
@@ -171,6 +210,7 @@ static void scheduler_test_preemption(void)
     NXT_TEST_ASSERT(scheduler_low_count == 1);
 }
 
+/** @brief Verifies two equal-priority workers both progress with limited skew. */
 static void scheduler_test_priority_round_robin(void)
 {
     nxt_kernel_status_t status;
@@ -207,6 +247,7 @@ static void scheduler_test_priority_round_robin(void)
     nxt_test_task_wait_all();
 }
 
+/** @brief Verifies a delayed worker wakes and completes. */
 static void scheduler_test_delay_wakeup(void)
 {
     nxt_kernel_status_t status;
@@ -222,6 +263,7 @@ static void scheduler_test_delay_wakeup(void)
     NXT_TEST_ASSERT(scheduler_delay_count == 1);
 }
 
+/** @brief Verifies a suspended task does not run until it is resumed. */
 static void scheduler_test_suspend_resume(void)
 {
     nxt_kernel_status_t status;
@@ -250,10 +292,12 @@ static void scheduler_test_suspend_resume(void)
     NXT_TEST_ASSERT(scheduler_suspend_count == 1);
 }
 
+/** @brief Performs no task cleanup. */
 static void scheduler_test_teardown(void)
 {
 }
 
+/** @brief Test descriptor for highest-ready selection. */
 NXT_TEST_DEFINE(test_scheduler_basic)
 =
 {
@@ -264,6 +308,7 @@ NXT_TEST_DEFINE(test_scheduler_basic)
     .teardown = scheduler_test_teardown
 };
 
+/** @brief Test descriptor for higher-priority execution ordering. */
 NXT_TEST_DEFINE(test_scheduler_preemption)
 =
 {
@@ -274,6 +319,7 @@ NXT_TEST_DEFINE(test_scheduler_preemption)
     .teardown = scheduler_test_teardown
 };
 
+/** @brief Test descriptor for equal-priority progress. */
 NXT_TEST_DEFINE(test_scheduler_priority_rr)
 =
 {
@@ -284,6 +330,7 @@ NXT_TEST_DEFINE(test_scheduler_priority_rr)
     .teardown = scheduler_test_teardown
 };
 
+/** @brief Test descriptor for delayed wakeup. */
 NXT_TEST_DEFINE(test_scheduler_delay_wakeup)
 =
 {
@@ -294,6 +341,7 @@ NXT_TEST_DEFINE(test_scheduler_delay_wakeup)
     .teardown = scheduler_test_teardown
 };
 
+/** @brief Test descriptor for suspend/resume behavior. */
 NXT_TEST_DEFINE(test_scheduler_suspend_resume)
 =
 {
@@ -304,6 +352,7 @@ NXT_TEST_DEFINE(test_scheduler_suspend_resume)
     .teardown = scheduler_test_teardown
 };
 
+/** @brief Registers all scheduler test descriptors with the test framework. */
 void nxt_test_scheduler_register(void)
 {
     NXT_REGISTER_TEST(test_scheduler_basic);
@@ -312,3 +361,7 @@ void nxt_test_scheduler_register(void)
     NXT_REGISTER_TEST(test_scheduler_delay_wakeup);
     NXT_REGISTER_TEST(test_scheduler_suspend_resume);
 }
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

@@ -1,6 +1,6 @@
-/**
+/*
  * ============================================================================
- * @file    nxt_policy_rms.c
+ * Legacy RMS design overview
  * @brief   NxtCore-SRT Rate Monotonic Scheduling (RMS) Policy
  * ============================================================================
  *
@@ -91,20 +91,26 @@
 /******************************************************************************
  * @file    nxt_policy_rms.c
  * @author  NxtCore-SRT
- * @brief   Rate-monotonic scheduling policy placeholder.
+ * @date    2026-09-26
+ * @version 1.0.0
+ * @brief   Provisional rate-monotonic scheduling policy implementation.
  *
  * @details
- * This file defines the RMS policy callback table and the minimal runtime
- * behavior used until a full periodic task model is added.
+ * Defines an RMS-shaped callback table whose current selector delegates to the
+ * scheduler's fixed-priority helper. Lifecycle and timing callbacks are no-ops;
+ * task periods are not converted into priorities.
  *
- * Responsibilities:
- *   - expose the RMS policy interface to the scheduler core
- *   - provide task lifecycle callbacks for RMS
- *   - select the highest-priority runnable task for the current framework
+ * @note
+ * The central policy dispatcher currently rejects RMS with a preprocessor
+ * error, so this callback table cannot be selected in a normal build.
  *
- * Design notes:
- *   - priority assignment based on period is a future enhancement
- *   - the current implementation behaves like a fixed-priority scheduler
+ * @warning
+ * The implementation performs no period validation, automatic priority
+ * assignment, utilization analysis, job release, or deadline monitoring.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
  ******************************************************************************/
 
 #include "nxt_scheduler_policy.h"
@@ -148,6 +154,7 @@ static void nxt_policy_rms_time_slice_expired(void);
  *
  */
 
+/** @brief Performs no initialization because RMS has no private state. */
 static void nxt_policy_rms_init(void)
 {
     /*
@@ -171,6 +178,11 @@ static void nxt_policy_rms_init(void)
  *
  */
 
+/**
+ * @brief Selects the head task at the highest configured priority.
+ * @return Selected task, or NULL when no READY task exists.
+ * @note Task period fields do not influence selection.
+ */
 static nxt_tcb_t *nxt_policy_rms_select_next(void)
 {
     /*
@@ -194,6 +206,10 @@ static nxt_tcb_t *nxt_policy_rms_select_next(void)
  *
  */
 
+/**
+ * @brief Accepts a READY notification without validating task period.
+ * @param[in] task Ignored task pointer.
+ */
 static void nxt_policy_rms_task_ready(nxt_tcb_t *task)
 {
     (void)task;
@@ -212,6 +228,10 @@ static void nxt_policy_rms_task_ready(nxt_tcb_t *task)
  *
  */
 
+/**
+ * @brief Accepts a BLOCKED notification without maintaining policy state.
+ * @param[in] task Ignored task pointer.
+ */
 static void nxt_policy_rms_task_block(nxt_tcb_t *task)
 {
     (void)task;
@@ -230,6 +250,10 @@ static void nxt_policy_rms_task_block(nxt_tcb_t *task)
  *
  */
 
+/**
+ * @brief Accepts a removal notification without maintaining policy state.
+ * @param[in] task Ignored task pointer.
+ */
 static void nxt_policy_rms_task_remove(nxt_tcb_t *task)
 {
     (void)task;
@@ -250,6 +274,7 @@ static void nxt_policy_rms_task_remove(nxt_tcb_t *task)
  *
  */
 
+/** @brief Performs no periodic release, accounting, or deadline processing. */
 static void nxt_policy_rms_tick(void)
 {
 }
@@ -264,6 +289,7 @@ static void nxt_policy_rms_tick(void)
  *
  */
 
+/** @brief Ignores time-slice expiry; RMS currently behaves as fixed priority. */
 static void nxt_policy_rms_time_slice_expired(void)
 {
     /*
@@ -280,6 +306,7 @@ static void nxt_policy_rms_time_slice_expired(void)
  *
  */
 
+/** @brief Provisional RMS callback table; dispatcher selection is disabled. */
 const nxt_scheduler_policy_ops_t
 nxt_policy_rms =
 {
@@ -300,3 +327,7 @@ nxt_policy_rms =
 };
 
 #endif
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

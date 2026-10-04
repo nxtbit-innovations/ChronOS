@@ -1,15 +1,31 @@
 /******************************************************************************
  * @file    nxt_queue.c
  * @author  NxtCore-SRT
- * @brief   Fixed-size FIFO queue implementation.
+ * @date    2026-09-26
+ * @version 1.0.0
+ * @brief   Static fixed-capacity FIFO queue implementation.
  *
- * Features:
- *  - Static memory allocation
- *  - Circular buffer implementation
- *  - FIFO message ordering
- *  - Runtime statistics
- *  - Object validation
- *  - Wait-list support preparation
+ * @details
+ * Implements caller-backed message storage with circular head and tail
+ * indices. Queue creation registers an NXT_OBJECT_QUEUE kernel object and
+ * initializes sender and receiver wait lists for future blocking support.
+ * Current send and receive operations ignore their timeout arguments and
+ * immediately report full or empty conditions.
+ *
+ * Successful operations copy exactly item_size bytes with memcpy. Optional
+ * statistics count successful transfers, rejected sends, and peak occupancy.
+ *
+ * @note
+ * Resetting or destroying a queue does not erase its backing storage. Reset
+ * also preserves statistics.
+ *
+ * @warning
+ * No operation enters a critical section. Simultaneous access can corrupt ring
+ * state or expose partially copied items, so callers must serialize access.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
  *
  ******************************************************************************/
 
@@ -19,11 +35,16 @@
 #include <string.h>
 
 /*==============================================================================
- * Internal Helpers
+ *                          PRIVATE FUNCTIONS
  *============================================================================*/
 
 /**
- * @brief Advance circular buffer index.
+ * @brief Advances a circular-buffer index with wraparound.
+ *
+ * @param[in] index Current index.
+ * @param[in] size  Nonzero ring capacity.
+ *
+ * @return Next index in the range zero through size minus one.
  */
 static uint32_t
 nxt_queue_next_index(
@@ -41,7 +62,14 @@ nxt_queue_next_index(
 
 
 /**
- * @brief Validate queue object.
+ * @brief Validates a queue pointer and its common object metadata.
+ *
+ * @param[in] queue Queue object to validate.
+ *
+ * @retval NXT_KERNEL_OK Queue has valid NXT_OBJECT_QUEUE metadata.
+ * @retval NXT_KERNEL_NULL_PTR @p queue is NULL.
+ * @return An object validation error for malformed, destroyed, or wrong-type
+ * metadata.
  */
 static nxt_kernel_status_t
 nxt_queue_validate(
@@ -58,8 +86,10 @@ nxt_queue_validate(
 
 
 /*==============================================================================
- * Create
+ *                          PUBLIC FUNCTIONS
  *============================================================================*/
+
+/* Initialize caller-owned storage, ring state, statistics, and registry data. */
 nxt_kernel_status_t
 nxt_queue_create(
         nxt_queue_t *queue,
@@ -75,7 +105,7 @@ nxt_queue_create(
         return NXT_KERNEL_INVALID_PARAM;
     }
 
-    /* Initialize kernel object */
+    /* Initialize common metadata before publishing the queue to the registry. */
     nxt_kernel_status_t status;
 
     status = nxt_object_init(
@@ -90,7 +120,7 @@ nxt_queue_create(
     }
 
 
-    /* Initialize queue storage */
+    /* The caller retains ownership of this buffer for the queue lifetime. */
     queue->buffer     = (uint8_t *)buffer;
     queue->item_size  = item_size;
     queue->item_count = item_count;
@@ -104,7 +134,7 @@ nxt_queue_create(
     memset(&queue->stats, 0, sizeof(queue->stats));
 #endif
 
-    /* Initialize waiting lists. */
+    /* Reserved for blocking send/receive support; currently never populated. */
     nxt_list_init(&queue->send_wait_list);
     nxt_list_init(&queue->receive_wait_list);
 
@@ -117,9 +147,7 @@ nxt_queue_create(
 }
 
 
-/*==============================================================================
- * Destroy
- *============================================================================*/
+/* Unregister and invalidate metadata without releasing caller-owned storage. */
 nxt_kernel_status_t
 nxt_queue_destroy(
         nxt_queue_t *queue)
@@ -138,9 +166,7 @@ nxt_queue_destroy(
 }
 
 
-/*==============================================================================
- * Send
- *============================================================================*/
+/* Copy one item into the tail slot or fail immediately when full. */
 nxt_kernel_status_t
 nxt_queue_send(
         nxt_queue_t *queue,
@@ -177,7 +203,7 @@ nxt_queue_send(
         return NXT_KERNEL_QUEUE_FULL;
     }
 
-    /* Copy item into queue storage. */
+    /* Copy before publishing the new occupancy to a serialized observer. */
     memcpy(
         &queue->buffer[queue->tail * queue->item_size],
         item,
@@ -204,9 +230,7 @@ nxt_queue_send(
 }
 
 
-/*==============================================================================
- * Receive
- *============================================================================*/
+/* Copy and consume the head item or fail immediately when empty. */
 nxt_kernel_status_t
 nxt_queue_receive(
         nxt_queue_t *queue,
@@ -238,7 +262,7 @@ nxt_queue_receive(
         return NXT_KERNEL_QUEUE_EMPTY;
     }
 
-    /* Copy item from queue. */
+    /* Copy before releasing the slot by decrementing occupancy. */
     memcpy(
         item,
         &queue->buffer[
@@ -260,9 +284,7 @@ nxt_queue_receive(
     return NXT_KERNEL_OK;
 }
 
-/*==============================================================================
- * Peek
- *============================================================================*/
+/* Copy the head item without changing indices, occupancy, or statistics. */
 nxt_kernel_status_t
 nxt_queue_peek(
         const nxt_queue_t *queue,
@@ -293,9 +315,7 @@ nxt_queue_peek(
     return NXT_KERNEL_OK;
 }
 
-/*==============================================================================
- * Reset
- *============================================================================*/
+/* Discard logical contents while preserving storage bytes and statistics. */
 nxt_kernel_status_t
 nxt_queue_reset(
         nxt_queue_t *queue)
@@ -316,8 +336,10 @@ nxt_queue_reset(
 }
 
 /*==============================================================================
- * Information APIs
+ *                         INFORMATION FUNCTIONS
  *============================================================================*/
+
+/* Return occupancy directly; object metadata is intentionally not validated. */
 uint32_t
 nxt_queue_get_count(
         const nxt_queue_t *queue)
@@ -329,6 +351,7 @@ nxt_queue_get_count(
     return queue->used;
 }
 
+/* Return remaining capacity directly; object metadata is not validated. */
 uint32_t
 nxt_queue_get_free(
         const nxt_queue_t *queue)
@@ -343,6 +366,7 @@ nxt_queue_get_free(
 }
 
 
+/* Treat NULL as empty and otherwise test the unsynchronized used count. */
 bool
 nxt_queue_is_empty(
         const nxt_queue_t *queue)
@@ -352,6 +376,7 @@ nxt_queue_is_empty(
 }
 
 
+/* Treat NULL as not full and otherwise compare occupancy with capacity. */
 bool
 nxt_queue_is_full(
         const nxt_queue_t *queue)
@@ -363,6 +388,7 @@ nxt_queue_is_full(
 
 #if NXT_QUEUE_ENABLE_STATS
 
+/* Return queue-owned statistics directly without object validation. */
 const nxt_queue_stats_t *
 nxt_queue_get_stats(
         const nxt_queue_t *queue)
@@ -376,3 +402,7 @@ nxt_queue_get_stats(
 }
 
 #endif
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

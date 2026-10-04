@@ -1,3 +1,30 @@
+/******************************************************************************
+ * @file    nxt_syscall_validate.c
+ * @author  NxtCore-SRT
+ * @date    2026-09-27
+ * @version 1.0.0
+ * @brief   Syscall ABI, context, capability, and object-access validation.
+ *
+ * @details
+ * Validates request framing, service identity, process-stack origin while the
+ * kernel is running, privilege, permission bits, object type, deletion state,
+ * and selected ownership rules before dispatch.
+ *
+ * @note
+ * Bootstrap permission is granted only to entries carrying BOOTSTRAP when no
+ * current task exists. All current table entries require USER privilege, so
+ * task capability bits are the main per-service runtime gate.
+ *
+ * @warning
+ * Pointer validation checks only NULL and four-byte alignment. The USER_RAM
+ * bounds below are unused, so aligned inaccessible addresses can still fault
+ * when object headers or packed parameter blocks are dereferenced.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
+ ******************************************************************************/
+
 #include "nxt_syscall.h"
 #include "nxt_syscall_priv.h"
 #include "nxt_scheduler.h"
@@ -6,15 +33,25 @@
 #include "nxt_event_flags.h"
 
 
-/* need to move this define to port specific header /port/ */
+/** @brief EXC_RETURN bit selecting the process stack on exception return. */
 #define NXT_EXC_RETURN_STACK_PSP        (1UL << 2)
+/** @brief EXC_RETURN thread-mode bit; currently unused. */
 #define NXT_EXC_RETURN_THREAD_MODE      (1UL << 3)
+/** @brief EXC_RETURN floating-point stacking bit; currently unused. */
 #define NXT_EXC_RETURN_FPU_STACKED      (1UL << 4)
 
-/* Example memory region (update for your MCU) */
+/** @brief Example user-RAM lower bound; currently not enforced. */
 #define USER_RAM_START 0x20000000
+/** @brief Example user-RAM upper bound; currently not enforced. */
 #define USER_RAM_END   0x2001FFFF
 
+/**
+ * @brief Apply the component's basic pointer-shape check.
+ * @param[in] ptr Pointer to inspect.
+ * @retval true Pointer is non-NULL and four-byte aligned.
+ * @retval false Pointer is NULL or misaligned.
+ * @warning This does not establish address accessibility or object extent.
+ */
 static bool nxt_syscall_pointer_is_valid(const void *ptr)
 {
     if (ptr == NULL) {
@@ -28,6 +65,14 @@ static bool nxt_syscall_pointer_is_valid(const void *ptr)
     return true;
 }
 
+/**
+ * @brief Check common object identity fields for an expected type.
+ * @param[in] ptr Candidate object whose first member is nxt_object_header_t.
+ * @param[in] object_type Required nxt_object_type_t numeric value.
+ * @retval true Magic and type match and the deleted flag is clear.
+ * @retval false Pointer shape or object identity validation failed.
+ * @warning Header fields are dereferenced after alignment checking only.
+ */
 static bool nxt_syscall_object_is_valid_for_type(const void *ptr, uint32_t object_type)
 {
     const nxt_object_header_t *obj;
@@ -53,6 +98,16 @@ static bool nxt_syscall_object_is_valid_for_type(const void *ptr, uint32_t objec
     return true;
 }
 
+/**
+ * @brief Validate service-specific pointers, object types, and ownership.
+ * @param[in] req ABI-valid request to inspect.
+ * @retval true Implemented access checks permit the request.
+ * @retval false A required pointer/object check or ownership check failed.
+ * @note Non-kernel tasks may access an object they own or whose owner is NULL.
+ * Services without a switch case receive no object-access validation.
+ * @warning Mutex and event-flags create requests are required to reference an
+ * already-valid typed object, despite their handlers being initializers.
+ */
 static bool nxt_syscall_security_check_object_access(const nxt_syscall_req_t *req)
 {
     nxt_tcb_t *current_tcb;
@@ -165,6 +220,13 @@ static bool nxt_syscall_security_check_object_access(const nxt_syscall_req_t *re
     }
 }
 
+/**
+ * @brief Check the current task's capability bitmap.
+ * @param[in] sys_entry Policy entry for the requested service.
+ * @retval true All required bits are present, or bootstrap use is permitted.
+ * @retval false Entry is NULL, no runtime/bootstrap caller is valid, or a
+ * required capability bit is absent.
+ */
 NXT_SECTION_SYSCALL
 bool nxt_syscall_security_check_permission(
         const nxt_syscall_entry_t *sys_entry)
@@ -199,6 +261,13 @@ bool nxt_syscall_security_check_permission(
     return false;
 }
 
+/**
+ * @brief Check caller privilege against kernel lifecycle and entry policy.
+ * @param[in] sys_entry Policy entry for the requested service.
+ * @retval true Bootstrap policy or runtime privilege permits the call.
+ * @retval false Kernel state, caller presence, or privilege rejects the call.
+ * @note During runtime, kernel tasks bypass the minimum-level comparison.
+ */
 NXT_SECTION_SYSCALL
 bool nxt_syscall_security_check_privilege(
         const nxt_syscall_entry_t *sys_entry)
@@ -255,6 +324,24 @@ bool nxt_syscall_security_check_privilege(
     return false;
 }
 
+/*
+ * @brief Apply all implemented gates before privileged service dispatch.
+ *
+ * @param[in] req Request received through stacked R0.
+ * @param[in] sys_entry Table entry selected for req->id.
+ * @param[in] exec_return ARM exception-return token from the SVC entry stub.
+ *
+ * @retval NXT_KERNEL_OK All checks passed.
+ * @retval NXT_KERNEL_NULL_PTR A required pointer is NULL.
+ * @retval NXT_KERNEL_BAD_MAGIC Request signature is invalid.
+ * @retval NXT_KERNEL_BAD_VERSION ABI versions differ.
+ * @retval NXT_KERNEL_INVALID_SIZE Request sizes differ.
+ * @retval NXT_KERNEL_UNSUPPORTED_SYSCALL Request ID is out of range.
+ * @retval NXT_KERNEL_DENIED Table entry and request IDs differ.
+ * @retval NXT_KERNEL_INVALID_CONTEXT A runtime SVC did not originate from PSP.
+ * @retval NXT_KERNEL_PERMISSION_DENIED Privilege or capability validation failed.
+ * @retval NXT_KERNEL_INVALID_PTR Service-specific access validation failed.
+ */
 NXT_SECTION_SYSCALL
 nxt_kernel_status_t nxt_syscall_validate(
         nxt_syscall_req_t *req,
@@ -314,3 +401,7 @@ nxt_kernel_status_t nxt_syscall_validate(
 
     return NXT_KERNEL_OK;
 }
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

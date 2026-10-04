@@ -1,25 +1,31 @@
 /******************************************************************************
  * @file    nxt_scheduler_policy.h
  * @author  NxtCore-SRT
- * @brief   Scheduler policy interface and selection definitions.
+ * @date    2026-09-26
+ * @version 1.0.0
+ * @brief   Build-time scheduler policy identifiers and callback interface.
  *
- * This header provides:
- *   - scheduler policy identifiers
- *   - the active policy callback table
- *   - the policy selection API used by the scheduler core
+ * @details
+ * Defines the operation table used to decouple task selection from scheduler
+ * list ownership. CONFIG_NXT_SCHEDULER_POLICY selects one global callback table
+ * at build time; wrapper functions tolerate a NULL table or NULL callback.
  *
- * Configuration:
- *   - CONFIG_NXT_SCHEDULER_POLICY
- *   - NXT_CONFIG_SCHEDULER_POLICY
+ * Fixed priority and priority round robin are the currently selectable policy
+ * implementations. EDF and RMS source files contain provisional algorithms but
+ * selection is intentionally rejected by the dispatcher. The pure round-robin
+ * identifier references a policy object not implemented in this component.
  *
- * Dependencies:
- *   - nxt_tcb.h
+ * @note
+ * Policy callbacks do not own READY-list insertion or removal; the scheduler
+ * core performs those mutations before issuing lifecycle notifications.
  *
- * Copyright:
- *   Copyright (c) 2026 NxtCore-SRT
+ * @warning
+ * Selecting EDF, RMS, aging, an unknown value, or the currently missing pure
+ * round-robin object prevents a successful build.
  *
- * License:
- *   Project license
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
  ******************************************************************************/
 
 #ifndef NXT_SCHEDULER_POLICY_H
@@ -37,7 +43,7 @@ extern "C" {
  * ========================================================================== */
 
 /**
- * @brief Fixed Priority Scheduler.
+ * @brief Selects strict fixed-priority scheduling.
  *
  * Behavior:
  *      - Highest priority READY task always executes.
@@ -53,7 +59,7 @@ extern "C" {
 #define NXT_SCHED_POLICY_FIXED_PRIORITY        0U
 
 /**
- * @brief Pure Round Robin Scheduler.
+ * @brief Selects the currently unavailable pure round-robin policy.
  *
  * Behavior:
  *      - All tasks share CPU equally.
@@ -71,7 +77,7 @@ extern "C" {
 
 
 /**
- * @brief Priority Round Robin Scheduler.
+ * @brief Selects highest-priority scheduling with equal-priority rotation.
  *
  * Default NxtCore-SRT scheduler.
  *
@@ -92,7 +98,7 @@ extern "C" {
 
 
 /**
- * @brief Earliest Deadline First Scheduler.
+ * @brief Identifies the provisional, build-disabled EDF policy.
  *
  * Future implementation.
  *
@@ -107,7 +113,7 @@ extern "C" {
 
 
 /**
- * @brief Rate Monotonic Scheduler.
+ * @brief Identifies the provisional, build-disabled RMS policy.
  *
  * Future implementation.
  *
@@ -121,7 +127,7 @@ extern "C" {
 
 
 /**
- * @brief Priority Aging Scheduler.
+ * @brief Reserved identifier for an unimplemented priority-aging policy.
  *
  * Future implementation.
  *
@@ -139,28 +145,21 @@ extern "C" {
  * Public Types
  * ========================================================================== */
 
+/**
+ * @brief Callback table implemented by a scheduling policy.
+ *
+ * All callbacks are optional. Queue and task-state ownership remains in the
+ * scheduler core.
+ */
 typedef struct
 {
-    /* Initialize scheduler policy. */
-    void (*init)(void);
-
-    /* Select next task to execute. Called by scheduler core. */
-    nxt_tcb_t *(*select_next)(void);
-
-    /* Task entered READY state. */
-    void (*task_ready) (nxt_tcb_t *task);
-
-    /* Task became blocked. */
-    void (*task_block) (nxt_tcb_t *task);
-
-    /* Task removed/deleted. */
-    void (*task_remove) (nxt_tcb_t *task);
-
-    /* Called every system tick. */
-    void (*tick)(void);
-
-    /* Time slice expired. */
-    void (*time_slice_expired)(void);
+    void (*init)(void); /**< Initializes private policy state. */
+    nxt_tcb_t *(*select_next)(void); /**< Returns the task selected to run. */
+    void (*task_ready) (nxt_tcb_t *task); /**< Observes a READY transition. */
+    void (*task_block) (nxt_tcb_t *task); /**< Observes a BLOCKED transition. */
+    void (*task_remove) (nxt_tcb_t *task); /**< Observes task removal. */
+    void (*tick)(void); /**< Processes one kernel tick. */
+    void (*time_slice_expired)(void); /**< Handles current-quantum expiry. */
 
 } nxt_scheduler_policy_ops_t;
 
@@ -172,6 +171,10 @@ typedef struct
  * Selected at build time or boot time.
  *
  */
+/**
+ * @brief Callback table selected by CONFIG_NXT_SCHEDULER_POLICY.
+ * @warning Treat the pointer and table as read-only scheduler configuration.
+ */
 extern const nxt_scheduler_policy_ops_t *nxt_active_scheduler_policy;
 
 /* ============================================================================
@@ -179,43 +182,48 @@ extern const nxt_scheduler_policy_ops_t *nxt_active_scheduler_policy;
  * ========================================================================== */
 
 /**
- * @brief Initialize scheduler policy.
+ * @brief Invokes the active policy initialization callback when present.
  */
 void nxt_scheduler_policy_init(void);
 
 
 /**
- * @brief Select next task.
+ * @brief Requests the active policy's next runnable task.
+ * @return Selected task, or NULL when no policy/callback/task is available.
  */
 nxt_tcb_t *nxt_scheduler_policy_select_next(void);
 
 
 /**
- * @brief Notify task READY.
+ * @brief Notifies the active policy that a task entered READY state.
+ * @param[in] task Task supplied unchanged to the callback; may be NULL.
  */
 void nxt_scheduler_policy_task_ready(nxt_tcb_t *task);
 
 
 /**
- * @brief Notify task BLOCKED.
+ * @brief Notifies the active policy that a task entered BLOCKED state.
+ * @param[in] task Task supplied unchanged to the callback; may be NULL.
  */
 void nxt_scheduler_policy_task_block(nxt_tcb_t *task);
 
 
 /**
- * @brief Notify task removed.
+ * @brief Notifies the active policy that a task is being removed.
+ * @param[in] task Task supplied unchanged to the callback; may be NULL.
  */
 void nxt_scheduler_policy_task_remove(nxt_tcb_t *task);
 
 
 /**
- * @brief Scheduler tick event.
+ * @brief Invokes the active policy's per-tick callback when present.
+ * @note Called from nxt_kernel_tick() while the kernel critical section is held.
  */
 void nxt_scheduler_policy_tick(void);
 
 
 /**
- * @brief Time slice expired.
+ * @brief Invokes the active policy's time-slice-expiry callback when present.
  */
 void nxt_scheduler_policy_time_slice_expired(void);
 
@@ -229,3 +237,7 @@ void nxt_scheduler_policy_time_slice_expired(void);
 #endif
 
 #endif /* NXT_SCHEDULER_POLICY_H */
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

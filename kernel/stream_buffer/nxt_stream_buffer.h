@@ -1,8 +1,9 @@
-/**
- * ============================================================================
+/******************************************************************************
  * @file    nxt_stream_buffer.h
  * @author  NxtCore-SRT
- * @brief   NxtCore stream buffer interface.
+ * @date    2026-09-27
+ * @version 1.0.0
+ * @brief   Static byte-oriented circular stream-buffer interface.
  *
  * @details
  * A stream buffer provides a byte-oriented FIFO communication mechanism
@@ -11,38 +12,36 @@
  * Unlike a message queue, a stream buffer does not preserve message
  * boundaries. Data is stored and retrieved as a continuous byte stream.
  *
- * Design:
- *  - Static storage supplied by the caller
- *  - No dynamic memory allocation
- *  - Circular/ring-buffer storage
- *  - Single-producer / single-consumer model
- *  - Partial send and receive supported
- *  - Non-blocking operations supported
- *  - Timeout fields reserved for kernel blocking integration
+ * Caller-provided storage is managed as a circular byte FIFO with explicit
+ * occupancy. Transfers are immediate and may be partial; timeout arguments are
+ * currently ignored. The implementation allocates no memory and preserves no
+ * message boundaries.
  *
- * Typical applications:
- *  - UART RX/TX
- *  - Serial protocols
- *  - Logging
- *  - DMA data streams
- *  - Producer/consumer byte streams
- *
- * Important:
- *  This object does not define message boundaries.
- *
- *  For example:
+ * For example:
  *
  *      send("ABC", 3);
  *      send("DEF", 3);
  *
- *  results in the stream:
+ * results in the stream:
  *
  *      A B C D E F
  *
- *  A consumer may receive any number of currently available bytes.
+ * A consumer may receive any number of currently available bytes.
  *
- * ============================================================================
- */
+ * @note
+ * The intended model is one producer and one consumer, but count is modified by
+ * both sides without atomics or memory barriers.
+ *
+ * @warning
+ * External synchronization is required for concurrent task or interrupt use.
+ * The repository defines nxt_object_header_t but not the nxt_object_t member
+ * type used by nxt_stream_buffer_t, so integration requires a compatible type
+ * definition outside this component.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
+ ******************************************************************************/
 
 #ifndef NXT_STREAM_BUFFER_H
 #define NXT_STREAM_BUFFER_H
@@ -57,124 +56,105 @@ extern "C" {
 
 #include "nxt_object.h"
 
-/* ============================================================================
- * Configuration
- * ============================================================================
- */
+/*==============================================================================
+ *                          PUBLIC DEFINITIONS
+ *============================================================================*/
 
 /**
  * @brief Stream buffer feature enable.
  *
  * This macro may be overridden by the build configuration.
+ * @note The declarations and implementation are not conditionally guarded by
+ * this value in the current component.
  */
 #ifndef NXT_CONFIG_STREAM_BUFFER
 #define NXT_CONFIG_STREAM_BUFFER 1
 #endif
 
-/* ============================================================================
- * Timeout definitions
- * ============================================================================
- *
- * Keep these compatible with the timeout conventions already used by NxtCore.
- */
-
+/** @brief Requests an immediate, non-blocking transfer. */
 #ifndef NXT_NO_WAIT
 #define NXT_NO_WAIT       (0U)
 #endif
 
+/** @brief Reserved sentinel for an indefinite wait. */
 #ifndef NXT_WAIT_FOREVER
 #define NXT_WAIT_FOREVER  (UINT32_MAX)
 #endif
 
-/* ============================================================================
- * Types
- * ============================================================================
- */
+/*==============================================================================
+ *                         PUBLIC ENUMERATIONS
+ *============================================================================*/
 
 /**
  * @brief Stream buffer status.
  *
- * The project-wide NxtCore status type should eventually be used here if
- * the common status header is already available.
+ * @note Only OK and INVALID are returned by current status-returning APIs. The
+ * remaining values are reserved for future blocking and state reporting.
  */
 typedef enum
 {
-    NXT_STREAM_BUFFER_OK = 0,
-    NXT_STREAM_BUFFER_ERROR,
-    NXT_STREAM_BUFFER_INVALID,
-    NXT_STREAM_BUFFER_FULL,
-    NXT_STREAM_BUFFER_EMPTY,
-    NXT_STREAM_BUFFER_TIMEOUT,
-    NXT_STREAM_BUFFER_RESET
+    NXT_STREAM_BUFFER_OK = 0, /**< Initialization or reset succeeded. */
+    NXT_STREAM_BUFFER_ERROR, /**< Reserved generic error. */
+    NXT_STREAM_BUFFER_INVALID, /**< Invalid object or initialization argument. */
+    NXT_STREAM_BUFFER_FULL, /**< Reserved full-buffer result. */
+    NXT_STREAM_BUFFER_EMPTY, /**< Reserved empty-buffer result. */
+    NXT_STREAM_BUFFER_TIMEOUT, /**< Reserved timeout result. */
+    NXT_STREAM_BUFFER_RESET /**< Reserved reset/wakeup result. */
 
 } nxt_stream_buffer_status_t;
 
+
+/*==============================================================================
+ *                          PUBLIC STRUCTURES
+ *============================================================================*/
 
 /**
  * @brief Stream buffer object.
  *
  * The stream buffer is a circular byte FIFO.
  *
- * Ownership model:
+ * The intended ownership model assigns write_index to one producer and
+ * read_index to one consumer. Both sides also update count, so this layout alone
+ * does not make concurrent access data-race safe.
  *
- *  - Producer owns write_index.
- *  - Consumer owns read_index.
- *
- * The V1 implementation assumes one producer and one consumer.
+ * @warning Fields are public for static allocation but must not be modified by
+ * callers after initialization.
  */
 typedef struct
 {
-    /**
-     * @brief Common NxtCore kernel object header.
-     */
-    nxt_object_t object;
+    nxt_object_t object; /**< Zeroed placeholder for common object metadata. */
 
-    /**
-     * @brief Backing storage supplied by the caller.
-     */
-    uint8_t *buffer;
+    uint8_t *buffer; /**< Caller-owned backing storage. */
 
-    /**
-     * @brief Total capacity of the backing storage.
-     */
-    size_t capacity;
+    size_t capacity; /**< Total number of storage bytes. */
 
-    /**
-     * @brief Read position.
-     */
-    size_t read_index;
+    size_t read_index; /**< Index of the next byte to receive. */
 
-    /**
-     * @brief Write position.
-     */
-    size_t write_index;
+    size_t write_index; /**< Index of the next byte to send. */
 
-    /**
-     * @brief Number of bytes currently stored.
-     *
-     * This is maintained explicitly so that the full and empty states
-     * are unambiguous.
-     */
-    size_t count;
+    size_t count; /**< Number of readable bytes currently stored. */
 
 } nxt_stream_buffer_t;
 
 
-/* ============================================================================
- * Initialization
- * ============================================================================
- */
+/*==============================================================================
+ *                      PUBLIC FUNCTION DECLARATIONS
+ *============================================================================*/
 
 /**
  * @brief Initialize a stream buffer.
  *
- * @param stream         Stream buffer object.
- * @param storage        Caller-provided byte storage.
- * @param storage_size   Size of the storage in bytes.
+ * @param[out] stream       Stream-buffer object to initialize.
+ * @param[in]  storage      Caller-provided writable byte storage.
+ * @param[in]  storage_size Nonzero storage capacity in bytes.
  *
- * @return
- *      NXT_STREAM_BUFFER_OK       Initialization successful.
- *      NXT_STREAM_BUFFER_INVALID  Invalid argument.
+ * @retval NXT_STREAM_BUFFER_OK Object was zeroed and initialized empty.
+ * @retval NXT_STREAM_BUFFER_INVALID A pointer is NULL or size is zero.
+ *
+ * @note The complete control block, including object metadata, is cleared. No
+ * generic object initialization or registration occurs and storage bytes are
+ * not erased.
+ * @pre @p storage must remain valid for the entire stream-buffer lifetime.
  */
 nxt_stream_buffer_status_t
 nxt_stream_buffer_init(
@@ -189,22 +169,17 @@ nxt_stream_buffer_init(
  *
  * All buffered data is discarded.
  *
- * @param stream Stream buffer object.
+ * @param[in,out] stream Stream buffer to reset.
  *
- * @return
- *      NXT_STREAM_BUFFER_OK
- *      NXT_STREAM_BUFFER_INVALID
+ * @retval NXT_STREAM_BUFFER_OK Indices and count were reset to zero.
+ * @retval NXT_STREAM_BUFFER_INVALID Basic pointer/capacity validation failed.
+ * @note Backing storage bytes and object-placeholder bytes are not modified.
  */
 nxt_stream_buffer_status_t
 nxt_stream_buffer_reset(
     nxt_stream_buffer_t *stream
 );
 
-
-/* ============================================================================
- * Send / Receive
- * ============================================================================
- */
 
 /**
  * @brief Send bytes into a stream buffer.
@@ -213,22 +188,14 @@ nxt_stream_buffer_reset(
  *
  * Partial transfers are permitted.
  *
- * For the initial non-blocking implementation:
+ * @param[in,out] stream  Destination stream buffer.
+ * @param[in]     data    Source containing at least @p size readable bytes.
+ * @param[in]     size    Requested byte count.
+ * @param[in]     timeout Ignored timeout value.
  *
- *      timeout == NXT_NO_WAIT
- *
- * performs an immediate transfer.
- *
- * Blocking timeout handling will be integrated with the NxtCore wait
- * infrastructure.
- *
- * @param stream   Stream buffer object.
- * @param data     Source byte buffer.
- * @param size     Number of bytes requested.
- * @param timeout  Maximum wait time.
- *
- * @return
- *      Number of bytes actually written.
+ * @return Number of bytes copied, limited by current free space; 0U for an
+ * invalid argument, zero request, or full buffer.
+ * @warning @p data must not overlap the backing storage passed to init.
  */
 size_t
 nxt_stream_buffer_send(
@@ -246,13 +213,14 @@ nxt_stream_buffer_send(
  *
  * Partial transfers are permitted.
  *
- * @param stream   Stream buffer object.
- * @param data     Destination byte buffer.
- * @param size     Maximum number of bytes requested.
- * @param timeout  Maximum wait time.
+ * @param[in,out] stream  Source stream buffer.
+ * @param[out]    data    Destination with space for at least @p size bytes.
+ * @param[in]     size    Maximum requested byte count.
+ * @param[in]     timeout Ignored timeout value.
  *
- * @return
- *      Number of bytes actually read.
+ * @return Number of bytes copied, limited by current occupancy; 0U for an
+ * invalid argument, zero request, or empty buffer.
+ * @warning @p data must not overlap the stream's backing storage.
  */
 size_t
 nxt_stream_buffer_receive(
@@ -263,17 +231,13 @@ nxt_stream_buffer_receive(
 );
 
 
-/* ============================================================================
- * State / Capacity
- * ============================================================================
- */
-
 /**
  * @brief Return the number of bytes currently available.
  *
- * @param stream Stream buffer object.
+ * @param[in] stream Stream buffer to query.
  *
- * @return Number of readable bytes.
+ * @return Stored byte count, or 0U when basic validation fails.
+ * @warning The function does not validate index or count invariants.
  */
 size_t
 nxt_stream_buffer_bytes_available(
@@ -284,9 +248,10 @@ nxt_stream_buffer_bytes_available(
 /**
  * @brief Return the number of free bytes.
  *
- * @param stream Stream buffer object.
+ * @param[in] stream Stream buffer to query.
  *
- * @return Number of writable bytes.
+ * @return capacity minus count, or 0U when basic validation fails.
+ * @warning A corrupted count greater than capacity causes unsigned underflow.
  */
 size_t
 nxt_stream_buffer_space_available(
@@ -297,9 +262,9 @@ nxt_stream_buffer_space_available(
 /**
  * @brief Return the total capacity.
  *
- * @param stream Stream buffer object.
+ * @param[in] stream Stream buffer to query.
  *
- * @return Buffer capacity in bytes.
+ * @return Buffer capacity in bytes, or 0U when basic validation fails.
  */
 size_t
 nxt_stream_buffer_capacity(
@@ -310,9 +275,10 @@ nxt_stream_buffer_capacity(
 /**
  * @brief Check whether the stream buffer is empty.
  *
- * @param stream Stream buffer object.
+ * @param[in] stream Stream buffer to query.
  *
- * @return true if empty, otherwise false.
+ * @retval true Basic validation fails or count is zero.
+ * @retval false At least one byte is reported as stored.
  */
 bool
 nxt_stream_buffer_is_empty(
@@ -323,9 +289,10 @@ nxt_stream_buffer_is_empty(
 /**
  * @brief Check whether the stream buffer is full.
  *
- * @param stream Stream buffer object.
+ * @param[in] stream Stream buffer to query.
  *
- * @return true if full, otherwise false.
+ * @retval true count equals capacity.
+ * @retval false Basic validation fails or free space remains.
  */
 bool
 nxt_stream_buffer_is_full(
@@ -338,3 +305,7 @@ nxt_stream_buffer_is_full(
 #endif
 
 #endif /* NXT_STREAM_BUFFER_H */
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

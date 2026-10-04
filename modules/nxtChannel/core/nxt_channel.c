@@ -1,28 +1,31 @@
-/**
- * ============================================================================
+/******************************************************************************
  * @file    nxt_channel.c
+ * @author  NxtCore-SRT
+ * @date    2026-09-19
+ * @version 0.1.0
+ * @brief   Logical-to-physical channel routing implementation.
  *
- * @brief   NxChannel Generic Communication Channel Implementation
- * ============================================================================
+ * @details
+ * This module resolves logical channel IDs through a compile-time table and
+ * forwards each operation to the selected physical backend. It deliberately
+ * leaves data validation, buffering, synchronization, and protocol semantics
+ * to that backend.
  *
- * This module provides the generic NxChannel interface.
+ * The default build maps trace and control IDs to the same RTT instance.
+ * Initialization is currently forwarded on every request; the legacy module
+ * initialization flag is cleared by deinitialization but never set or read.
  *
- * NxChannel maintains the configured physical communication channels while
- * allowing each physical backend to expose multiple logical channels.
+ * @note Backend selection in this file uses NXT_CONFIG_CHANNEL_* macros with
+ *       local defaults, independently of the CONFIG_NXT_CHANNEL_* Kconfig
+ *       symbols used by the module's CMake file.
  *
- * Example:
+ * @warning No locking or critical section protects dispatch or backend state.
+ *          Concurrent-call safety is entirely backend-dependent.
  *
- *      RTT
- *       |
- *       +-- TRACE
- *       +-- CONTROL
- *       +-- RESPONSE
- *       +-- TEST
- *
- * The NxChannel layer does not interpret the contents of the data.
- *
- * ============================================================================
- */
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
+ ******************************************************************************/
 
 #include "nxt_channel.h"
 
@@ -33,14 +36,17 @@
  * Configuration
  * ============================================================================ */
 
+/** @brief Enable the RTT route when no build override is supplied. */
 #ifndef NXT_CONFIG_CHANNEL_RTT
 #define NXT_CONFIG_CHANNEL_RTT    1
 #endif
 
+/** @brief Enable the ITM route when no build override is supplied. */
 #ifndef NXT_CONFIG_CHANNEL_ITM
 #define NXT_CONFIG_CHANNEL_ITM    0
 #endif
 
+/** @brief Enable the UART route when no build override is supplied. */
 #ifndef NXT_CONFIG_CHANNEL_UART
 #define NXT_CONFIG_CHANNEL_UART   0
 #endif
@@ -95,10 +101,13 @@ nxt_channel_uart;
  * logical channel.
  */
 
+/**
+ * @brief Immutable mapping from a logical ID to a physical channel object.
+ */
 typedef struct
 {
-    nxt_channel_id_t  id;
-    nxt_channel_t    *channel;
+    nxt_channel_id_t  id;      /**< Logical endpoint used for lookup. */
+    nxt_channel_t    *channel; /**< Physical backend serving the endpoint. */
 } nxt_channel_table_entry_t;
 
 
@@ -106,6 +115,13 @@ typedef struct
  * Channel Table
  * ============================================================================ */
 
+/**
+ * @brief Compile-time logical-channel routing table.
+ *
+ * @note Designated initializers leave unmapped indices zero-initialized. When
+ *       multiple enabled backends designate the same logical ID, their table
+ *       initializers conflict at compile time.
+ */
 static const nxt_channel_table_entry_t
 nxt_channel_table[] =
 {
@@ -122,6 +138,7 @@ nxt_channel_table[] =
 };
 
 
+/** @brief Number of slots materialized in the routing table. */
 #define NXT_CHANNEL_TABLE_COUNT \
     (sizeof(nxt_channel_table) / sizeof(nxt_channel_table[0]))
 
@@ -129,6 +146,12 @@ nxt_channel_table[] =
  * Internal State
  * ============================================================================ */
 
+/**
+ * @brief Legacy initialization flag retained by the implementation.
+ *
+ * The current code only clears this flag after successful deinitialization;
+ * no operation reads it or sets it to true.
+ */
 static bool
 nxt_channel_initialized = false;
 
@@ -136,6 +159,13 @@ nxt_channel_initialized = false;
 /* ============================================================================
  * Find Channel
  * ============================================================================ */
+/**
+ * @brief Resolve a logical channel through the immutable route table.
+ *
+ * @param[in] channel_id Logical endpoint to locate.
+ *
+ * @return Mapped backend pointer, or NULL if no entry matches.
+ */
 static nxt_channel_t *
 nxt_channel_find(
     nxt_channel_id_t channel_id)
@@ -152,9 +182,8 @@ nxt_channel_find(
 }
 
 
-/* ============================================================================
- * Initialize Channel
- * ============================================================================ */
+/* Initialize the selected physical backend. Backend-specific failures are
+ * intentionally collapsed to NXT_CHANNEL_STATUS_ERROR by this wrapper. */
 nxt_channel_status_t
 nxt_channel_init(
     nxt_channel_id_t channel_id)
@@ -175,13 +204,7 @@ nxt_channel_init(
         return NXT_CHANNEL_STATUS_NOT_SUPPORTED;
     }
 
-    /*
-     * If this physical channel has already been initialized, do not
-     * initialize it again just because another logical channel uses it.
-     */
-    // if (nxt_channel_initialized) {
-    //     return NXT_CHANNEL_STATUS_OK;
-    // }
+    /* Shared physical backends are reinitialized for each logical-ID call. */
 
     status = channel->ops->init();
     if (status != NXT_CHANNEL_STATUS_OK) {
@@ -193,9 +216,8 @@ nxt_channel_init(
 }
 
 
-/* ============================================================================
- * Deinitialize Channel
- * ============================================================================ */
+/* Deinitialize the selected backend and clear the legacy initialization flag
+ * only when the backend reports success. */
 nxt_channel_status_t
 nxt_channel_deinit(
     nxt_channel_id_t channel_id)
@@ -225,11 +247,7 @@ nxt_channel_deinit(
 }
 
 
-/*
- * ============================================================================
- * Write
- * ============================================================================
- */
+/* Forward a write without imposing generic buffer validation. */
 
 uint32_t
 nxt_channel_write(
@@ -261,11 +279,8 @@ nxt_channel_write(
 }
 
 
-/*
- * ============================================================================
- * Read
- * ============================================================================
- */
+/* Forward a read; zero represents unavailable routing, unsupported operation,
+ * no data, invalid backend arguments, or a backend-specific failure. */
 
 uint32_t
 nxt_channel_read(
@@ -296,11 +311,7 @@ nxt_channel_read(
 }
 
 
-/*
- * ============================================================================
- * Flush
- * ============================================================================
- */
+/* Forward a flush request when the backend implements one. */
 
 nxt_channel_status_t
 nxt_channel_flush(
@@ -325,11 +336,7 @@ nxt_channel_flush(
 }
 
 
-/*
- * ============================================================================
- * RX Available
- * ============================================================================
- */
+/* Query receive readiness when the backend provides an explicit callback. */
 
 bool
 nxt_channel_rx_available(
@@ -354,11 +361,7 @@ nxt_channel_rx_available(
     return channel->ops->rx_available(channel_id);
 }
 
-/*
- * ============================================================================
- * Command Response
- * ============================================================================
- */
+/* Publish a structured response through the selected backend. */
 nxt_channel_status_t
 nxt_channel_response(
     nxt_channel_id_t channel_id,
@@ -391,9 +394,7 @@ nxt_channel_response(
 }
 
 
-/* ============================================================================
- * Channel Lookup
- * ============================================================================ */
+/* Return the borrowed backend object used by the route table. */
 nxt_channel_t *
 nxt_channel_get(
     nxt_channel_id_t channel_id)
@@ -402,11 +403,8 @@ nxt_channel_get(
 }
 
 
-/*
- * ============================================================================
- * Get Trace Channel
- * ============================================================================
- */
+/* Internal convenience lookup; this symbol is not declared by the public
+ * header in the current component. */
 
 nxt_channel_t *
 nxt_channel_get_trace(void)
@@ -417,11 +415,8 @@ nxt_channel_get_trace(void)
 }
 
 
-/*
- * ============================================================================
- * Get Control Channel
- * ============================================================================
- */
+/* Internal convenience lookup; this symbol is not declared by the public
+ * header in the current component. */
 
 nxt_channel_t *
 nxt_channel_get_control(void)
@@ -433,11 +428,7 @@ nxt_channel_get_control(void)
 
 
 
-/*
- * ============================================================================
- * Channel Capabilities
- * ============================================================================
- */
+/* Return the backend's advertised capability bitmap without runtime probing. */
 
 uint32_t
 nxt_channel_capabilities(
@@ -456,11 +447,7 @@ nxt_channel_capabilities(
 }
 
 
-/*
- * ============================================================================
- * Channel Type
- * ============================================================================
- */
+/* Return the physical transport type recorded in the operation table. */
 
 nxt_channel_type_t
 nxt_channel_type(
@@ -479,11 +466,7 @@ nxt_channel_type(
 }
 
 
-/*
- * ============================================================================
- * Channel Name
- * ============================================================================
- */
+/* Return the backend-owned name pointer without copying it. */
 
 const char *
 nxt_channel_name(
@@ -502,11 +485,7 @@ nxt_channel_name(
 }
 
 
-/*
- * ============================================================================
- * Check Capability
- * ============================================================================
- */
+/* Require every requested capability bit. A zero mask evaluates true. */
 
 bool
 nxt_channel_has_capability(
@@ -519,3 +498,7 @@ nxt_channel_has_capability(
 
     return ((capabilities & capability) == capability);
 }
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

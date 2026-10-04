@@ -1,3 +1,28 @@
+/******************************************************************************
+ * @file    nxt_hw_timer.h
+ * @author  NxtCore-SRT
+ * @date    2026-09-27
+ * @version 1.0.0
+ * @brief   Disabled hardware-timer abstraction reference.
+ *
+ * @details
+ * The file retains a fully commented example interface for a 1 kHz hardware
+ * tick provider. It describes prospective initialization, start, stop, tick
+ * query, and ISR entry points, but declares no active C symbols.
+ *
+ * @note
+ * The active kernel timing path is nxt_kernel_tick(), which advances scheduler
+ * and timeout state. No active implementation in this component calls it.
+ *
+ * @warning
+ * Including this header provides no declarations or include guard because all
+ * original contents remain comments. Do not rely on the example API.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
+ ******************************************************************************/
+
 // /******************************************************************************
 //  * @file    nxt_hw_timer.h
 //  * @brief   Hardware timer abstraction layer
@@ -69,3 +94,7 @@
 
 
 // #endif
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

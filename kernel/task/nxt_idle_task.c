@@ -1,9 +1,27 @@
-/**
- * ============================================================================
+/******************************************************************************
  * @file    nxt_idle_task.c
- * @brief   NxtCore-SRT Internal Idle Task
- * ============================================================================
- */
+ * @author  NxtCore-SRT
+ * @date    2026-09-27
+ * @version 1.0.0
+ * @brief   Internal kernel idle-task implementation.
+ *
+ * @details
+ * Owns the idle task's static TCB and stack. The task continuously accounts
+ * idle cycles, invokes the weak user hook, and flushes trace output when trace
+ * support is enabled.
+ *
+ * @note
+ * The low-power wait instruction and other prospective background services are
+ * intentionally left as future work in the existing loop.
+ *
+ * @warning
+ * Creation failure is not observable because nxt_idle_task_create() discards
+ * the status returned by __nxt_internal_task_create().
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
+ ******************************************************************************/
 
 #include "nxt_idle_task.h"
 
@@ -18,12 +36,12 @@
  *---------------------------------------------------------------------------*/
 
 /**
- * @brief Idle task control block.
+ * @brief Statically allocated idle-task control block.
  */
 static nxt_tcb_t g_idle_tcb;
 
 /**
- * @brief Idle task stack.
+ * @brief Statically allocated idle-task stack in 32-bit words.
  */
 static uint32_t g_idle_stack[NXT_IDLE_STACK_SIZE];
 
@@ -36,6 +54,10 @@ static uint32_t g_idle_stack[NXT_IDLE_STACK_SIZE];
  *
  * This task never blocks and is always ready.
  * It executes whenever no other task is runnable.
+ *
+ * @param[in] arg Unused task argument supplied as NULL during creation.
+ * @warning The loop has no delay or WFI and therefore runs continuously while
+ * selected.
  */
 static void nxt_idle_task(void *arg)
 {
@@ -79,6 +101,7 @@ static void nxt_idle_task(void *arg)
  * Create Idle Task
  *---------------------------------------------------------------------------*/
 
+/* Create the privileged idle task; the current API cannot report failure. */
 void nxt_idle_task_create(void)
 {
     __nxt_internal_task_create(
@@ -99,9 +122,14 @@ void nxt_idle_task_create(void)
  *---------------------------------------------------------------------------*/
 
 __attribute__((weak))
+/* Default no-op hook; applications may provide a strong definition. */
 void nxt_idle_hook(void)
 {
     /*
      * User may override.
      */
 }
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

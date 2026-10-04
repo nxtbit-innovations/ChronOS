@@ -1,39 +1,28 @@
-/**
- * ============================================================================
+/******************************************************************************
  * @file    nxt_trace.c
+ * @author  NxtCore-SRT
+ * @date    2026-09-19
+ * @version 1.0.0
+ * @brief   Implements NxtTrace event recording and control-channel service.
  *
- * @brief   NxtCore-SRT Runtime Trace Core Implementation
- * ============================================================================
+ * @details
+ * Maintains the runtime enable state, timestamps and writes fixed-size events,
+ * and dispatches one control command per flush call through NxtChannel.
+ * Timestamp selection is compile-time: the port provider is used when DWT
+ * timestamp support is configured, otherwise the kernel tick is used.
  *
- * This file implements the NxTrace core engine.
+ * @note
+ * Events are written directly to NXT_CHANNEL_ID_TRACE; this file does not own
+ * a trace ring buffer. nxt_trace_flush() is called from the kernel idle task.
  *
- * Responsibilities:
+ * @warning
+ * State access and event writes are not synchronized. Partial channel writes
+ * are ignored, and initialization reports no channel failure to its caller.
  *
- *      - Trace initialization
- *      - Trace state control
- *      - Trace event creation
- *      - Timestamp generation
- *      - Trace event transmission
- *
- * NxtTrace does NOT know about the underlying transport.
- *
- * Transport is provided by NxChannel:
- *
- *      NxtTrace
- *          |
- *          v
- *      NxChannel
- *          |
- *          +---- RTT
- *          +---- ITM
- *          +---- UART
- *          +---- USB
- *          +---- ...
- *
- * The trace core therefore contains no RTT/ITM/UART-specific code.
- *
- * ============================================================================
- */
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
+ ******************************************************************************/
 
 #include "nxt_trace.h"
 
@@ -55,6 +44,7 @@
  * ============================================================================
  */
 
+/** @brief Global run-time gate checked before each event write. */
 static volatile nxt_trace_state_t
 trace_state = NXT_TRACE_DISABLED;
 
@@ -65,6 +55,10 @@ trace_state = NXT_TRACE_DISABLED;
  * ============================================================================
  */
 
+/**
+ * @brief Obtains the timestamp placed in a trace record.
+ * @return Port timestamp when DWT support is configured; otherwise kernel tick.
+ */
 static uint32_t
 nxt_trace_get_timestamp(void);
 
@@ -81,6 +75,7 @@ nxt_trace_get_timestamp(void);
  * ============================================================================
  */
 
+/* Initialize the control backend while deliberately leaving tracing disabled. */
 void
 nxt_trace_init(void)
 {
@@ -125,6 +120,7 @@ nxt_trace_init(void)
  * ============================================================================
  */
 
+/* Open the run-time gate checked by nxt_trace_event(). */
 void
 nxt_trace_enable(void)
 {
@@ -138,6 +134,7 @@ nxt_trace_enable(void)
  * ============================================================================
  */
 
+/* Close the run-time gate checked by nxt_trace_event(). */
 void
 nxt_trace_disable(void)
 {
@@ -151,6 +148,7 @@ nxt_trace_disable(void)
  * ============================================================================
  */
 
+/* Read the current run-time trace gate. */
 bool
 nxt_trace_is_enabled(void)
 {
@@ -172,6 +170,7 @@ nxt_trace_is_enabled(void)
  * ============================================================================
  */
 
+/* Construct a record and submit it directly to the trace channel. */
 void
 nxt_trace_event(
     nxt_trace_event_id_t    event,
@@ -268,24 +267,7 @@ nxt_trace_event(
 }
 
 
-/**
- * ============================================================================
- * Flush / Service Trace
- * ============================================================================
- *
- * This function is called periodically by the kernel, normally from the
- * idle task.
- *
- * Responsibilities:
- *
- *      1. Flush pending trace events to the trace channel.
- *      2. Read pending commands from the command channel.
- *      3. Dispatch received commands to NxtTraceCommand.
- *      4. Write generated responses to the response channel.
- *
- * The communication channel itself does not interpret commands.
- *
- * ============================================================================ */
+/* Service at most one fixed-size control command from the idle-task path. */
 void
 nxt_trace_flush(void)
 {
@@ -337,6 +319,10 @@ nxt_trace_flush(void)
  * ============================================================================
  */
 
+/**
+ * @brief Reads the configured trace timestamp source.
+ * @return Current port timestamp or kernel tick value.
+ */
 static uint32_t
 nxt_trace_get_timestamp(void)
 {
@@ -356,3 +342,7 @@ nxt_trace_get_timestamp(void)
 
 #endif
 }
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

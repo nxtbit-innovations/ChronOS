@@ -1,24 +1,29 @@
 /******************************************************************************
- *
  * @file    nxt_timer.c
- *
+ * @author  NxtCore-SRT
+ * @date    2026-09-27
+ * @version 1.0.0
  * @brief   NxtCore-SRT software timer implementation.
  *
  * @details
+ * Implements caller-owned one-shot and periodic timers over embedded timeout
+ * objects. Expiry marks a timer stopped, traces it, calls user code, and then
+ * reschedules periodic timers relative to the current timeout tick.
  *
- * Software timers are implemented on top of the kernel timeout subsystem.
+ * @note
+ * Timer operations use nested kernel critical sections through the timeout
+ * subsystem. Read-only state queries do not enter critical sections.
  *
- * The timer module does NOT maintain its own timer list.
+ * @warning
+ * User callbacks execute synchronously during kernel tick processing. A
+ * periodic timer is reinserted after its callback regardless of callback-side
+ * stop/delete actions, and timeout tick processing subsequently overwrites the
+ * reinserted timeout state with IDLE.
  *
- * Features:
- *
- *  - Static timer objects
- *  - One-shot timers
- *  - Periodic timers
- *  - Callback execution
- *
- *
- *****************************************************************************/
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
+ ******************************************************************************/
 
 
 #include "nxt_timer.h"
@@ -30,13 +35,13 @@
 #include "nxt_trace.h"
 
 
-/*
- * ============================================================================
- * Timer validation
- * ============================================================================
- *
- * Validate timer object before kernel operation.
- *
+/**
+ * @brief Validate timer pointer, object magic, and object type.
+ * @param[in] timer Candidate timer object.
+ * @retval true Pointer, magic, and type match a timer.
+ * @retval false Any checked property is invalid.
+ * @note Object deletion flags, timer mode/state, and timeout consistency are not
+ * checked.
  */
 static bool nxt_timer_validate (nxt_timer_t *timer ) {
 
@@ -55,13 +60,13 @@ static bool nxt_timer_validate (nxt_timer_t *timer ) {
     return true;
 }
 
-/*
- * ============================================================================
- * Internal timeout callback
- * ============================================================================
- *
- * Called by timeout subsystem when timer expires.
- *
+/**
+ * @brief Complete timer expiry and optionally schedule the next period.
+ * @param[in,out] timeout Expired embedded timeout whose owner should be a timer.
+ * @note The timer becomes STOPPED before user code runs. Periodic reload is
+ * relative to the tick after callback completion, not the prior expiry.
+ * @warning Callback-side stop, delete, or mode changes are not protected from
+ * the unconditional periodic-mode check and possible reinsertion afterward.
  */
 NXT_SECTION_KERNEL
 static void nxt_timer_timeout_callback (nxt_timeout_t *timeout ) {
@@ -123,6 +128,7 @@ static void nxt_timer_timeout_callback (nxt_timeout_t *timeout ) {
  * Initialize Timer
  * ============================================================================
  */
+/* Initialize object metadata and callback fields, then register the timer. */
 NXT_SECTION_KERNEL
 nxt_kernel_status_t __nxt_internal_timer_create (
     nxt_timer_t             *timer,
@@ -159,7 +165,7 @@ nxt_kernel_status_t __nxt_internal_timer_create (
         return status;
     }
 
-    /* Initialize timeout object */
+    /* Preserve existing timeout state/node/expiry; only bind owner and callback. */
     timer->timeout.owner    = timer;
     timer->timeout.callback =  nxt_timer_timeout_callback;
 
@@ -182,6 +188,7 @@ nxt_kernel_status_t __nxt_internal_timer_create (
  * Delete Timer
  * ============================================================================
  */
+/* Stop the timer before unregistering and poisoning its object header. */
 NXT_SECTION_KERNEL
 nxt_kernel_status_t __nxt_internal_timer_delete(nxt_timer_t *timer)
 {
@@ -206,6 +213,7 @@ nxt_kernel_status_t __nxt_internal_timer_delete(nxt_timer_t *timer)
  * Start Timer
  * ============================================================================
  */
+/* Insert a stopped timer; an already-running timer is left unchanged. */
 NXT_SECTION_KERNEL
 nxt_kernel_status_t __nxt_internal_timer_start (nxt_timer_t *timer) {
 
@@ -243,6 +251,7 @@ nxt_kernel_status_t __nxt_internal_timer_start (nxt_timer_t *timer) {
  * Stop Timer
  * ============================================================================
  */
+/* Remove only timers whose logical timer state is RUNNING. */
 NXT_SECTION_KERNEL
 nxt_kernel_status_t __nxt_internal_timer_stop (nxt_timer_t *timer) {
 
@@ -273,6 +282,7 @@ nxt_kernel_status_t __nxt_internal_timer_stop (nxt_timer_t *timer) {
  * Restart Timer
  * ============================================================================
  */
+/* Stop and then start so expiry is recalculated from the current tick. */
 NXT_SECTION_KERNEL
 nxt_kernel_status_t __nxt_internal_timer_restart (nxt_timer_t *timer) {
 
@@ -295,6 +305,7 @@ nxt_kernel_status_t __nxt_internal_timer_restart (nxt_timer_t *timer) {
  * Change Timer Period
  * ============================================================================
  */
+/* Store the new period before conditionally restarting a running timer. */
 NXT_SECTION_KERNEL
 nxt_kernel_status_t __nxt_internal_timer_change_period(nxt_timer_t *timer, uint32_t period_tick)
 {
@@ -327,6 +338,7 @@ nxt_kernel_status_t __nxt_internal_timer_change_period(nxt_timer_t *timer, uint3
  * Get Timer State
  * ============================================================================
  */
+/* Map every invalid timer to the public STOPPED state. */
 NXT_SECTION_KERNEL
 nxt_timer_state_t __nxt_internal_timer_get_state(nxt_timer_t *timer)
 {
@@ -342,6 +354,7 @@ nxt_timer_state_t __nxt_internal_timer_get_state(nxt_timer_t *timer)
  * Get Remaining Time
  * ============================================================================
  */
+/* Compare timeout expiry against the separate kernel tick counter. */
 NXT_SECTION_KERNEL
 uint32_t __nxt_internal_timer_get_remaining(nxt_timer_t *timer)
 {
@@ -370,6 +383,7 @@ uint32_t __nxt_internal_timer_get_remaining(nxt_timer_t *timer)
  * Timer running state
  * ============================================================================
  */
+/* Report logical timer state rather than embedded timeout state/list linkage. */
 bool __nxt_internal_timer_is_running (nxt_timer_t *timer) {
 
     if(!nxt_timer_validate(timer)) {
@@ -378,3 +392,7 @@ bool __nxt_internal_timer_is_running (nxt_timer_t *timer) {
 
     return (timer->state == NXT_TIMER_RUNNING);
 }
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

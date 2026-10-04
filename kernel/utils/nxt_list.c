@@ -1,7 +1,31 @@
+/******************************************************************************
+ * @file    nxt_list.c
+ * @author  NxtCore-SRT
+ * @date    2026-09-27
+ * @version 1.0.0
+ * @brief   Intrusive doubly linked-list implementation.
+ *
+ * @details
+ * Implements constant-time list mutation by directly rewriting embedded node
+ * links and maintaining head, tail, and a 32-bit size counter.
+ *
+ * @note
+ * Removed nodes intentionally retain their link fields. Insertion overwrites
+ * the fields needed for their new position.
+ *
+ * @warning
+ * All functions trust their pointer and membership preconditions and provide no
+ * synchronization. Callers must serialize shared-list access.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
+ ******************************************************************************/
+
 #include "nxt_list.h"
 #include <stddef.h>
 
-/* ========================================================= */
+/* Reset only the control block; any formerly linked nodes remain untouched. */
 void nxt_list_init(nxt_list_t *list)
 {
     list->head = NULL;
@@ -9,7 +33,7 @@ void nxt_list_init(nxt_list_t *list)
     list->size = 0;
 }
 
-/* ========================================================= */
+/* Link after the old tail, with a separate empty-list path. */
 void nxt_list_push_back(nxt_list_t *list, nxt_list_node_t *node)
 {
     node->next = NULL;
@@ -24,7 +48,7 @@ void nxt_list_push_back(nxt_list_t *list, nxt_list_node_t *node)
     list->size++;
 }
 
-/* ========================================================= */
+/* Link before the old head, with a separate empty-list path. */
 void nxt_list_push_front(nxt_list_t *list, nxt_list_node_t *node)
 {
     node->prev = NULL;
@@ -39,7 +63,7 @@ void nxt_list_push_front(nxt_list_t *list, nxt_list_node_t *node)
     list->size++;
 }
 
-/* ========================================================= */
+/* Splice before a trusted member without searching for list ownership. */
 void nxt_list_insert_before(
         nxt_list_t *list,
         nxt_list_node_t *before,
@@ -59,7 +83,7 @@ void nxt_list_insert_before(
     list->size++;
 }
 
-/* ========================================================= */
+/* Repair neighbors and endpoints using the member's existing links. */
 void nxt_list_remove(nxt_list_t *list, nxt_list_node_t *node)
 {
     if (node->prev)
@@ -75,7 +99,7 @@ void nxt_list_remove(nxt_list_t *list, nxt_list_node_t *node)
     list->size--;
 }
 
-/* ========================================================= */
+/* Delegate unlinking so endpoint and size updates stay identical to remove. */
 nxt_list_node_t* nxt_list_pop_front(nxt_list_t *list)
 {
     if (!list->head)
@@ -86,8 +110,12 @@ nxt_list_node_t* nxt_list_pop_front(nxt_list_t *list)
     return node;
 }
 
-/* ========================================================= */
+/* Size is authoritative; link consistency is not inspected. */
 bool nxt_list_is_empty(const nxt_list_t *list)
 {
     return list->size == 0;
 }
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

@@ -1,3 +1,27 @@
+/******************************************************************************
+ * @file    nxt_stack.c
+ * @author  NxtCore-SRT
+ * @date    2026-09-27
+ * @version 1.0.0
+ * @brief   Task-stack diagnostic implementation.
+ *
+ * @details
+ * Implements pattern filling, saved-stack-pointer bounds checks, low-water
+ * tracking, address-based byte usage, and full-pattern validation.
+ *
+ * @note
+ * The scheduler invokes the fast usage and overflow routines for the outgoing
+ * task before requesting the architecture context switch.
+ *
+ * @warning
+ * This implementation assumes 32-bit addresses and trusts most TCB stack
+ * metadata. It does not use guard regions, MPU checks, or canaries.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
+ ******************************************************************************/
+
 #include "nxt_stack.h"
 
 /* =========================================================
@@ -6,6 +30,7 @@
  * Called at task creation time only
  * Used for watermark-based debugging
  */
+/* Fill before initial context construction to expose subsequently used words. */
 void nxt_stack_init_pattern(uint32_t *stack, uint32_t size_words)
 {
     for (uint32_t i = 0; i < size_words; i++)
@@ -17,6 +42,7 @@ void nxt_stack_init_pattern(uint32_t *stack, uint32_t size_words)
 /* =========================================================
  * FAST OVERFLOW CHECK
  * ========================================================= */
+/* Compare the saved SP against base and the inclusive one-past-end bound. */
 nxt_kernel_status_t nxt_stack_check_overflow(nxt_tcb_t *tcb)
 {
     uint32_t sp = (uint32_t)tcb->sp;
@@ -34,6 +60,7 @@ nxt_kernel_status_t nxt_stack_check_overflow(nxt_tcb_t *tcb)
  * UPDATE STACK USAGE (FAST PATH)
  * Called inside scheduler context switch
  * ========================================================= */
+/* Record the lowest valid saved-SP address observed during task switch-out. */
 nxt_kernel_status_t nxt_stack_update_usage(nxt_tcb_t *tcb)
 {
     if (!tcb)
@@ -66,6 +93,7 @@ nxt_kernel_status_t nxt_stack_update_usage(nxt_tcb_t *tcb)
 /* =========================================================
  * STACK USAGE CALCULATION (DEBUG ONLY)
  * ========================================================= */
+/* Convert the address delta from stack top to watermark directly to bytes. */
 uint32_t nxt_stack_get_usage(const nxt_tcb_t *tcb)
 {
     if (!tcb)
@@ -83,6 +111,7 @@ uint32_t nxt_stack_get_usage(const nxt_tcb_t *tcb)
 /* =========================================================
  * STACK PATTERN VALIDATION (DEBUG ONLY)
  * ========================================================= */
+/* Require the complete buffer to remain untouched, including context words. */
 bool nxt_stack_validate_pattern(const nxt_tcb_t *tcb)
 {
     if (!tcb || !tcb->stack_base)
@@ -98,3 +127,7 @@ bool nxt_stack_validate_pattern(const nxt_tcb_t *tcb)
 
     return true;
 }
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

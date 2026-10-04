@@ -101,11 +101,11 @@ option(
     ON
 )
 
-# if (NXT_DOCS_GEN_ENABLE)
+if (NXT_DOCS_GEN_ENABLE)
     include(
         cmake/nxt_docs.cmake
     )
-# endif()
+endif()
 
 # ============================================================================
 # Import Kconfig CMake Configuration

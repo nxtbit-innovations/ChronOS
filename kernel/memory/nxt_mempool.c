@@ -1,7 +1,27 @@
 /******************************************************************************
  * @file    nxt_mempool.c
  * @author  NxtCore-SRT
- * @brief   Fixed-size memory pool implementation.
+ * @date    2026-09-26
+ * @version 1.0.0
+ * @brief   Implements the fixed-size free-list memory pool.
+ *
+ * @details
+ * Builds an intrusive singly linked list across caller-provided blocks. A free
+ * block's first machine pointer is allocator metadata; allocated blocks expose
+ * their complete configured contents to the caller.
+ *
+ * @note
+ * Allocation pops and free pushes at the list head. Timeout and waiter fields
+ * are present in the interface but are not used by this implementation.
+ *
+ * @warning
+ * No operation enters a critical section or tracks per-block allocation state.
+ * Concurrent access, double frees, undersized/misaligned regions, and geometry
+ * overflow can corrupt the free list or statistics.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
  ******************************************************************************/
 
 #include "nxt_mempool.h"
@@ -12,13 +32,10 @@
  * Internal Free Block
  *============================================================================*/
 
-/*
- * When a block is free, its first word stores the pointer
- * to the next free block.
- */
+/** @brief Free-list link overlaid on the beginning of each free block. */
 typedef struct nxt_mempool_node
 {
-    struct nxt_mempool_node *next;
+    struct nxt_mempool_node *next; /**< Next free block, or NULL at the tail. */
 
 } nxt_mempool_node_t;
 
@@ -26,6 +43,12 @@ typedef struct nxt_mempool_node
  * Internal Helpers
  *============================================================================*/
 
+/**
+ * @brief Rounds a requested block size up to NXT_MEMPOOL_ALIGNMENT.
+ * @param[in] size Requested size in bytes.
+ * @return Aligned size calculated with a power-of-two mask.
+ * @warning Overflow and alignment validity are not checked.
+ */
 static uint32_t
 nxt_mempool_align_size(
     uint32_t size)
@@ -34,6 +57,15 @@ nxt_mempool_align_size(
            ~(NXT_MEMPOOL_ALIGNMENT - 1U);
 }
 
+/**
+ * @brief Checks whether an address lies on a configured pool block boundary.
+ * @param[in] pool Pool geometry and backing address.
+ * @param[in] block Candidate block address.
+ * @retval true Address is within the computed region on a block boundary.
+ * @retval false Address is outside the region or lies within a block.
+ * @warning The helper assumes valid nonzero pool geometry and does not detect
+ *          arithmetic overflow or whether the block is already free.
+ */
 static bool
 nxt_mempool_block_valid(
     const nxt_mempool_t *pool,
@@ -68,6 +100,7 @@ nxt_mempool_block_valid(
  * Create
  *============================================================================*/
 
+/* Reinitialize the object, build in-band links, and register the pool. */
 nxt_kernel_status_t
 nxt_mempool_create(
     nxt_mempool_t *pool,
@@ -135,6 +168,7 @@ nxt_mempool_create(
  * Destroy
  *============================================================================*/
 
+/* Destroy common object metadata without examining outstanding allocations. */
 nxt_kernel_status_t
 nxt_mempool_destroy(
     nxt_mempool_t *pool)
@@ -151,6 +185,7 @@ nxt_mempool_destroy(
  * Allocate
  *============================================================================*/
 
+/* Ignore timeout and pop one node from the free-list head. */
 nxt_kernel_status_t
 nxt_mempool_alloc(
     nxt_mempool_t *pool,
@@ -198,6 +233,7 @@ nxt_mempool_alloc(
  * Free
  *============================================================================*/
 
+/* Validate only address geometry, then push the block onto the free list. */
 nxt_kernel_status_t
 nxt_mempool_free(
     nxt_mempool_t *pool,
@@ -236,6 +272,7 @@ nxt_mempool_free(
  * Reset
  *============================================================================*/
 
+/* Recreate the pool in place using its existing storage and geometry. */
 nxt_kernel_status_t
 nxt_mempool_reset(
     nxt_mempool_t *pool)
@@ -256,6 +293,7 @@ nxt_mempool_reset(
  * Statistics
  *============================================================================*/
 
+/* Copy counters without object validation or synchronization. */
 nxt_kernel_status_t
 nxt_mempool_get_stats(
     const nxt_mempool_t *pool,
@@ -276,6 +314,7 @@ nxt_mempool_get_stats(
  * Getters
  *============================================================================*/
 
+/* Return configured aligned block size without validating the pool pointer. */
 uint32_t
 nxt_mempool_get_block_size(
     const nxt_mempool_t *pool)
@@ -283,6 +322,7 @@ nxt_mempool_get_block_size(
     return pool->config.block_size;
 }
 
+/* Return configured block count without validating the pool pointer. */
 uint32_t
 nxt_mempool_get_block_count(
     const nxt_mempool_t *pool)
@@ -290,6 +330,7 @@ nxt_mempool_get_block_count(
     return pool->config.block_count;
 }
 
+/* Return the free-block counter without validating the pool pointer. */
 uint32_t
 nxt_mempool_get_free_blocks(
     const nxt_mempool_t *pool)
@@ -297,6 +338,7 @@ nxt_mempool_get_free_blocks(
     return pool->stats.free_blocks;
 }
 
+/* Return the used-block counter without validating the pool pointer. */
 uint32_t
 nxt_mempool_get_used_blocks(
     const nxt_mempool_t *pool)
@@ -304,6 +346,7 @@ nxt_mempool_get_used_blocks(
     return pool->stats.used_blocks;
 }
 
+/* Derive empty state solely from the used-block statistic. */
 bool
 nxt_mempool_is_empty(
     const nxt_mempool_t *pool)
@@ -311,9 +354,14 @@ nxt_mempool_is_empty(
     return (pool->stats.used_blocks == 0U);
 }
 
+/* Derive full state solely from the free-block statistic. */
 bool
 nxt_mempool_is_full(
     const nxt_mempool_t *pool)
 {
     return (pool->stats.free_blocks == 0U);
 }
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

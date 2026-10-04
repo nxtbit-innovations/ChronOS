@@ -1,12 +1,25 @@
 ﻿/******************************************************************************
  * @file    test_task.c
  * @author  NxtCore-SRT
+ * @date    2026-09-19
+ * @version 1.0.0
  *
  * @brief   Task kernel tests.
  *
- * Tests:
- *  - Task creation and startup
- *  - Delay behavior for task scheduling
+ * @details
+ * Verifies that a created task is scheduled and that a delayed task resumes
+ * after its delay interval. Each worker remains alive in a long-delay loop
+ * after recording its result because this suite does not delete tasks.
+ *
+ * @note
+ * The polling loops yield with nxt_delay() but have no failure timeout.
+ *
+ * @warning
+ * Teardown does not stop the worker tasks or release their static resources.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
  *
  ******************************************************************************/
 
@@ -15,6 +28,7 @@
 #include "nxt_task.h"
 #include "nxt_tcb.h"
 
+/** @brief Stack size, in uint32_t elements, assigned to each test task. */
 #define TASK_TEST_STACK_SIZE         256
 
 static nxt_tcb_t task_create_tcb;
@@ -26,6 +40,10 @@ static uint32_t task_delay_stack[TASK_TEST_STACK_SIZE];
 static volatile bool task_created;
 static volatile uint32_t task_delay_count;
 
+/**
+ * @brief Marks successful startup and then keeps the created task dormant.
+ * @param[in] arg Unused task argument.
+ */
 static void task_create_entry(void *arg)
 {
     (void)arg;
@@ -38,6 +56,10 @@ static void task_create_entry(void *arg)
     }
 }
 
+/**
+ * @brief Records execution before and after a 20-tick task delay.
+ * @param[in] arg Unused task argument.
+ */
 static void task_delay_entry(void *arg)
 {
     (void)arg;
@@ -52,6 +74,7 @@ static void task_delay_entry(void *arg)
     }
 }
 
+/** @brief Verifies that a successfully created task is scheduled to run. */
 static void task_test_create(void)
 {
     nxt_api_status_t status;
@@ -76,6 +99,7 @@ static void task_test_create(void)
     NXT_TEST_ASSERT(task_created == true);
 }
 
+/** @brief Verifies that a delayed task wakes and continues execution. */
 static void task_test_delay(void)
 {
     nxt_api_status_t status;
@@ -100,10 +124,12 @@ static void task_test_delay(void)
     NXT_TEST_ASSERT(task_delay_count == 2);
 }
 
+/** @brief Performs no cleanup; created tasks remain in their idle loops. */
 static void task_test_teardown(void)
 {
 }
 
+/** @brief Test descriptor for task creation and initial scheduling. */
 static const nxt_test_t test_task_create =
 {
     .id       = NXT_TEST_TASK_CREATE,
@@ -113,6 +139,7 @@ static const nxt_test_t test_task_create =
     .teardown = task_test_teardown
 };
 
+/** @brief Test descriptor for delay and wakeup behavior. */
 static const nxt_test_t test_task_delay =
 {
     .id       = NXT_TEST_TASK_DELAY,
@@ -122,8 +149,13 @@ static const nxt_test_t test_task_delay =
     .teardown = task_test_teardown
 };
 
+/** @brief Registers all task test descriptors with the test framework. */
 void nxt_test_task_register(void)
 {
     nxt_test_register(&test_task_create);
     nxt_test_register(&test_task_delay);
 }
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

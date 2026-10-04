@@ -1,12 +1,14 @@
-/**
- * ============================================================================
+/******************************************************************************
  * @file    nxt_channel_rtt.c
+ * @author  NxtCore-SRT
+ * @date    2026-09-19
+ * @version 0.1.0
+ * @brief   Shared-memory RTT backend for NxtChannel.
  *
- * @brief   NxChannel RTT Transport Backend
- *
- * ============================================================================
- *
- * This file implements the RTT backend for the generic NxChannel interface.
+ * @details
+ * This file implements fixed target-to-host event and response ring buffers,
+ * a host-to-target command mailbox, and a target-to-host structured response.
+ * The host accesses the control block and buffers directly through a debugger.
  *
  * RTT (Real Time Transfer) provides a debugger communication channel through
  * target RAM. The debugger/host accesses the RTT control block directly
@@ -69,19 +71,25 @@
  *      reads the shared memory directly and advances the read index.
  *
  *
- * Design goals:
+ * Concurrency model:
  *
- *      - Zero copy at transport level
  *      - Single producer / single consumer
- *      - Lock free
- *      - ISR safe for event writes
+ *      - Lock-free host/target index ownership
+ *      - Non-blocking, whole-write drop policy
  *      - No dynamic allocation
- *      - Deterministic execution
  *      - Debugger discoverable
- *      - Hardware independent NxChannel interface
  *
- * ============================================================================
- */
+ * @note A DMB publishes payload and response fields before their corresponding
+ *       write index or completion status. The host must follow the reciprocal
+ *       ordering rules when updating shared fields.
+ *
+ * @warning Target writes are not protected against multiple producers. Tasks
+ *          and ISRs must not write the same RTT buffer concurrently.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
+ ******************************************************************************/
 
 #include "nxt_channel.h"
 #include "nxt_channel_rtt.h"
@@ -104,6 +112,7 @@
  * This buffer is intended for high-frequency NxTrace events.
  */
 #ifndef NXT_CHANNEL_RTT_EVENT_BUFFER_SIZE
+/** @brief Storage capacity of the target-to-host event ring. */
 #define NXT_CHANNEL_RTT_EVENT_BUFFER_SIZE       (24U * 256U)
 #endif
 
@@ -115,6 +124,7 @@
  * protocol messages.
  */
 #ifndef NXT_CHANNEL_RTT_RESPONSE_BUFFER_SIZE
+/** @brief Storage capacity of the target-to-host response ring. */
 #define NXT_CHANNEL_RTT_RESPONSE_BUFFER_SIZE    (2U * 1024U)
 #endif
 
@@ -123,6 +133,7 @@
  * RTT protocol identification string.
  */
 #ifndef NXT_CHANNEL_RTT_ID
+/** @brief Identification string placed in the shared control block. */
 #define NXT_CHANNEL_RTT_ID                      "NxTrace RTT"
 #endif
 
@@ -133,6 +144,7 @@
  * 0x00010000 = version 1.0
  */
 #ifndef NXT_CHANNEL_RTT_VERSION
+/** @brief Shared-memory protocol version encoded as major/minor fields. */
 #define NXT_CHANNEL_RTT_VERSION                 0x00010000U
 #endif
 
@@ -147,6 +159,7 @@
  *      Command response data
  */
 #ifndef NXT_CHANNEL_RTT_BUFFER_COUNT
+/** @brief Number of descriptors initialized by this backend. */
 #define NXT_CHANNEL_RTT_BUFFER_COUNT             2U
 #endif
 
@@ -160,7 +173,9 @@
  *
  * Users of NxChannel RTT should not need to know these values.
  */
+/** @brief Internal event-buffer descriptor index. */
 #define NXT_CHANNEL_RTT_BUFFER_EVENT            0U
+/** @brief Internal response-buffer descriptor index. */
 #define NXT_CHANNEL_RTT_BUFFER_RESPONSE         1U
 
 
@@ -171,11 +186,13 @@
  */
 
 #ifndef NXT_CHANNEL_RTT_EVENT_NAME
+/** @brief Debugger-visible event-buffer name. */
 #define NXT_CHANNEL_RTT_EVENT_NAME              "NxTrace"
 #endif
 
 
 #ifndef NXT_CHANNEL_RTT_RESPONSE_NAME
+/** @brief Debugger-visible response-buffer name. */
 #define NXT_CHANNEL_RTT_RESPONSE_NAME           "NxResponse"
 #endif
 
@@ -205,6 +222,7 @@
 /*
  * Event data storage.
  */
+/* Statically allocated event-ring payload storage. */
 static uint8_t
 nxt_channel_rtt_event_memory[
     NXT_CHANNEL_RTT_EVENT_BUFFER_SIZE
@@ -214,6 +232,7 @@ nxt_channel_rtt_event_memory[
 /*
  * Response data storage.
  */
+/* Statically allocated response-ring payload storage. */
 static uint8_t
 nxt_channel_rtt_response_memory[
     NXT_CHANNEL_RTT_RESPONSE_BUFFER_SIZE
@@ -223,6 +242,7 @@ nxt_channel_rtt_response_memory[
 /*
  * RTT buffer descriptors.
  */
+/* Descriptors shared with the host for all active rings. */
 static nxt_channel_rtt_buffer_t
 nxt_channel_rtt_buffers[
     NXT_CHANNEL_RTT_BUFFER_COUNT
@@ -233,6 +253,12 @@ nxt_channel_rtt_buffers[
  * RTT control block.
  *
  * This is the main debugger discovery point.
+ */
+/**
+ * @brief Root RTT control block scanned or inspected by the debugger.
+ *
+ * @warning This object has alignment but no dedicated linker-section attribute
+ *          in the current implementation.
  */
 static nxt_channel_rtt_control_t
 nxt_channel_rtt_control
@@ -258,6 +284,11 @@ __attribute__((aligned(4)));
  *
  * ============================================================================
  */
+/**
+ * @brief Order shared-memory accesses across the host/target boundary.
+ *
+ * @details Executes a Cortex-M system-scope data memory barrier.
+ */
 static inline void
 nxt_channel_rtt_memory_barrier(void)
 {
@@ -275,6 +306,14 @@ nxt_channel_rtt_memory_barrier(void)
  * ============================================================================
  * Internal Buffer Validation
  * ============================================================================
+ */
+/**
+ * @brief Validate a ring descriptor before arithmetic or copying.
+ *
+ * @param[in] buffer Descriptor to validate.
+ *
+ * @retval true  Storage is present and the ring has at least two bytes.
+ * @retval false The descriptor cannot represent a usable ring.
  */
 static bool
 nxt_channel_rtt_buffer_valid(
@@ -309,6 +348,16 @@ nxt_channel_rtt_buffer_valid(
  *
  * ============================================================================
  */
+/**
+ * @brief Calculate the number of bytes currently published to the host.
+ *
+ * @param[in] buffer Ring descriptor to inspect.
+ *
+ * @return Occupied bytes, or 0U for an invalid descriptor.
+ *
+ * @note The volatile producer and consumer indices are sampled once each;
+ *       the host may advance the consumer between those reads.
+ */
 static uint32_t
 nxt_channel_rtt_buffer_used(
     const nxt_channel_rtt_buffer_t *buffer)
@@ -340,6 +389,13 @@ nxt_channel_rtt_buffer_used(
  * ============================================================================
  * Calculate Free Space
  * ============================================================================
+ */
+/**
+ * @brief Calculate writable capacity while reserving the empty/full marker.
+ *
+ * @param[in] buffer Ring descriptor to inspect.
+ *
+ * @return Available bytes, or 0U for an invalid descriptor.
  */
 static uint32_t
 nxt_channel_rtt_buffer_free(
@@ -383,6 +439,23 @@ nxt_channel_rtt_buffer_free(
  * The buffer index therefore remains an implementation detail.
  *
  * ============================================================================
+ */
+/**
+ * @brief Copy one complete record into a target-produced RTT ring.
+ *
+ * @param[in,out] buffer Destination ring descriptor.
+ * @param[in]     data   Source bytes.
+ * @param[in]     length Number of bytes in the record.
+ *
+ * @return @p length when the complete record is published; otherwise 0U.
+ *
+ * @details
+ * Partial writes are never performed. If the record exceeds current free
+ * space, the entire request is rejected and @ref nxt_channel_rtt_buffer_t::dropped
+ * is incremented by @p length. A memory barrier precedes publication of the
+ * updated producer index.
+ *
+ * @warning This routine assumes a single target-side producer.
  */
 static uint32_t
 nxt_channel_rtt_buffer_write(
@@ -528,6 +601,16 @@ nxt_channel_rtt_buffer_write(
  *
  * ============================================================================
  */
+/**
+ * @brief Route an NxtChannel write to the event or response ring.
+ *
+ * @param[in] id     TRACE selects the event ring; CONTROL selects the response
+ *                   ring. Other IDs are rejected.
+ * @param[in] data   Source bytes.
+ * @param[in] length Number of bytes requested.
+ *
+ * @return Number of bytes published, or 0U when disabled or rejected.
+ */
 static uint32_t
 nxt_channel_rtt_write(
     nxt_channel_id_t id,
@@ -563,6 +646,19 @@ nxt_channel_rtt_write(
 }
 
 
+/**
+ * @brief Copy one newly sequenced host command from the shared mailbox.
+ *
+ * @param[in]  id     Must be NXT_CHANNEL_ID_CONTROL.
+ * @param[out] data   Destination for one nxt_channel_rtt_command_t.
+ * @param[in]  length Destination capacity in bytes.
+ *
+ * @return sizeof(nxt_channel_rtt_command_t) when a new command is copied;
+ *         otherwise 0U.
+ *
+ * @note The last consumed sequence is function-static and is not reset by
+ *       backend deinitialization or reinitialization.
+ */
 uint32_t nxt_channel_rtt_read(
     nxt_channel_id_t id, 
     uint8_t *data,
@@ -601,6 +697,17 @@ uint32_t nxt_channel_rtt_read(
     return sizeof(command);
 }
 
+/**
+ * @brief Publish a structured result for the current host command.
+ *
+ * @param[in] channel_id Must be NXT_CHANNEL_ID_CONTROL.
+ * @param[in] result     Result value stored in the signed response field.
+ * @param[in] data0      First result-specific value.
+ * @param[in] data1      Second result-specific value.
+ *
+ * @retval NXT_CHANNEL_STATUS_OK Response fields were published.
+ * @retval NXT_CHANNEL_STATUS_ERROR A non-control channel was supplied.
+ */
 static nxt_channel_status_t
 nxt_channel_rtt_response(
     nxt_channel_id_t channel_id,
@@ -649,6 +756,15 @@ nxt_channel_rtt_response(
  * block and inspect the channel.
  *
  * ============================================================================
+ */
+/**
+ * @brief Reset all RTT storage and publish a fresh control block.
+ *
+ * @details Both rings are configured for whole-write drop behavior. The
+ * backend is enabled before the final memory barrier, so writes are accepted
+ * immediately after successful initialization.
+ *
+ * @retval NXT_CHANNEL_STATUS_OK Initialization always completes successfully.
  */
 static nxt_channel_status_t
 nxt_channel_rtt_init(void)
@@ -859,9 +975,7 @@ nxt_channel_rtt_init(void)
      * Runtime Status
      * ------------------------------------------------------------------------
      *
-     * RTT starts disabled.
-     *
-     * NxTrace can enable it later through the appropriate control command.
+     * Enable target writes as part of initialization.
      */
     nxt_channel_rtt_control.status.enabled =
         1U;
@@ -894,6 +1008,11 @@ nxt_channel_rtt_init(void)
  * We simply disable the channel and reset its runtime state.
  *
  * ============================================================================
+ */
+/**
+ * @brief Disable target writes without erasing shared RTT state.
+ *
+ * @retval NXT_CHANNEL_STATUS_OK The disabled state was published.
  */
 static nxt_channel_status_t
 nxt_channel_rtt_deinit(void)
@@ -931,6 +1050,13 @@ nxt_channel_rtt_deinit(void)
  *
  * ============================================================================
  */
+/**
+ * @brief Publish all preceding writes through a memory-ordering point.
+ *
+ * @param[in] id Logical channel ID; ignored by this backend.
+ *
+ * @retval NXT_CHANNEL_STATUS_OK The barrier completed.
+ */
 static nxt_channel_status_t
 nxt_channel_rtt_flush(nxt_channel_id_t id)
 {
@@ -948,17 +1074,18 @@ nxt_channel_rtt_flush(nxt_channel_id_t id)
  *
  * Important:
  *
- * There is intentionally NO read() operation.
- *
- * The target never consumes the RTT event/response buffers.
- *
- * The host/debugger performs:
- *
- *      buffer->read
- *
- * directly through the shared memory interface.
+ * Target-side read() consumes the command mailbox, not the event/response
+ * rings. The host consumes those rings directly and advances their read
+ * indices through the shared-memory interface.
  *
  * ============================================================================
+ */
+/**
+ * @brief Operation table and advertised metadata for the RTT backend.
+ *
+ * @note The current capability bitmap advertises write/flush/streaming,
+ *       non-blocking, and debugger use. It does not advertise READ even though
+ *       the command-mailbox read callback is installed.
  */
 static const nxt_channel_ops_t
 nxt_channel_rtt_ops =
@@ -1006,15 +1133,7 @@ nxt_channel_rtt_ops =
  *
  * This is the channel object used by NxCore modules.
  *
- * Example:
- *
- *      nxt_channel_init(&nxt_channel_rtt);
- *
- *      nxt_channel_write(
- *          &nxt_channel_rtt,
- *          data,
- *          length
- *      );
+ * The generic routing table maps logical IDs to this object.
  *
  * ============================================================================
  */
@@ -1057,8 +1176,20 @@ nxt_channel_rtt =
  *
  * ============================================================================
  */
+/**
+ * @brief Get the backend-owned RTT control block.
+ *
+ * @return Read-only pointer to the live shared control block.
+ *
+ * @note This externally visible function is not declared in the current RTT
+ *       public header.
+ */
 const nxt_channel_rtt_control_t *
 nxt_channel_rtt_get_control(void)
 {
     return &nxt_channel_rtt_control;
 }
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

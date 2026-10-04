@@ -1,25 +1,25 @@
 /******************************************************************************
  * @file    nxt_test_task.h
  * @author  NxtCore-SRT
- * @brief   Test task manager.
+ * @date    2026-09-19
+ * @version 0.1.0
+ * @brief   Static task-pool helper for NxtTest RTOS test cases.
  *
- * Provides a pool of reusable static tasks for RTOS kernel testing.
+ * @details
+ * The manager owns a fixed array of TCBs and word-addressed stacks. Creation
+ * allocates the first free slot and launches a wrapper task that invokes the
+ * requested entry function and records completion.
  *
- * Features
- * --------
- *  - Static task allocation
- *  - Static stack management
- *  - Automatic task slot allocation
- *  - Task pool reset
- *  - Task statistics
- *  - Future task lifecycle management
+ * @note Task handles contain pool indices and remain meaningful only until the
+ *       next manager reset.
  *
- * Notes
- * -----
- *  - No dynamic memory allocation.
- *  - All stacks are allocated statically.
- *  - Intended for internal test framework use only.
+ * @warning Task deletion is not implemented. Finished wrapper tasks remain in
+ *          infinite delay loops. Resetting the pool only clears bookkeeping;
+ *          it does not remove those tasks from the kernel scheduler.
  *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
  ******************************************************************************/
 
 #ifndef NXT_TEST_TASK_H
@@ -29,141 +29,99 @@
 extern "C" {
 #endif
 
-/*=============================================================================
- * Includes
- *===========================================================================*/
-
 #include <stdint.h>
 #include <stdbool.h>
 
 #include "nxt_api.h"
 #include "nxt_tcb.h"
 
-/*=============================================================================
- * Configuration
- *===========================================================================*/
-
-/**
- * @brief Maximum number of simultaneously active test tasks.
- */
+/** @brief Number of statically allocated test-task slots. */
 #ifndef NXT_TEST_MAX_TASKS
 #define NXT_TEST_MAX_TASKS            (8U)
 #endif
 
-/**
- * @brief Stack size for every test task.
- *
- * Unit: uint32_t words.
- */
+/** @brief Stack capacity of each slot, measured in uint32_t words. */
 #ifndef NXT_TEST_TASK_STACK_SIZE
 #define NXT_TEST_TASK_STACK_SIZE      (256U)
 #endif
 
-/*=============================================================================
- * Test Task State
- *===========================================================================*/
-
-/**
- * @brief Runtime state of a test task.
- */
+/** @brief Framework bookkeeping state for a task slot. */
 typedef enum
 {
-    NXT_TEST_TASK_UNUSED = 0,
-    NXT_TEST_TASK_READY,
-    NXT_TEST_TASK_RUNNING,
-    NXT_TEST_TASK_FINISHED
+    NXT_TEST_TASK_UNUSED = 0, /**< Slot is available for allocation. */
+    NXT_TEST_TASK_READY,      /**< Kernel task was created but wrapper has not run. */
+    NXT_TEST_TASK_RUNNING,    /**< Wrapper entered the user task function. */
+    NXT_TEST_TASK_FINISHED    /**< Completion was reported to the framework. */
 
 } nxt_test_task_state_t;
 
-/*=============================================================================
- * Test Task Handle
- *===========================================================================*/
-
-/**
- * @brief Opaque test task handle.
- *
- * Applications should never access internal TCB or stack memory directly.
- */
+/** @brief Index-based handle identifying one task-pool slot. */
 typedef struct
 {
-    uint32_t slot;
+    uint32_t slot; /**< Zero-based index into the internal task pool. */
 
 } nxt_test_task_handle_t;
 
 /**
- * @brief Task entry function type.
+ * @brief User function executed by a test-task wrapper.
+ *
+ * @param[in] argument Opaque value supplied to nxt_test_task_create().
  */
 typedef void (*nxt_test_task_entry_t)(void *argument);
 
-/*=============================================================================
- * Test Task Statistics
- *===========================================================================*/
-
-/**
- * @brief Test task manager statistics.
- */
+/** @brief Counters maintained by the test-task manager. */
 typedef struct
 {
-    uint32_t allocated;
-
-    uint32_t active;
-
-    uint32_t finished;
-
-    uint32_t peak;
+    uint32_t allocated; /**< Successful creations since the last reset. */
+    uint32_t active;    /**< Successful creations; currently never decremented. */
+    uint32_t finished;  /**< Reserved counter; currently never incremented. */
+    uint32_t peak;      /**< Highest observed value of active. */
 
 } nxt_test_task_stats_t;
 
-/*=============================================================================
- * API
- *===========================================================================*/
-
 /**
- * @brief Initialize the test task manager.
+ * @brief Clear every task slot and all manager statistics.
  *
- * Clears the internal task pool.
+ * @warning This clears bookkeeping only and must not be used to delete live
+ *          kernel tasks.
  */
 void
 nxt_test_task_init(void);
 
 /**
- * @brief Reset the entire task pool.
+ * @brief Mark every task slot unused and clear statistics.
  *
- * Releases every allocated test task.
- * Normally called before every test case.
+ * @warning Existing kernel tasks are not suspended or deleted. Callers must
+ *          ensure no task can still access a slot before it is reused.
  */
 void
 nxt_test_task_reset(void);
 
 /**
- * @brief Keep a test task alive.
+ * @brief Keep the calling test task alive in an infinite delay loop.
  *
- * Test task entry functions must not return.
- * Until task deletion is supported, completed tasks
- * stay blocked here.
+ * @details Repeatedly delays for 1000 ticks and never returns.
+ *
+ * @pre Must execute from task context where nxt_delay() is permitted.
  */
 void 
 nxt_test_task_idle(void);
 
 /**
- * @brief Create a new test task.
+ * @brief Allocate a slot and create a kernel task around a user entry point.
  *
- * The task manager automatically assigns an unused
- * stack and TCB from the internal pool.
+ * @param[out] handle   Receives the allocated pool index on success.
+ * @param[in]  entry    User test-task function invoked by the wrapper.
+ * @param[in]  argument Opaque argument forwarded to @p entry.
+ * @param[in]  priority Initial kernel-task priority.
  *
- * @param[out] handle
- *      Returned task handle.
+ * @retval NXT_KERNEL_OK Task creation succeeded.
+ * @retval NXT_KERNEL_NULL_PTR @p handle is NULL.
+ * @retval NXT_KERNEL_INVALID_PARAM @p entry is NULL.
+ * @retval NXT_KERNEL_NO_RESOURCE Every pool slot is allocated.
+ * @return Any other failure status returned by nxt_task_create().
  *
- * @param[in] entry
- *      Task entry function.
- *
- * @param[in] argument
- *      User argument.
- *
- * @param[in] priority
- *      Initial task priority.
- *
- * @return Kernel status.
+ * @note TCB and stack storage remain owned by the manager.
  */
 nxt_kernel_status_t
 nxt_test_task_create(
@@ -173,60 +131,57 @@ nxt_test_task_create(
         uint8_t priority);
 
 /**
- * @brief Mark a task as completed.
+ * @brief Mark a valid pool slot as finished.
  *
- * Normally called internally by the framework.
+ * @param[in] handle Handle whose completion flag and state are updated.
  *
- * @param[in] handle
- *      Test task handle.
+ * @note NULL and out-of-range handles are ignored. Allocation state and task
+ *       statistics are not checked or updated.
  */
 void
 nxt_test_task_finish(
         nxt_test_task_handle_t *handle);
 
 /**
- * @brief Check whether a task has completed.
+ * @brief Read the completion flag for a valid pool slot.
  *
- * @param[in] handle
- *      Test task handle.
+ * @param[in] handle Handle to inspect.
  *
- * @retval true
- *      Task completed.
- *
- * @retval false
- *      Task still running.
+ * @retval true  The slot's completion flag is set.
+ * @retval false The flag is clear or the handle is NULL/out of range.
  */
 bool
 nxt_test_task_is_finished(
         const nxt_test_task_handle_t *handle);
 
 /**
- * @brief Wait until every allocated test task has completed.
+ * @brief Block cooperatively until all allocated slots report completion.
  *
- * Internally performs cooperative waiting.
+ * @details Scans the pool and delays the caller for one tick between scans.
+ *
+ * @warning There is no timeout. A task that never calls finish and never
+ *          returns from its user entry causes this function to wait forever.
  */
 void
 nxt_test_task_wait_all(void);
 
 /**
- * @brief Obtain the underlying TCB.
+ * @brief Obtain the TCB storage associated with a pool index.
  *
- * Intended only for tests that require direct interaction
- * with kernel task APIs.
+ * @param[in] handle Handle to resolve.
  *
- * @param[in] handle
- *      Test task handle.
+ * @return Pointer to the slot's TCB, or NULL for a NULL/out-of-range handle.
  *
- * @return Pointer to TCB or NULL.
+ * @note The current implementation does not require the slot to be allocated.
  */
 nxt_tcb_t *
 nxt_test_task_get_tcb(
         const nxt_test_task_handle_t *handle);
 
 /**
- * @brief Obtain current task manager statistics.
+ * @brief Get the live manager-statistics object.
  *
- * @return Statistics structure.
+ * @return Read-only borrowed pointer to internal statistics.
  */
 const nxt_test_task_stats_t *
 nxt_test_task_get_stats(void);
@@ -236,3 +191,7 @@ nxt_test_task_get_stats(void);
 #endif
 
 #endif /* NXT_TEST_TASK_H */
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

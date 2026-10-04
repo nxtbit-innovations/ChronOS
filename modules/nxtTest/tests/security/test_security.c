@@ -1,15 +1,28 @@
 /******************************************************************************
  * @file    test_security.c
  * @author  NxtCore-SRT
+ * @date    2026-09-19
+ * @version 1.0.0
  *
  * @brief   Security and syscall validation regression tests.
  *
+ * @details
  * These tests cover the kernel’s primary defensive checks:
  *  - null request rejection
  *  - malformed magic/version/size
  *  - unsupported syscall IDs
  *  - object ownership enforcement semantics
  *
+ * @note
+ * The validation cases use the registered delay-syscall entry as the expected
+ * request schema.
+ *
+ * @warning
+ * These tests validate return statuses only; they do not invoke a syscall.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
  ******************************************************************************/
 
 #include "nxt_test.h"
@@ -17,6 +30,7 @@
 #include "nxt_object.h"
 #include <string.h>
 
+/** @brief Verifies rejection of a null syscall request pointer. */
 static void security_test_null_request(void)
 {
     const nxt_syscall_entry_t *entry = nxt_syscall_get_entry(NXT_SYSCALL_DELAY);
@@ -25,6 +39,7 @@ static void security_test_null_request(void)
     NXT_TEST_ASSERT(nxt_syscall_validate(NULL, entry, 0U) == NXT_KERNEL_NULL_PTR);
 }
 
+/** @brief Verifies rejection of a request with an invalid magic value. */
 static void security_test_bad_magic(void)
 {
     nxt_syscall_req_t req;
@@ -40,6 +55,7 @@ static void security_test_bad_magic(void)
     NXT_TEST_ASSERT(nxt_syscall_validate(&req, entry, 0U) == NXT_KERNEL_BAD_MAGIC);
 }
 
+/** @brief Verifies rejection of an unsupported syscall request version. */
 static void security_test_bad_version(void)
 {
     nxt_syscall_req_t req;
@@ -55,6 +71,7 @@ static void security_test_bad_version(void)
     NXT_TEST_ASSERT(nxt_syscall_validate(&req, entry, 0U) == NXT_KERNEL_BAD_VERSION);
 }
 
+/** @brief Verifies rejection of a request smaller than the expected schema. */
 static void security_test_bad_size(void)
 {
     nxt_syscall_req_t req;
@@ -70,6 +87,7 @@ static void security_test_bad_size(void)
     NXT_TEST_ASSERT(nxt_syscall_validate(&req, entry, 0U) == NXT_KERNEL_INVALID_SIZE);
 }
 
+/** @brief Verifies rejection of an out-of-range syscall identifier. */
 static void security_test_invalid_id(void)
 {
     nxt_syscall_req_t req;
@@ -85,6 +103,7 @@ static void security_test_invalid_id(void)
     NXT_TEST_ASSERT(nxt_syscall_validate(&req, entry, 0U) == NXT_KERNEL_UNSUPPORTED_SYSCALL);
 }
 
+/** @brief Verifies exact owner-pointer matching for a static mutex object. */
 static void security_test_object_owner(void)
 {
     nxt_object_header_t obj;
@@ -104,10 +123,12 @@ static void security_test_object_owner(void)
     NXT_TEST_ASSERT(nxt_object_is_owned_by(&obj, &owner_b) == false);
 }
 
+/** @brief Performs no cleanup because each case uses only local objects. */
 static void security_teardown(void)
 {
 }
 
+/** @brief Test descriptor for null-request validation. */
 NXT_TEST_DEFINE(test_security_null_request)
 =
 {
@@ -118,6 +139,7 @@ NXT_TEST_DEFINE(test_security_null_request)
     .teardown = security_teardown,
 };
 
+/** @brief Test descriptor for request-magic validation. */
 NXT_TEST_DEFINE(test_security_bad_magic)
 =
 {
@@ -128,6 +150,7 @@ NXT_TEST_DEFINE(test_security_bad_magic)
     .teardown = security_teardown,
 };
 
+/** @brief Test descriptor for request-version validation. */
 NXT_TEST_DEFINE(test_security_bad_version)
 =
 {
@@ -138,6 +161,7 @@ NXT_TEST_DEFINE(test_security_bad_version)
     .teardown = security_teardown,
 };
 
+/** @brief Test descriptor for request-size validation. */
 NXT_TEST_DEFINE(test_security_bad_size)
 =
 {
@@ -148,6 +172,7 @@ NXT_TEST_DEFINE(test_security_bad_size)
     .teardown = security_teardown,
 };
 
+/** @brief Test descriptor for syscall-identifier validation. */
 NXT_TEST_DEFINE(test_security_invalid_id)
 =
 {
@@ -158,6 +183,7 @@ NXT_TEST_DEFINE(test_security_invalid_id)
     .teardown = security_teardown,
 };
 
+/** @brief Test descriptor for object ownership checks. */
 NXT_TEST_DEFINE(test_security_object_owner)
 =
 {
@@ -168,6 +194,7 @@ NXT_TEST_DEFINE(test_security_object_owner)
     .teardown = security_teardown,
 };
 
+/** @brief Registers all security test descriptors with the test framework. */
 void nxt_test_security_register(void)
 {
     NXT_REGISTER_TEST(test_security_null_request);
@@ -177,3 +204,7 @@ void nxt_test_security_register(void)
     NXT_REGISTER_TEST(test_security_invalid_id);
     NXT_REGISTER_TEST(test_security_object_owner);
 }
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

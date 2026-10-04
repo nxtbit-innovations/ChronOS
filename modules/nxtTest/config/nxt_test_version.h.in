@@ -1,11 +1,23 @@
 /******************************************************************************
  * @file    nxt_test_version.h.in
+ * @author  NxtCore-SRT
+ * @date    2026-09-19
+ * @version 0.1.0
  * @brief   NxtTest version information.
  *
+ * @details
  * This file is configured by CMake and should not be edited manually.
  *
  * NxtTest version:
  *   @NXT_TEST_VERSION@
+ *
+ * @note The generated header is placed in the module build directory.
+ *
+ * @warning Include the configured nxt_test_version.h output, not this template.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
  *
  ******************************************************************************/
 
@@ -16,20 +28,25 @@
 /* Version components                                                         */
 /* -------------------------------------------------------------------------- */
 
+/** @brief Configured NxtTest major version. */
 #define NXT_TEST_VERSION_MAJOR    @NXT_TEST_VERSION_MAJOR@
+/** @brief Configured NxtTest minor version. */
 #define NXT_TEST_VERSION_MINOR    @NXT_TEST_VERSION_MINOR@
+/** @brief Configured NxtTest patch version. */
 #define NXT_TEST_VERSION_PATCH    @NXT_TEST_VERSION_PATCH@
 
 /* -------------------------------------------------------------------------- */
 /* Version string                                                             */
 /* -------------------------------------------------------------------------- */
 
+/** @brief Configured semantic-version string. */
 #define NXT_TEST_VERSION          "@NXT_TEST_VERSION@"
 
 /* -------------------------------------------------------------------------- */
 /* Version helpers                                                            */
 /* -------------------------------------------------------------------------- */
 
+/** @brief Pack major, minor, and patch into a 0x00MMmmpp integer. */
 #define NXT_TEST_VERSION_HEX \
     ((NXT_TEST_VERSION_MAJOR << 16) | \
      (NXT_TEST_VERSION_MINOR << 8)  | \

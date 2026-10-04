@@ -1,19 +1,27 @@
 /******************************************************************************
  * @file    nxt_event_flags.c
  * @author  NxtCore-SRT
- * @brief   Kernel event flags implementation.
+ * @date    2026-09-26
+ * @version 1.0.0
+ * @brief   Implements kernel event-flags synchronization and timeout wakeup.
  *
- * Features:
- *  - Event flag initialization
- *  - Set/Clear flags
- *  - WAIT ANY / WAIT ALL
- *  - Blocking
- *  - Timeout support
- *  - Task wakeup
+ * @details
+ * Maintains each object's bit mask and FIFO waiter list. Wait metadata is held
+ * in the blocked task's TCB, while its embedded timeout object removes the task
+ * from the event wait list and returns it to the scheduler on expiration.
  *
- * Future:
- *  - Priority ordered wakeup
- *  - User mode event flags
+ * @note
+ * Set, clear, wait-list mutation, and timeout processing use kernel critical
+ * sections. Reading the current flags does not take that lock.
+ *
+ * @warning
+ * Object deletion reports successful completion to all waiters even though no
+ * event condition was met. An unregister failure during deletion leaves the
+ * critical section active in the current implementation.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
  ******************************************************************************/
 
 #include "nxt_event_flags.h"
@@ -29,6 +37,13 @@
  * INTERNAL VALIDATION
  * ==========================================================================*/
 
+/**
+ * @brief Performs the local magic and type checks used by this subsystem.
+ * @param[in] event Object to validate.
+ * @retval true Pointer is non-NULL with matching magic and event-flags type.
+ * @retval false Any validation condition fails.
+ * @note Deleted flags and registry membership are not checked.
+ */
 static bool nxt_event_flags_validate(
         nxt_event_flags_t *event)
 {
@@ -52,6 +67,15 @@ static bool nxt_event_flags_validate(
  * INTERNAL HELPERS
  * ==========================================================================*/
 
+/**
+ * @brief Evaluates requested bits against the current event mask.
+ * @param[in] current Currently set bits.
+ * @param[in] requested Bits required by the waiter.
+ * @param[in] option Wait option bit mask.
+ * @retval true All requested bits match when WAIT_ALL is present, or at least
+ *              one requested bit matches otherwise.
+ * @retval false The selected condition is not satisfied.
+ */
 static bool nxt_event_flags_condition_match(
         uint32_t current,
         uint32_t requested,
@@ -66,6 +90,12 @@ static bool nxt_event_flags_condition_match(
 }
 
 
+/**
+ * @brief Removes object-specific wait ownership from a TCB.
+ * @param[in,out] tcb Task to mark idle; NULL is ignored.
+ * @note Result, requested bits, options, matched value, timeout fields, and
+ *       pending syscall are intentionally left unchanged.
+ */
 static void nxt_event_flags_clear_wait_state(
         nxt_tcb_t *tcb)
 {
@@ -83,6 +113,14 @@ static void nxt_event_flags_clear_wait_state(
  * TIMEOUT CALLBACK
  * ==========================================================================*/
 
+/**
+ * @brief Completes an expired event wait and readies its owner task.
+ * @param[in,out] timeout Embedded timeout whose owner must be the waiting TCB.
+ *
+ * Removes the TCB from the event wait list, publishes NXT_KERNEL_TIMEOUT to the
+ * TCB and pending syscall, clears timeout ownership/callback, and makes the
+ * task READY. Invalid or stale callback state is ignored.
+ */
 NXT_SECTION_KERNEL
 static void nxt_event_flags_timeout_cb(
         nxt_timeout_t *timeout)
@@ -150,6 +188,7 @@ static void nxt_event_flags_timeout_cb(
  * INITIALIZE
  * ==========================================================================*/
 
+/* Initialize object metadata, default options, waiter list, and registration. */
 NXT_SECTION_KERNEL
 nxt_kernel_status_t __nxt_internal_event_flags_init(
         nxt_event_flags_t *event)
@@ -195,6 +234,7 @@ nxt_kernel_status_t __nxt_internal_event_flags_init(
 /* ============================================================================
  * DELETE EVENT FLAGS
  * ==========================================================================*/
+/* Cancel all waits as successful, invalidate magic, and unregister the object. */
 NXT_SECTION_KERNEL
 nxt_kernel_status_t __nxt_internal_event_flags_delete(
         nxt_event_flags_t *event)
@@ -252,6 +292,7 @@ nxt_kernel_status_t __nxt_internal_event_flags_delete(
  * SET FLAGS
  * ==========================================================================*/
 
+/* Publish bits, satisfy eligible FIFO waiters, then reconsider scheduling. */
 NXT_SECTION_KERNEL
 nxt_kernel_status_t __nxt_internal_event_flags_set(
         nxt_event_flags_t *event,
@@ -356,6 +397,7 @@ nxt_kernel_status_t __nxt_internal_event_flags_set(
  * CLEAR FLAGS
  * ==========================================================================*/
 
+/* Clear selected bits while interrupts are masked. */
 NXT_SECTION_KERNEL
 nxt_kernel_status_t __nxt_internal_event_flags_clear(
         nxt_event_flags_t *event,
@@ -378,6 +420,7 @@ nxt_kernel_status_t __nxt_internal_event_flags_clear(
  * GET FLAGS
  * ==========================================================================*/
 
+/* Copy the current bit mask without taking the module's critical section. */
 NXT_SECTION_KERNEL
 nxt_kernel_status_t __nxt_internal_event_flags_get(
         nxt_event_flags_t *event,
@@ -401,6 +444,7 @@ nxt_kernel_status_t __nxt_internal_event_flags_get(
  * WAIT FLAGS
  * ==========================================================================*/
 
+/* Resolve immediately or enqueue the current task and block until completion. */
 NXT_SECTION_KERNEL
 nxt_kernel_status_t __nxt_internal_event_flags_wait(
         nxt_event_flags_t *event,
@@ -504,3 +548,7 @@ nxt_kernel_status_t __nxt_internal_event_flags_wait(
 
     return current->wait_result;
 }
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

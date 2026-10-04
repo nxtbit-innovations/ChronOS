@@ -1,36 +1,26 @@
-/**
- * ============================================================================
+/******************************************************************************
  * @file    nxt_trace_command.h
+ * @author  NxtCore-SRT
+ * @date    2026-09-19
+ * @version 1.0.0
+ * @brief   Internal transport-independent NxtTrace command interface.
  *
- * @brief   NxtTrace Command Interface
+ * @details
+ * Defines fixed-size host commands, generic responses, dispatch results, and
+ * sequence-query APIs used by the trace service path.
  *
- * ============================================================================
+ * @note
+ * Response and sequence storage is internal and shared. The current dispatcher
+ * does not update or enforce its stored sequence value.
  *
- * This file defines the command interface used by NxtTrace.
+ * @warning
+ * The interface is not synchronized for concurrent command producers. Object
+ * list commands currently reach an invalid null dereference after enumeration.
  *
- * Responsibilities:
- *
- *      - Trace command identifiers
- *      - Command packet definition
- *      - Command response definition
- *      - Command status definitions
- *      - Command execution interface
- *
- * This module is transport independent.
- *
- * Commands may arrive through:
- *
- *      - RTT
- *      - UART
- *      - USB
- *      - ITM
- *      - Future transports
- *
- * The transport layer is responsible only for moving bytes.
- * NxtTraceCommand is responsible for interpreting those bytes.
- *
- * ============================================================================
- */
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
+ ******************************************************************************/
 
 #ifndef NXT_TRACE_COMMAND_H
 #define NXT_TRACE_COMMAND_H
@@ -49,43 +39,21 @@ extern "C"
  * ============================================================================
  */
 
+/** @brief Command identifiers accepted by the command dispatcher. */
 typedef enum
 {
-    /* No command. */
-    NXT_TRACE_CMD_NONE = 0U,
-
-    /* Enable trace collection. */
-    NXT_TRACE_CMD_START,
-
-    /* Disable trace collection. */
-    NXT_TRACE_CMD_STOP,
-
-    /* Clear trace/communication buffer. */
-    NXT_TRACE_CMD_CLEAR_BUFFER,
-
-    /* Configure trace event mask. */
-    NXT_TRACE_CMD_SET_EVENT_MASK,
-
-    /* Request task information. */
-    NXT_TRACE_CMD_GET_TASK_LIST,
-
-    /* Request mutex information. */
-    NXT_TRACE_CMD_GET_MUTEX_LIST,
-
-    /* Request mutex information. */
-    NXT_TRACE_CMD_GET_SEMAPHORE_LIST,
-
-    /* Request timer information. */
-    NXT_TRACE_CMD_GET_TIMER_LIST,
-
-    /* Request queue information. */
-    NXT_TRACE_CMD_GET_QUEUE_LIST,
-
-    /* Execute NxtTest command. */
-    NXT_TRACE_CMD_TEST,
-
-    /* Number of command identifiers. */
-    NXT_TRACE_CMD_COUNT
+    NXT_TRACE_CMD_NONE = 0U, /**< Invalid/no-operation command. */
+    NXT_TRACE_CMD_START, /**< Enables trace event recording. */
+    NXT_TRACE_CMD_STOP, /**< Disables trace event recording. */
+    NXT_TRACE_CMD_CLEAR_BUFFER, /**< Reports success without clearing a buffer. */
+    NXT_TRACE_CMD_SET_EVENT_MASK, /**< Reserved; currently not supported. */
+    NXT_TRACE_CMD_GET_TASK_LIST, /**< Streams registered task headers. */
+    NXT_TRACE_CMD_GET_MUTEX_LIST, /**< Streams registered mutex headers. */
+    NXT_TRACE_CMD_GET_SEMAPHORE_LIST, /**< No handler is currently installed. */
+    NXT_TRACE_CMD_GET_TIMER_LIST, /**< Streams registered timer headers. */
+    NXT_TRACE_CMD_GET_QUEUE_LIST, /**< Streams registered queue headers. */
+    NXT_TRACE_CMD_TEST, /**< Executes an NxtTest command when enabled. */
+    NXT_TRACE_CMD_COUNT /**< Number of command identifier slots. */
 
 } nxt_trace_command_id_t;
 
@@ -96,23 +64,17 @@ typedef enum
  * ============================================================================
  */
 
+/** @brief Generic result stored in a trace command response. */
 typedef enum
 {
-    NXT_TRACE_RESULT_OK = 0,
-
-    NXT_TRACE_RESULT_ERROR,
-
-    NXT_TRACE_RESULT_INVALID_COMMAND,
-
-    NXT_TRACE_RESULT_INVALID_PARAMETER,
-
-    NXT_TRACE_RESULT_BUSY,
-
-    NXT_TRACE_RESULT_TIMEOUT,
-
-    NXT_TRACE_RESULT_NOT_SUPPORTED,
-
-    NXT_TRACE_RESULT_SEQUENCE_ERROR
+    NXT_TRACE_RESULT_OK = 0, /**< Command completed successfully. */
+    NXT_TRACE_RESULT_ERROR, /**< Generic command failure. */
+    NXT_TRACE_RESULT_INVALID_COMMAND, /**< No handler exists for the ID. */
+    NXT_TRACE_RESULT_INVALID_PARAMETER, /**< A command parameter is invalid. */
+    NXT_TRACE_RESULT_BUSY, /**< Command subsystem is busy. */
+    NXT_TRACE_RESULT_TIMEOUT, /**< Command operation timed out. */
+    NXT_TRACE_RESULT_NOT_SUPPORTED, /**< Command is recognized but unsupported. */
+    NXT_TRACE_RESULT_SEQUENCE_ERROR /**< Command sequence is invalid. */
 
 } nxt_trace_result_t;
 
@@ -125,19 +87,13 @@ typedef enum
  * The command status allows the host to determine the state of a command.
  */
 
+/** @brief Processing state published in the latest response. */
 typedef enum
 {
-    /* No command has been processed. */
-    NXT_TRACE_CMD_IDLE = 0U,
-
-    /* Command has been received. */
-    NXT_TRACE_CMD_RECEIVED,
-
-    /* Command completed successfully. */
-    NXT_TRACE_CMD_DONE,
-
-    /* Command execution failed. */
-    NXT_TRACE_CMD_ERROR
+    NXT_TRACE_CMD_IDLE = 0U, /**< No current response. */
+    NXT_TRACE_CMD_RECEIVED, /**< Command dispatch has started. */
+    NXT_TRACE_CMD_DONE, /**< Command completed with NXT_TRACE_RESULT_OK. */
+    NXT_TRACE_CMD_ERROR /**< Command completed with another result. */
 
 } nxt_trace_command_status_t;
 
@@ -156,19 +112,13 @@ typedef enum
  * Keeping the packet fixed size makes transport implementation simple.
  */
 
+/** @brief Fixed-size command received from the host. */
 typedef struct
 {
-    /* Command sequence number. */
-    uint32_t id;
-
-    /* Command identifier. */
-    uint32_t sequence;
-
-    /* Command-specific parameter 0. */
-    uint32_t param0;
-
-    /* Command-specific parameter 1. */
-    uint32_t param1;
+    uint32_t id; /**< Value from nxt_trace_command_id_t. */
+    uint32_t sequence; /**< Host-supplied response correlation sequence. */
+    uint32_t param0; /**< Command-specific first parameter. */
+    uint32_t param1; /**< Command-specific second parameter. */
 
 } nxt_trace_command_t;
 
@@ -181,22 +131,14 @@ typedef struct
  * Response generated by NxtTrace after command execution.
  */
 
+/** @brief Latest generic result generated by command processing. */
 typedef struct
 {
-    /* Sequence number of the command being responded to. */
-    uint32_t sequence;
-
-    /* Command processing state. */
-    uint32_t status;
-
-    /* Command execution result. */
-    int32_t result;
-
-    /* Generic response data. */
-    uint32_t data0;
-
-    /* Generic response data. */
-    uint32_t data1;
+    uint32_t sequence; /**< Sequence copied from the command. */
+    uint32_t status; /**< Value from nxt_trace_command_status_t. */
+    int32_t result; /**< Value from nxt_trace_result_t. */
+    uint32_t data0; /**< Command-specific first result word. */
+    uint32_t data1; /**< Command-specific second result word. */
 
 } nxt_trace_response_t;
 
@@ -210,6 +152,12 @@ typedef struct
  * through the command subsystem.
  */
 
+/**
+ * @brief Function type for an internal command handler.
+ * @param[in] command Valid command being dispatched.
+ * @retval true Handler reports successful command processing.
+ * @retval false Handler reports failure or unsupported behavior.
+ */
 typedef bool (*nxt_trace_command_handler_t)(
     const nxt_trace_command_t *command);
 
@@ -221,9 +169,11 @@ typedef bool (*nxt_trace_command_handler_t)(
  */
 
 /**
- * Initialize the NxtTrace command subsystem.
+ * @brief Initializes the NxtTrace command subsystem.
  *
- * Resets sequence tracking and command state.
+ * Resets the stored sequence to zero and clears the shared response to IDLE.
+ *
+ * @warning Sequence zero is consequently treated as not new after this call.
  */
 void
 nxt_trace_command_init(void);
@@ -236,16 +186,18 @@ nxt_trace_command_init(void);
  */
 
 /**
- * Execute a received command.
+ * @brief Dispatches a decoded command and updates the shared response.
  *
  * The command must already have been read from the communication channel.
  *
- * @param command
- *      Pointer to received command.
+ * @param[in] command Command to process.
+ * @retval true The selected handler returned true.
+ * @retval false @p command is NULL, has no installed handler, or its handler
+ *               returned false.
  *
- * @return
- *      true  - command was accepted and dispatched.
- *      false - command was invalid or could not be dispatched.
+ * @note This function prints command fields through printf(). It does not call
+ *       nxt_trace_command_is_new() or update the stored sequence.
+ * @warning The caller must serialize access to the shared response.
  */
 bool
 nxt_trace_command_process(
@@ -259,17 +211,18 @@ nxt_trace_command_process(
  */
 
 /**
- * Get the latest command response.
+ * @brief Returns the latest command response.
  *
- * @return
- *      Pointer to the internal response structure.
+ * @return Pointer to internal static response storage; never NULL.
+ * @warning The returned object may be overwritten by subsequent processing or
+ *          by nxt_trace_command_clear_response(). It must not be modified.
  */
 const nxt_trace_response_t *
 nxt_trace_command_get_response(void);
 
 
 /**
- * Clear the current response.
+ * @brief Clears the current response and sets its status to IDLE.
  */
 void
 nxt_trace_command_clear_response(void);
@@ -282,21 +235,21 @@ nxt_trace_command_clear_response(void);
  */
 
 /**
- * Get the last processed command sequence number.
+ * @brief Gets the stored command sequence number.
+ * @return Stored sequence value.
+ * @note The current implementation only sets this value to zero during init.
  */
 uint32_t
 nxt_trace_command_get_sequence(void);
 
 
 /**
- * Check whether a command sequence is new.
+ * @brief Compares a sequence with the stored sequence value.
  *
- * @param sequence
- *      Sequence number received from host.
- *
- * @return
- *      true  - new command.
- *      false - duplicate command.
+ * @param[in] sequence Sequence received from the host.
+ * @retval true @p sequence differs from the stored value.
+ * @retval false @p sequence equals the stored value.
+ * @note This function does not store the supplied sequence.
  */
 bool
 nxt_trace_command_is_new(
@@ -308,3 +261,7 @@ nxt_trace_command_is_new(
 #endif
 
 #endif /* NXT_TRACE_COMMAND_H */
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

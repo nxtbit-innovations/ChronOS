@@ -1,6 +1,8 @@
 /******************************************************************************
  * @file    nxt_scheduler_policy.c
  * @author  NxtCore-SRT
+ * @date    2026-09-26
+ * @version 1.0.0
  * @brief   Selects the active scheduler policy at build time.
  *
  * @details
@@ -8,14 +10,21 @@
  * policy implementation and forwards task lifecycle events to the active
  * policy callback table.
  *
- * Responsibilities:
- *   - select the active policy implementation
- *   - call the active policy initialization routine
- *   - forward policy lifecycle notifications
+ * Exactly one supported policy operation table is bound to
+ * nxt_active_scheduler_policy. Small forwarding functions check both the table
+ * pointer and callback pointer so policies may omit operations.
  *
- * Design notes:
- *   - policy selection is fixed at compile time or configuration time
- *   - runtime callbacks are dispatched through the active policy table
+ * @note
+ * When CONFIG_NXT_SCHEDULER_POLICY is absent, priority round robin is selected.
+ *
+ * @warning
+ * EDF and RMS selections intentionally issue preprocessor errors. Pure round
+ * robin declares nxt_policy_round_robin, for which this component supplies no
+ * definition. Aging and unknown identifiers also fail preprocessing.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
  ******************************************************************************/
 
 #include "nxt_scheduler_policy.h"
@@ -24,9 +33,17 @@
  * Private Definitions
  * ========================================================================== */
 
+/**
+ * @brief Declares a policy operation table defined by a policy source file.
+ * @param[in] name Policy table symbol.
+ */
 #define NXT_POLICY_DECLARE(name) \
     extern const nxt_scheduler_policy_ops_t name
 
+/**
+ * @brief Defines the active-policy pointer for one selected table.
+ * @param[in] name Policy table symbol.
+ */
 #define NXT_POLICY_SELECT(name) \
     const nxt_scheduler_policy_ops_t *nxt_active_scheduler_policy = &(name)
 
@@ -42,7 +59,7 @@
  * Public Functions
  * ========================================================================== */
 
- /* Default scheduler policy */
+/** @brief Default policy used when no build configuration is supplied. */
 #ifndef CONFIG_NXT_SCHEDULER_POLICY
 #define CONFIG_NXT_SCHEDULER_POLICY NXT_SCHED_POLICY_PRIORITY_RR
 #endif
@@ -80,6 +97,7 @@ NXT_POLICY_SELECT(nxt_policy_round_robin);
 #error "Unknown scheduler policy"
 #endif
 
+/* Invoke optional policy initialization. */
 void nxt_scheduler_policy_init(void) {
 
     if(nxt_active_scheduler_policy &&
@@ -88,6 +106,7 @@ void nxt_scheduler_policy_init(void) {
     }
 }
 
+/* Return the optional selector result, or NULL without a selector. */
 nxt_tcb_t *nxt_scheduler_policy_select_next(void) {
 
     if(nxt_active_scheduler_policy &&
@@ -100,6 +119,7 @@ nxt_tcb_t *nxt_scheduler_policy_select_next(void) {
 }
 
 
+/* Forward a READY transition without validating the task pointer. */
 void nxt_scheduler_policy_task_ready(nxt_tcb_t *task) {
 
     if(nxt_active_scheduler_policy &&
@@ -111,6 +131,7 @@ void nxt_scheduler_policy_task_ready(nxt_tcb_t *task) {
 }
 
 
+/* Forward a BLOCKED transition without validating the task pointer. */
 void nxt_scheduler_policy_task_block(nxt_tcb_t *task) {
 
     if(nxt_active_scheduler_policy &&
@@ -126,6 +147,7 @@ void nxt_scheduler_policy_task_block(nxt_tcb_t *task) {
  * Task Remove Notification
  * ============================================================================
  */
+/* Forward task removal without validating the task pointer. */
 void nxt_scheduler_policy_task_remove(nxt_tcb_t *task) {
 
     if(nxt_active_scheduler_policy &&
@@ -144,6 +166,7 @@ void nxt_scheduler_policy_task_remove(nxt_tcb_t *task) {
  */
 
 
+/* Forward one kernel tick when the policy supplies a tick callback. */
 void nxt_scheduler_policy_tick(void) {
 
     if(nxt_active_scheduler_policy &&
@@ -160,6 +183,7 @@ void nxt_scheduler_policy_tick(void) {
  * Time Slice Expired
  * ============================================================================
  */
+/* Forward time-slice expiry when the policy supplies a callback. */
 void nxt_scheduler_policy_time_slice_expired(void) {
 
     if(nxt_active_scheduler_policy &&
@@ -169,4 +193,8 @@ void nxt_scheduler_policy_time_slice_expired(void) {
     }
 
 }
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/
 

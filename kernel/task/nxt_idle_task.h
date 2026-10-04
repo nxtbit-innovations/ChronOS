@@ -1,30 +1,28 @@
-/**
- * ============================================================================
+/******************************************************************************
  * @file    nxt_idle_task.h
- * @brief   NxtCore-SRT Internal Idle Task
- * ============================================================================
+ * @author  NxtCore-SRT
+ * @date    2026-09-27
+ * @version 1.0.0
+ * @brief   Internal kernel idle-task interface.
  *
- * The idle task is a kernel-owned background task that executes whenever no
- * other application task is ready to run.
+ * @details
+ * Defines the statically allocated kernel task that remains runnable when no
+ * application task is ready. Its loop updates idle CPU statistics, calls a
+ * weak application hook, and optionally flushes tracing.
  *
- * Responsibilities (current):
- *  - Keep the scheduler busy when no user task is runnable.
- *  - Feed CPU runtime statistics.
+ * @note
+ * The kernel creates this privileged task during initialization. Low-power
+ * wait, deferred cleanup, watchdog service, and similar background work are
+ * not implemented by the current idle loop.
  *
- * Future responsibilities:
- *  - Low power entry (WFI)
- *  - Deferred task deletion
- *  - Deferred ISR processing
- *  - Background memory cleanup
- *  - Watchdog servicing
- *  - Background diagnostics
+ * @warning
+ * An override of nxt_idle_hook() must return promptly and must not block the
+ * idle task; the scheduler relies on this task remaining runnable.
  *
- * NOTE:
- * This is NOT a user task.
- * The kernel creates it automatically during initialization.
- *
- * ============================================================================
- */
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
+ ******************************************************************************/
 
 #ifndef NXT_IDLE_TASK_H
 #define NXT_IDLE_TASK_H
@@ -40,7 +38,7 @@ extern "C" {
  *---------------------------------------------------------------------------*/
 
 /**
- * @brief Stack size of idle task (words).
+ * @brief Idle-task stack capacity in 32-bit words.
  *
  * May be overridden from configuration.
  */
@@ -49,9 +47,10 @@ extern "C" {
 #endif
 
 /**
- * @brief Idle task priority.
+ * @brief Idle-task scheduler priority.
  *
- * Must always be the lowest priority.
+ * Higher numeric values have higher scheduling priority, so an override must
+ * select the lowest configured value appropriate for the active policy.
  */
 #ifndef NXT_IDLE_PRIORITY
 #define NXT_IDLE_PRIORITY      3U
@@ -64,16 +63,24 @@ extern "C" {
 /**
  * @brief Creates the kernel idle task.
  *
- * Called once from kernel initialization.
+ * Uses component-owned TCB and stack storage, kernel privilege, and all syscall
+ * permissions. The task-create result is currently ignored.
+ *
+ * @pre The object system and scheduler must already be initialized.
+ * @warning Call once during kernel initialization. Repeated calls reuse the
+ * same intrusive nodes and static storage.
  */
 void nxt_idle_task_create(void);
 
 /**
  * @brief Optional user idle hook.
  *
- * Called once every idle loop iteration.
+ * Called once every idle-loop iteration from task context.
  *
  * Users may override this weak function.
+ *
+ * @warning The hook must return and should not perform blocking work. It may be
+ * called continuously because the idle loop currently performs no WFI.
  */
 void nxt_idle_hook(void);
 
@@ -82,3 +89,7 @@ void nxt_idle_hook(void);
 #endif
 
 #endif /* NXT_IDLE_TASK_H */
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

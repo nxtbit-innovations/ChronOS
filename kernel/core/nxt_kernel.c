@@ -1,3 +1,30 @@
+/******************************************************************************
+ * @file    nxt_kernel.c
+ * @author  NxtCore-SRT
+ * @date    2026-09-26
+ * @version 1.0.0
+ * @brief   Implements kernel lifecycle, tick handling, and syscall operations.
+ *
+ * @details
+ * Coordinates subsystem initialization and bootstrap, translates validated
+ * syscall request slots into task, mutex, timer, and event-flags operations,
+ * emits trace records, maintains kernel state and time, and supplies nested
+ * interrupt-masking critical sections for Cortex-M.
+ *
+ * @note
+ * Blocking mutex and event-flag operations retain the request pointer in the
+ * current TCB so wakeup processing can complete the syscall later.
+ *
+ * @warning
+ * These entry points expect privileged, dispatcher-validated requests. Some
+ * handlers perform only partial validation, and the critical-section nesting
+ * counter is global rather than per-core.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
+ ******************************************************************************/
+
 #include "nxt_kernel.h"
 #include "nxt_panic.h"
 #include "nxt_scheduler.h"
@@ -19,14 +46,28 @@
  * INTERNAL KERNEL STATE
  * ========================================================= */
 
+/** @brief Global nesting depth for interrupt-masking critical sections. */
 static volatile uint32_t critical_nesting = 0;
+
+/** @brief Wrapping tick count incremented by nxt_kernel_tick(). */
 static volatile uint32_t nxt_tick = 0;
 
+/** @brief Current kernel lifecycle state. */
 static nxt_kernel_state_t g_nxt_kernel_state = NXT_KERNEL_STOPPED;
 
 /* =========================================================
  * INTERNAL FUNCTIONS
  * ========================================================= */
+/**
+ * @brief Evaluates task-creation privilege against the kernel lifecycle.
+ * @param[in] params Task creation parameters to validate.
+ * @retval true Creation is permitted during bootstrap, for a user task during
+ *              runtime, or for a kernel task created by a kernel task.
+ * @retval false Parameters are NULL, lifecycle is unsuitable, or privilege
+ *               rules are not satisfied.
+ * @note The task-create handler currently leaves the call to this helper
+ *       commented out, so this policy is not enforced there.
+ */
 static bool nxt_kernel_validate_task_create(
         const nxt_task_create_params_t *params)
 {
@@ -71,6 +112,7 @@ static bool nxt_kernel_validate_task_create(
  * KERNEL INIT
  * ========================================================= */
 NXT_SECTION_KERNEL
+/* Initialize kernel subsystems in dependency order, then create the idle task. */
 void nxt_kernel_init(void)
 {
     nxt_scheduler_init();
@@ -92,6 +134,7 @@ void nxt_kernel_init(void)
  * START KERNEL (FIRST TASK LAUNCH)
  * ========================================================= */
 NXT_SECTION_KERNEL
+/* Transition through STARTED and enter the non-returning bootstrap syscall. */
 void nxt_kernel_start(void)
 {
     /* Check current kernel state */
@@ -125,6 +168,7 @@ void nxt_kernel_start(void)
  * TASK CREATE
  * ========================================================= */
 NXT_SECTION_KERNEL
+/* Decode creation parameters, delegate allocation/setup, and trace success. */
 nxt_kernel_status_t nxt_kernel_task_create(nxt_syscall_req_t *req)
 {
     nxt_kernel_status_t status;
@@ -173,6 +217,7 @@ nxt_kernel_status_t nxt_kernel_task_create(nxt_syscall_req_t *req)
  * TASK DELETE
  * ========================================================= */
 NXT_SECTION_KERNEL
+/* Task deletion remains an explicit unsupported-operation stub. */
 nxt_kernel_status_t nxt_kernel_task_delete(nxt_syscall_req_t *req){
     return NXT_KERNEL_UNSUPPORTED;
 }
@@ -181,6 +226,7 @@ nxt_kernel_status_t nxt_kernel_task_delete(nxt_syscall_req_t *req){
  * TASK SUSPEND
  * ========================================================= */
 NXT_SECTION_KERNEL
+/* Validate the supplied TCB header before removing it from scheduling. */
 nxt_kernel_status_t nxt_kernel_task_suspend(nxt_syscall_req_t *req){
     nxt_kernel_status_t status;
 
@@ -205,6 +251,7 @@ nxt_kernel_status_t nxt_kernel_task_suspend(nxt_syscall_req_t *req){
  * TASK RESUME
  * ========================================================= */
 NXT_SECTION_KERNEL
+/* Validate the supplied TCB header before returning it to scheduling. */
 nxt_kernel_status_t nxt_kernel_task_resume(nxt_syscall_req_t *req){
     nxt_kernel_status_t status;
     if (req == NULL)
@@ -228,6 +275,7 @@ nxt_kernel_status_t nxt_kernel_task_resume(nxt_syscall_req_t *req){
  * TASK YIELD
  * ========================================================= */
 NXT_SECTION_KERNEL
+/* Preserve diagnostic CPU-register reads and signal syscall blocking. */
 nxt_kernel_status_t nxt_kernel_task_yield(nxt_syscall_req_t *req){
 
     uint32_t primask;
@@ -258,6 +306,7 @@ nxt_kernel_status_t nxt_kernel_task_yield(nxt_syscall_req_t *req){
  * TASK DELAY
  * ========================================================= */
 NXT_SECTION_KERNEL
+/* Convert the relative delay to an absolute wake tick and block the caller. */
 nxt_kernel_status_t nxt_kernel_task_delay(nxt_syscall_req_t *req){
     if (req == NULL)
         return NXT_KERNEL_INVALID_PARAM;
@@ -281,6 +330,7 @@ nxt_kernel_status_t nxt_kernel_task_delay(nxt_syscall_req_t *req){
  * MUTEX CREATE
  * ========================================================= */
 NXT_SECTION_KERNEL
+/* Decode a mutex pointer and delegate object initialization. */
 nxt_kernel_status_t nxt_kernel_mutex_create(nxt_syscall_req_t *req) {
     nxt_mutex_t *mutex;
 
@@ -307,6 +357,7 @@ nxt_kernel_status_t nxt_kernel_mutex_create(nxt_syscall_req_t *req) {
  * MUTEX LOCK
  * ========================================================= */
 NXT_SECTION_KERNEL
+/* Associate the request with the current task before a possibly blocking lock. */
 nxt_kernel_status_t nxt_kernel_mutex_lock(nxt_syscall_req_t *req) {
     nxt_mutex_t *mutex;
     uint32_t     timeout;
@@ -350,6 +401,7 @@ nxt_kernel_status_t nxt_kernel_mutex_lock(nxt_syscall_req_t *req) {
  * MUTEX UNLOCK
  * ========================================================= */
 NXT_SECTION_KERNEL
+/* Delegate ownership release and trace only a successful unlock. */
 nxt_kernel_status_t nxt_kernel_mutex_unlock(nxt_syscall_req_t *req) {
     nxt_mutex_t *mutex;
     nxt_kernel_status_t status;
@@ -378,6 +430,7 @@ nxt_kernel_status_t nxt_kernel_mutex_unlock(nxt_syscall_req_t *req) {
  * TIMER CREATE
  * ========================================================= */
 NXT_SECTION_KERNEL
+/* Decode timer creation parameters and trace successful initialization. */
 nxt_kernel_status_t nxt_kernel_timer_create(nxt_syscall_req_t *req) {
     nxt_kernel_status_t status;
 
@@ -414,6 +467,7 @@ nxt_kernel_status_t nxt_kernel_timer_create(nxt_syscall_req_t *req) {
  * TIMER DELETE
  * ========================================================= */
 NXT_SECTION_KERNEL
+/* Delegate timer deletion and trace only successful completion. */
 nxt_kernel_status_t nxt_kernel_timer_delete(nxt_syscall_req_t *req) {
     nxt_timer_t *timer;
     nxt_kernel_status_t status;
@@ -439,6 +493,7 @@ nxt_kernel_status_t nxt_kernel_timer_delete(nxt_syscall_req_t *req) {
  * TIMER START
  * ========================================================= */
 NXT_SECTION_KERNEL
+/* Delegate timer start and trace only successful completion. */
 nxt_kernel_status_t nxt_kernel_timer_start(nxt_syscall_req_t *req) {
     nxt_timer_t *timer;
     nxt_kernel_status_t status;
@@ -464,6 +519,7 @@ nxt_kernel_status_t nxt_kernel_timer_start(nxt_syscall_req_t *req) {
  * TIMER RE-START
  * ========================================================= */
 NXT_SECTION_KERNEL
+/* Delegate timer restart and trace only successful completion. */
 nxt_kernel_status_t nxt_kernel_timer_restart(nxt_syscall_req_t *req) {
     nxt_timer_t *timer;
     nxt_kernel_status_t status;
@@ -489,6 +545,7 @@ nxt_kernel_status_t nxt_kernel_timer_restart(nxt_syscall_req_t *req) {
  * TIMER STOP
  * ========================================================= */
 NXT_SECTION_KERNEL
+/* Delegate timer stop and trace only successful completion. */
 nxt_kernel_status_t nxt_kernel_timer_stop(nxt_syscall_req_t *req) {
     nxt_timer_t *timer;
     nxt_kernel_status_t status;
@@ -514,6 +571,7 @@ nxt_kernel_status_t nxt_kernel_timer_stop(nxt_syscall_req_t *req) {
  * TIMER CHANGE PERIOD
  * ========================================================= */
 NXT_SECTION_KERNEL
+/* Forward the requested period without applying wrapper-level range checks. */
 nxt_kernel_status_t nxt_kernel_timer_change_period(nxt_syscall_req_t *req) {
     nxt_timer_t *timer;
     uint32_t period;
@@ -539,6 +597,7 @@ nxt_kernel_status_t nxt_kernel_timer_change_period(nxt_syscall_req_t *req) {
  * TIMER GET STATUS
  * ========================================================= */
 NXT_SECTION_KERNEL
+/* Copy the internal timer state directly into the syscall value field. */
 nxt_kernel_status_t nxt_kernel_timer_get_status(nxt_syscall_req_t *req) {
     nxt_timer_t *timer;
 
@@ -562,6 +621,7 @@ nxt_kernel_status_t nxt_kernel_timer_get_status(nxt_syscall_req_t *req) {
  * TIMER GET REMAINING
  * ========================================================= */
 NXT_SECTION_KERNEL
+/* Copy the internal remaining-tick value into the syscall value field. */
 nxt_kernel_status_t nxt_kernel_timer_get_remaining(nxt_syscall_req_t *req) {
     nxt_timer_t *timer;
 
@@ -585,6 +645,7 @@ nxt_kernel_status_t nxt_kernel_timer_get_remaining(nxt_syscall_req_t *req) {
  * EVENT FLAGS CREATE
  * ========================================================= */
 NXT_SECTION_KERNEL
+/* Delegate event-object initialization and trace successful creation. */
 nxt_kernel_status_t nxt_kernel_event_flags_create(nxt_syscall_req_t *req)
 {
     nxt_event_flags_t *event;
@@ -616,6 +677,7 @@ nxt_kernel_status_t nxt_kernel_event_flags_create(nxt_syscall_req_t *req)
  * EVENT FLAGS DELETE
  * ========================================================= */
 NXT_SECTION_KERNEL
+/* Delegate event-object deletion and trace successful destruction. */
 nxt_kernel_status_t nxt_kernel_event_flags_delete(nxt_syscall_req_t *req)
 {
     nxt_event_flags_t *event;
@@ -647,6 +709,7 @@ nxt_kernel_status_t nxt_kernel_event_flags_delete(nxt_syscall_req_t *req)
  * EVENT FLAGS SET
  * ========================================================= */
 NXT_SECTION_KERNEL
+/* Apply a bit mask and trace successful flag publication. */
 nxt_kernel_status_t nxt_kernel_event_flags_set(nxt_syscall_req_t *req)
 {
     nxt_event_flags_t *event;
@@ -682,6 +745,7 @@ nxt_kernel_status_t nxt_kernel_event_flags_set(nxt_syscall_req_t *req)
  * EVENT FLAGS CLEAR
  * ========================================================= */
 NXT_SECTION_KERNEL
+/* Clear a bit mask and trace successful modification. */
 nxt_kernel_status_t nxt_kernel_event_flags_clear(nxt_syscall_req_t *req)
 {
     nxt_event_flags_t *event;
@@ -717,6 +781,7 @@ nxt_kernel_status_t nxt_kernel_event_flags_clear(nxt_syscall_req_t *req)
  * EVENT FLAGS WAIT
  * ========================================================= */
 NXT_SECTION_KERNEL
+/* Retain the request in the current TCB before a possibly blocking wait. */
 nxt_kernel_status_t nxt_kernel_event_flags_wait(nxt_syscall_req_t *req)
 {
     nxt_event_flags_t *event;
@@ -765,6 +830,7 @@ nxt_kernel_status_t nxt_kernel_event_flags_wait(nxt_syscall_req_t *req)
  * EVENT FLAGS GET
  * ========================================================= */
 NXT_SECTION_KERNEL
+/* Query through the subsystem API and publish bits only after success. */
 nxt_kernel_status_t nxt_kernel_event_flags_get(nxt_syscall_req_t *req)
 {
     nxt_event_flags_t *event;
@@ -797,6 +863,7 @@ nxt_kernel_status_t nxt_kernel_event_flags_get(nxt_syscall_req_t *req)
  * EVENT FLAGS GET STATUS
  * ========================================================= */
 NXT_SECTION_KERNEL
+/* Expose the object's flags field directly without subsystem validation. */
 nxt_kernel_status_t nxt_kernel_event_flags_get_status(nxt_syscall_req_t *req)
 {
     nxt_event_flags_t *event;
@@ -821,6 +888,7 @@ nxt_kernel_status_t nxt_kernel_event_flags_get_status(nxt_syscall_req_t *req)
  * DEFAULT
  * ========================================================= */
 NXT_SECTION_KERNEL
+/* Reject syscall-table entries that have no implemented operation. */
 nxt_kernel_status_t nxt_kernel_default(nxt_syscall_req_t *req){
     return NXT_KERNEL_UNSUPPORTED;
 }
@@ -829,6 +897,7 @@ nxt_kernel_status_t nxt_kernel_default(nxt_syscall_req_t *req){
  * SYSTEM TICK
  * ========================================================= */
 NXT_SECTION_KERNEL
+/* Update every tick-driven subsystem while interrupts remain masked. */
 void nxt_kernel_tick(void)
 {
     uint32_t state = nxt_kernel_enter_critical();
@@ -863,6 +932,7 @@ void nxt_kernel_tick(void)
  * CRITICAL SECTION ENTER
  * ========================================================= */
 NXT_SECTION_KERNEL
+/* Save PRIMASK, disable interrupts, and increment the global nesting depth. */
 uint32_t nxt_kernel_enter_critical(void)
 {
     uint32_t primask;
@@ -878,6 +948,7 @@ uint32_t nxt_kernel_enter_critical(void)
  * CRITICAL SECTION EXIT
  * ========================================================= */
 NXT_SECTION_KERNEL
+/* Restore the caller's PRIMASK only when the outermost nesting level exits. */
 void nxt_kernel_exit_critical(uint32_t state)
 {
     if (--critical_nesting == 0)
@@ -893,6 +964,7 @@ void nxt_kernel_exit_critical(uint32_t state)
  * KERNEL SET RUNNING
  * ========================================================= */
 NXT_SECTION_KERNEL
+/* Mark the lifecycle as RUNNING after bootstrap syscall handling begins. */
 void nxt_kernel_set_running(void){
     g_nxt_kernel_state = NXT_KERNEL_RUNNING;
 }   
@@ -901,12 +973,18 @@ void nxt_kernel_set_running(void){
  * KERNEL IS RUNNING
  * ========================================================= */
 NXT_SECTION_KERNEL
+/* Return the current lifecycle state without additional synchronization. */
 nxt_kernel_state_t nxt_kernel_get_state(void)
 {
     return g_nxt_kernel_state;
 }
 
 NXT_SECTION_KERNEL
+/* Return the current wrapping tick without entering a critical section. */
 uint32_t nxt_kernel_get_tick(void){
     return nxt_tick;
 }
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/

@@ -1,3 +1,28 @@
+/******************************************************************************
+ * @file    nxt_syscall_table.c
+ * @author  NxtCore-SRT
+ * @date    2026-09-27
+ * @version 1.0.0
+ * @brief   Immutable syscall routing and authorization table.
+ *
+ * @details
+ * Maps each nxt_syscall_id_t index to a privileged handler, required privilege,
+ * capability bitmap, argument-count metadata, and entry flags. Lookup is O(1).
+ *
+ * @note
+ * arg_count, USER_CALLABLE, and KERNEL_ONLY metadata are not consumed by the
+ * current validator. BOOTSTRAP is enforced when no current task exists.
+ *
+ * @warning
+ * Designated indices must remain synchronized with nxt_syscall_id_t. Every
+ * current entry declares USER privilege; permissions provide the effective
+ * per-service runtime capability gate.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
+ ******************************************************************************/
+
 #include "nxt_syscall_priv.h"
 
 
@@ -18,6 +43,12 @@
  * - O(1) lookup:
  *
  *       syscall_table[id]
+ */
+/**
+ * @brief Read-only descriptor table indexed by nxt_syscall_id_t.
+ * @warning NXT_SYSCALL_TASK_CREATE reports six arguments although the ABI uses
+ * one packed pointer, and TIMER_CHANGE_PERIOD reports one while using two words;
+ * arg_count is currently informational only.
  */
 NXT_SECTION_SYSCALL_TABLE
 static const nxt_syscall_entry_t syscall_table[NXT_SYSCALL_MAX] =
@@ -225,23 +256,16 @@ static const nxt_syscall_entry_t syscall_table[NXT_SYSCALL_MAX] =
 };
 
 /*
- * =========================================================
- * Get syscall entry by ID
+ * @brief Return a populated descriptor for a syscall ID.
  *
- * Returns:
- *
- *     Valid entry pointer
- *
- * or
- *
- *     NULL if invalid
- *
- * =========================================================
+ * @param[in] id Candidate nxt_syscall_id_t value.
+ * @return Read-only table entry, or NULL when @p id is out of range or its
+ *         handler slot is NULL.
  */
 NXT_SECTION_KERNEL
 const nxt_syscall_entry_t *nxt_syscall_get_entry(uint32_t id)
 {
-    /* validate syscall identifier */
+    /* Bounds checking is required before using the ID as an array index. */
     if(id >= NXT_SYSCALL_MAX){
         return NULL;
     }
@@ -249,7 +273,7 @@ const nxt_syscall_entry_t *nxt_syscall_get_entry(uint32_t id)
     /* get syscall descriptor  */
     const nxt_syscall_entry_t *entry = &syscall_table[id];
 
-    /* check whether syscall exists */
+    /* A sparse future table may contain deliberately unsupported slots. */
     if (entry->handler == NULL) {
         return NULL;
     }
@@ -257,3 +281,7 @@ const nxt_syscall_entry_t *nxt_syscall_get_entry(uint32_t id)
     /* return read only descriptor */
     return entry;
 }
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/
