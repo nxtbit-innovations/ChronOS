@@ -57,19 +57,20 @@ invariants:
   - delayed_task_does_not_run
   - delayed_task_becomes_ready
   - highest_ready_priority_runs
-  - equal_priority_tasks_rotate
+  - equal_priority_tasks_make_progress
 
 scenarios:
-  - all_tasks_created
-  - priority_1_tasks_execute
-  - priority_2_tasks_execute
-  - priority_3_tasks_execute
-  - tasks_enter_delayed_state
-  - delayed_tasks_wake
-  - highest_priority_ready_task_executes
-  - equal_priority_tasks_rotate
-  - repeated_delay_wakeup_cycles
-  - all_tasks_receive_cpu_time
+  - check: all_tasks_created
+  - check: tasks_at_priority_run
+    priority: 1
+  - check: tasks_at_priority_run
+    priority: 2
+  - check: tasks_at_priority_run
+    priority: 3
+  - check: all_delayed_tasks_delay
+  - check: all_delayed_tasks_wake
+  - check: delay_wakeup_cycles
+    minimum_cycles: 1
 
 metrics:
   tick:

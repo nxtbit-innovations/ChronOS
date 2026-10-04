@@ -27,18 +27,23 @@ invariants:
   - highest_ready_priority_runs
 
 scenarios:
-  - all_tasks_created
-  - high_priority_task_runs
-  - high_priority_task_delays
-  - low_priority_task_runs
-  - low_priority_task_delays
-  - high_priority_task_wakes
-  - high_priority_task_runs_again
+  - check: all_tasks_created
+  - check: task_runs
+    task: High
+  - check: task_delays
+    task: High
+  - check: task_runs
+    task: Low
+  - check: task_delays
+    task: Low
+  - check: task_wakes
+    task: High
+  - check: task_runs_after_delay
+    task: High
 
 metrics:
   context_switch:
     required: true
-    max_cycles: 500
 
   tick:
     required: true

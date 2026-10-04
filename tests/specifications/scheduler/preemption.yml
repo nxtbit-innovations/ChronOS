@@ -30,16 +30,22 @@ invariants:
   - higher_priority_wakeup_preempts_lower_priority_task
 
 scenarios:
-  - all_tasks_created
-  - high_priority_task_runs
-  - high_priority_task_delays
-  - low_priority_task_runs
-  - low_priority_task_runs_continuously
-  - high_priority_task_wakes
-  - high_priority_task_preempts_low_priority_task
-  - high_priority_task_delays_again
-  - low_priority_task_resumes
-  - repeated_preemption_cycles
+  - check: all_tasks_created
+  - check: task_runs
+    task: High
+  - check: task_delays
+    task: High
+  - check: task_runs
+    task: Low
+    minimum_runs: 2
+  - check: task_wakes
+    task: High
+  - check: task_preempts_lower_priority
+    task: High
+  - check: task_runs_after_delay
+    task: High
+  - check: preemption_cycles
+    minimum: 2
 
 metrics:
   tick:

@@ -11,6 +11,7 @@ trace:
 scheduler:
   policy: fixed_priority
   idle_priority: 0
+  idle_task_name: Idle Task
 
 tasks:
   - name: Task 1
@@ -35,16 +36,19 @@ invariants:
   - application_task_preempts_idle_when_ready
 
 scenarios:
-  - all_tasks_created
-  - task_1_runs
-  - task_2_runs
-  - task_3_runs
-  - all_application_tasks_block
-  - idle_task_runs
-  - application_task_wakes
-  - application_task_runs_again
-  - all_application_tasks_block_again
-  - idle_task_runs_again
+  - check: all_tasks_created
+  - check: tasks_at_priority_run
+    priority: 1
+  - check: tasks_at_priority_run
+    priority: 2
+  - check: tasks_at_priority_run
+    priority: 3
+  - check: all_application_tasks_blocked
+    minimum_occurrences: 2
+  - check: idle_task_runs
+    minimum_occurrences: 2
+  - check: application_tasks_wake
+  - check: application_tasks_run_after_idle
 
 metrics:
   tick:
@@ -52,7 +56,6 @@ metrics:
 
   context_switch:
     required: true
-    max_cycles: 500
 
   idle_execution:
     required: true

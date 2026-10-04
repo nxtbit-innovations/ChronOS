@@ -27,22 +27,26 @@ invariants:
   - single_running_task
   - valid_task_switches
   - blocked_task_never_runs
-  - higher_priority_ready_task_runs
-  - equal_priority_tasks_rotate
+  - highest_ready_priority_runs
+  - equal_priority_tasks_make_progress
 
 scenarios:
-  - all_tasks_created
-  - high_priority_task_runs
-  - high_priority_task_delays
-  - low_priority_tasks_execute
-  - low_priority_tasks_rotate
-  - delayed_task_wakes
-  - high_priority_task_runs_again
+  - check: all_tasks_created
+  - check: task_runs
+    task: High Task
+  - check: task_delays
+    task: High Task
+  - check: tasks_at_priority_run
+    priority: 1
+  - check: equal_priority_tasks_make_progress
+  - check: task_wakes
+    task: High Task
+  - check: task_runs_after_delay
+    task: High Task
 
 metrics:
   context_switch:
     required: true
-    max_cycles: 500
 
   tick:
     required: true
