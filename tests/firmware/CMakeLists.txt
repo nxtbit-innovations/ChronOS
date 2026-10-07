@@ -68,9 +68,11 @@ function(nxt_add_firmware_test TEST_NAME TEST_ID TEST_SOURCE)
     target_compile_definitions(${TEST_NAME} PRIVATE
         STM32F401xE
 
-        NXT_FIRMWARE_TEST_ID="${TEST_ID}"
-
         $<$<CONFIG:Debug>:DEBUG>
+    )
+
+    target_compile_definitions(nxtCore PRIVATE
+        NXT_FIRMWARE_TEST_ID="${TEST_ID}"
     )
 
     target_link_libraries(${TEST_NAME}
@@ -164,6 +166,20 @@ set_property(CACHE NXT_SCHEDULER_TEST PROPERTY STRINGS
     preemption
     priority_chain
     rapid_switch
+)
+
+set(NXT_MUTEX_TEST
+    "all"
+    CACHE STRING
+    "Mutex firmware test to build"
+)
+
+set_property(CACHE NXT_MUTEX_TEST PROPERTY STRINGS
+    all
+    basic_lock_unlock
+    contention
+    recursive_lock
+    timeout
 )
 
 if(NXT_SCHEDULER_TEST STREQUAL "all")
@@ -321,6 +337,73 @@ else()
         "Use one of: all, basic_priority, delay_wakeup, equal_priority, "
         "idle, long_stress, many_task, mixed_work_load, preemption, "
         "priority_chain, rapid_switch"
+    )
+
+endif()
+
+if(NXT_MUTEX_TEST STREQUAL "all")
+
+    nxt_add_firmware_test(
+        test_mutex_basic_lock_unlock
+        "mutex.basic_lock_unlock"
+        ${NXT_FIRMWARE_TEST_DIR}/mutex/mutex_test_basic_lock_unlock_main.c
+    )
+
+    nxt_add_firmware_test(
+        test_mutex_contention
+        "mutex.contention"
+        ${NXT_FIRMWARE_TEST_DIR}/mutex/mutex_test_contention_main.c
+    )
+    
+    nxt_add_firmware_test(
+        test_mutex_recursive_lock
+        "mutex.recursive_lock"
+        ${NXT_FIRMWARE_TEST_DIR}/mutex/mutex_test_recursive_lock_main.c
+    )
+
+    nxt_add_firmware_test(
+        test_mutex_timeout
+        "mutex.timeout"
+        ${NXT_FIRMWARE_TEST_DIR}/mutex/mutex_test_timeout_main.c
+    )
+
+elseif(NXT_MUTEX_TEST STREQUAL "basic_lock_unlock")
+
+    nxt_add_firmware_test(
+        test_mutex_basic_lock_unlock
+        "mutex.basic_lock_unlock"
+        ${NXT_FIRMWARE_TEST_DIR}/mutex/mutex_test_basic_lock_unlock_main.c
+    )
+
+elseif(NXT_MUTEX_TEST STREQUAL "contention")
+
+    nxt_add_firmware_test(
+        test_mutex_contention
+        "mutex.contention"
+        ${NXT_FIRMWARE_TEST_DIR}/mutex/mutex_test_contention_main.c
+    )
+
+elseif(NXT_MUTEX_TEST STREQUAL "recursive_lock")
+
+    nxt_add_firmware_test(
+        test_mutex_recursive_lock
+        "mutex.recursive_lock"
+        ${NXT_FIRMWARE_TEST_DIR}/mutex/mutex_test_recursive_lock_main.c
+    )
+
+elseif(NXT_MUTEX_TEST STREQUAL "timout")
+
+    nxt_add_firmware_test(
+        test_mutex_timeout
+        "mutex.timeout"
+        ${NXT_FIRMWARE_TEST_DIR}/mutex/mutex_test_timeout_main.c
+    )
+
+else()
+
+    message(FATAL_ERROR
+        "Unknown NXT_MUTEX_TEST='${NXT_MUTEX_TEST}'. "
+        "Use one of: all, basic_lock_unlock, contention, recursive_lock"
     )
 
 endif()

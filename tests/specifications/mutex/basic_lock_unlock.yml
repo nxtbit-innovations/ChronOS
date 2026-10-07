@@ -1,0 +1,55 @@
+id: mutex.basic_lock_unlock
+
+version: 1
+
+firmware:
+  target: test_mutex_basic_lock_unlock
+
+trace:
+  required: true
+
+scheduler:
+  policy: fixed_priority
+  preemptive: true
+
+tasks:
+  - name: MutexOwner
+    priority: 3
+
+  - name: MutexWaiter
+    priority: 1
+
+mutexes:
+  - name: TestMutex
+
+invariants:
+  - valid_task_states
+  - single_running_task
+  - valid_task_switches
+  - blocked_task_never_runs
+  - mutex_lock_owner_is_task
+  - mutex_cannot_be_double_locked_by_another_task
+  - mutex_waiter_blocks_until_unlock
+  - mutex_owner_is_transferred_after_unlock
+
+scenarios:
+  - check: all_tasks_created
+
+  - check: task_runs
+    task: MutexOwner
+
+  - check: task_delays
+    task: MutexOwner
+
+  - check: task_runs
+    task: MutexWaiter
+
+  - check: task_delays
+    task: MutexWaiter
+
+metrics:
+  context_switch:
+    required: true
+
+  tick:
+    required: true
