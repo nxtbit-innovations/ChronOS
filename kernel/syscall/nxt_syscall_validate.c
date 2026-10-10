@@ -191,7 +191,6 @@ static bool nxt_syscall_security_check_object_access(const nxt_syscall_req_t *re
             return true;
         }
 
-        case NXT_SYSCALL_MUTEX_CREATE:
         case NXT_SYSCALL_MUTEX_LOCK:
         case NXT_SYSCALL_MUTEX_UNLOCK:
             if (!nxt_syscall_object_is_valid_for_type((void *)req->args.a, NXT_OBJECT_MUTEX)) {
@@ -208,6 +207,7 @@ static bool nxt_syscall_security_check_object_access(const nxt_syscall_req_t *re
             }
             return true;
 
+        case NXT_SYSCALL_MUTEX_CREATE:
         case NXT_SYSCALL_TIMER_CREATE:
             return nxt_syscall_pointer_is_valid(
                 (void *)req->args.a,
