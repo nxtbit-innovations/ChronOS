@@ -19,12 +19,12 @@ def run_command(name, command, cwd, log_path):
     log_path.parent.mkdir(parents=True, exist_ok=True)
 
     print(f"\n[{name}]")
-    print(subprocess.list2cmdline(command), flush=True)
+    print(subprocess.list2cmdline([str(arg) for arg in command]), flush=True)
 
     try:
         with log_path.open("w", encoding="utf-8", errors="replace") as log:
             process = subprocess.Popen(
-                command,
+                [str(arg) for arg in command],
                 cwd=str(cwd),
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
@@ -70,20 +70,94 @@ def write_json(path, data):
 
 
 # ---------------------------------------------------------------------------
+# Firmware discovery
+# ---------------------------------------------------------------------------
+
+def discover_firmware(args):
+    """Discover ELF files from a directory or an explicit list."""
+    if args.elf_dir is not None:
+        elf_dir = args.elf_dir.resolve()
+
+        if not elf_dir.is_dir():
+            raise ValueError(f"ELF directory not found: {elf_dir}")
+
+        firmware_files = sorted(
+            path.resolve() for path in elf_dir.rglob("*.elf")
+            if path.is_file()
+        )
+
+    else:
+        firmware_files = [path.resolve() for path in args.elf]
+
+        missing = [path for path in firmware_files if not path.is_file()]
+        if missing:
+            raise ValueError(
+                "ELF file(s) not found:\n"
+                + "\n".join(f"  {path}" for path in missing)
+            )
+
+        invalid = [
+            path for path in firmware_files
+            if path.suffix.lower() != ".elf"
+        ]
+        if invalid:
+            raise ValueError(
+                "Expected .elf file(s):\n"
+                + "\n".join(f"  {path}" for path in invalid)
+            )
+
+        # Preserve caller order while removing duplicate paths.
+        firmware_files = list(dict.fromkeys(firmware_files))
+
+    if not firmware_files:
+        raise ValueError("No ELF files found.")
+
+    return firmware_files
+
+
+def create_test_names(firmware_files, elf_dir=None):
+    """Create stable, unique output names for firmware tests."""
+    names = []
+    used_names = set()
+
+    for firmware in firmware_files:
+        if elf_dir is not None:
+            relative = firmware.relative_to(elf_dir.resolve()).with_suffix("")
+            name = "__".join(relative.parts)
+        else:
+            name = firmware.stem
+
+        # Avoid overwriting results if different ELF files have the same name.
+        if name in used_names:
+            parent_name = firmware.parent.name
+            name = f"{parent_name}__{name}"
+
+        base_name = name
+        suffix = 2
+
+        while name in used_names:
+            name = f"{base_name}__{suffix}"
+            suffix += 1
+
+        used_names.add(name)
+        names.append(name)
+
+    return names
+
+
+# ---------------------------------------------------------------------------
 # Individual test stages
 # ---------------------------------------------------------------------------
 
 def flash_firmware(firmware, args, output_dir):
-    """Flash one ELF using the existing flash.py script."""
-    flash_arguments = [
-        item.replace("{elf}", str(firmware.resolve()))
-        for item in args.flash_args
-    ]
+    """Flash one ELF using the existing flash.py script.
 
+    Assumes flash.py accepts the ELF path as a positional argument.
+    """
     command = [
-        str(args.flash_python),
-        str(args.flash_script),
-        *flash_arguments,
+        args.flash_python,
+        args.flash_script,
+        str(firmware.resolve()),
     ]
 
     return run_command(
@@ -97,7 +171,7 @@ def flash_firmware(firmware, args, output_dir):
 def capture_trace(args, trace_path, output_dir):
     """Capture an NxTrace trace from the target."""
     command = [
-        str(args.nxtrace_python),
+        args.nxtrace_python,
         "-m", "nxtrace", "capture",
         "--target", args.target,
         "--frequency", str(args.frequency),
@@ -126,7 +200,7 @@ def capture_trace(args, trace_path, output_dir):
 def analyze_trace(args, trace_path, output_dir):
     """Analyze a trace against an NxTrace specification."""
     command = [
-        str(args.nxtrace_python),
+        args.nxtrace_python,
         "-m", "nxtrace", "analyze",
         str(trace_path.resolve()),
         "--spec-root", str(args.spec_root.resolve()),
@@ -154,7 +228,7 @@ def plot_trace(args, trace_path, output_dir):
     ]
 
     command = [
-        str(args.nxtrace_python),
+        args.nxtrace_python,
         "-m", "nxtrace", "plot",
         *arguments,
     ]
@@ -186,33 +260,35 @@ def run_test(firmware, test_name, args):
     print(f"{'=' * 60}")
 
     try:
-        # Stage 1: Flash.
+        # Stage 1: Flash firmware.
         result = flash_firmware(firmware, args, output_dir)
         stages.append(result)
 
-        # Do not capture unless flashing succeeded.
+        # Stage 2: Capture only if flashing succeeded.
         if result["success"]:
             result = capture_trace(args, trace_path, output_dir)
             stages.append(result)
 
-        # Do not analyze or plot unless capture succeeded.
         capture_succeeded = any(
             stage["name"] == "Capture trace" and stage["success"]
             for stage in stages
         )
 
+        # Stage 3: Analyze only if capture succeeded.
         if capture_succeeded and args.spec:
             stages.append(analyze_trace(args, trace_path, output_dir))
 
+        # Stage 4: Plot only if capture succeeded.
         if capture_succeeded and args.plot_args is not None:
             stages.append(plot_trace(args, trace_path, output_dir))
 
     except Exception as exc:
-        print(f"Test setup error: {exc}", file=sys.stderr)
+        message = f"Test setup error: {exc}"
+        print(message, file=sys.stderr)
         stages.append({
             "name": "Runner",
             "success": False,
-            "error": str(exc),
+            "error": message,
         })
 
     success = bool(stages) and all(
@@ -235,7 +311,7 @@ def run_test(firmware, test_name, args):
 
 
 # ---------------------------------------------------------------------------
-# Entry point
+# Argument parsing
 # ---------------------------------------------------------------------------
 
 def parse_args():
@@ -243,18 +319,33 @@ def parse_args():
         description="Run NxtCore-SRT firmware hardware tests."
     )
 
-    parser.add_argument("--elf-dir", type=Path, required=True)
-    parser.add_argument("--flash-script", type=Path, required=True)
-    parser.add_argument(
-        "--flash-args-json",
-        required=True,
-        help='JSON array of flash.py arguments containing "{elf}".',
+    firmware_group = parser.add_mutually_exclusive_group(required=True)
+
+    firmware_group.add_argument(
+        "--elf-dir",
+        type=Path,
+        help="Recursively discover all ELF files in this directory.",
     )
+
+    firmware_group.add_argument(
+        "--elf",
+        type=Path,
+        nargs="+",
+        help="One or more ELF files to test explicitly.",
+    )
+
+    parser.add_argument(
+        "--flash-script",
+        type=Path,
+        required=True,
+        help="Path to the existing flash.py script.",
+    )
+
     parser.add_argument(
         "--flash-python",
         type=Path,
         default=Path(sys.executable),
-        help="Python interpreter for flash.py (defaults to this runner's Python).",
+        help="Python interpreter for flash.py.",
     )
 
     parser.add_argument("--nxtrace-python", type=Path, required=True)
@@ -273,7 +364,7 @@ def parse_args():
 
     parser.add_argument(
         "--plot-args-json",
-        help='Plot CLI arguments as JSON; supports "{trace}" and "{output_dir}".',
+        help='JSON array of plot arguments; supports "{trace}" and "{output_dir}".',
     )
 
     parser.add_argument(
@@ -284,17 +375,8 @@ def parse_args():
 
     args = parser.parse_args()
 
+    # Parse plot arguments only. Flashing no longer needs JSON.
     try:
-        args.flash_args = json.loads(args.flash_args_json)
-        if (
-            not isinstance(args.flash_args, list)
-            or not all(isinstance(item, str) for item in args.flash_args)
-            or not any("{elf}" in item for item in args.flash_args)
-        ):
-            raise ValueError(
-                'Flash arguments must be a JSON string array containing "{elf}".'
-            )
-
         args.plot_args = (
             json.loads(args.plot_args_json)
             if args.plot_args_json is not None
@@ -315,11 +397,10 @@ def parse_args():
     ):
         parser.error("Provide --spec-root, --spec, and --test together.")
 
-    if args.spec_root and not args.spec_root.is_dir():
+    if args.spec_root is not None and not args.spec_root.is_dir():
         parser.error(f"Specification directory not found: {args.spec_root}")
 
     for path, label in (
-        (args.elf_dir, "ELF directory"),
         (args.flash_script, "Flash script"),
         (args.flash_python, "Flash Python"),
         (args.nxtrace_python, "NxTrace Python"),
@@ -328,35 +409,61 @@ def parse_args():
         if not path.exists():
             parser.error(f"{label} not found: {path}")
 
+    if not args.flash_script.is_file():
+        parser.error(f"Flash script is not a file: {args.flash_script}")
+
+    if not args.flash_python.is_file():
+        parser.error(f"Flash Python is not a file: {args.flash_python}")
+
+    if not args.nxtrace_python.is_file():
+        parser.error(f"NxTrace Python is not a file: {args.nxtrace_python}")
+
+    if not args.nxtrace_dir.is_dir():
+        parser.error(f"NxTrace directory is not a directory: {args.nxtrace_dir}")
+
+    if args.frequency <= 0:
+        parser.error("--frequency must be greater than zero.")
+
+    if args.timeout_minutes <= 0:
+        parser.error("--timeout-minutes must be greater than zero.")
+
+    if args.cpu_frequency <= 0 or args.timestamp_frequency <= 0:
+        parser.error("CPU and timestamp frequencies must be greater than zero.")
+
     return args
 
+
+# ---------------------------------------------------------------------------
+# Entry point
+# ---------------------------------------------------------------------------
 
 def main():
     args = parse_args()
 
-    elf_dir = args.elf_dir.resolve()
     args.flash_script = args.flash_script.resolve()
     args.flash_python = args.flash_python.resolve()
     args.nxtrace_python = args.nxtrace_python.resolve()
     args.nxtrace_dir = args.nxtrace_dir.resolve()
     args.output_dir = args.output_dir.resolve()
 
-    firmware_files = sorted(elf_dir.rglob("*.elf"))
+    if args.spec_root is not None:
+        args.spec_root = args.spec_root.resolve()
 
-    if not firmware_files:
-        print(f"No ELF files found in {elf_dir}", file=sys.stderr)
+    try:
+        firmware_files = discover_firmware(args)
+    except ValueError as exc:
+        print(f"Firmware discovery error: {exc}", file=sys.stderr)
         return 2
+
+    elf_dir = args.elf_dir.resolve() if args.elf_dir is not None else None
+    test_names = create_test_names(firmware_files, elf_dir)
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
     test_results = []
 
     print(f"Discovered {len(firmware_files)} ELF file(s).")
 
-    for firmware in firmware_files:
-        # Include relative path to avoid collisions when ELFs share a filename.
-        relative = firmware.relative_to(elf_dir).with_suffix("")
-        test_name = "_".join(relative.parts)
-
+    for firmware, test_name in zip(firmware_files, test_names):
         result = run_test(firmware, test_name, args)
         test_results.append(result)
 
@@ -383,7 +490,13 @@ def main():
     print("\nOverall results:")
     print(json.dumps({
         key: report[key]
-        for key in ("success", "total_discovered", "total_run", "passed", "failed")
+        for key in (
+            "success",
+            "total_discovered",
+            "total_run",
+            "passed",
+            "failed",
+        )
     }, indent=2))
     print(f"Results: {args.output_dir}")
 
