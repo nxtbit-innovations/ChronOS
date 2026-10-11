@@ -392,7 +392,7 @@ menu "NxtCore Modules"
 
 config NXT_CHANNEL_ENABLE
     bool "Enable NxtChannel"
-    default n
+    default y
     help
         Enable the NxtChannel communication abstraction.
 
@@ -410,7 +410,7 @@ endif
 config NXT_TRACE_ENABLE
     bool "Enable NxtTrace"
     depends on NXT_CHANNEL_ENABLE
-    default n
+    default y
     help
         Enable the NxtTrace tracing and diagnostic subsystem.
 

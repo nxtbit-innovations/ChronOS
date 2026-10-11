@@ -118,7 +118,7 @@ config NXT_TRACE_DIAGNOSTICS
 config NXT_TRACE_TICK_ENABLE
     bool "Enable kernel tick tracing"
     depends on NXT_TRACE_ENABLE
-    default n
+    default y
     help
       Generate periodic kernel TICK trace events.
 
