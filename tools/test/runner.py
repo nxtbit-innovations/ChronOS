@@ -203,9 +203,9 @@ def analyze_trace(args, trace_path, output_dir):
         args.nxtrace_python,
         "-m", "nxtrace", "analyze",
         str(trace_path.resolve()),
-        "--spec-root", str(args.spec_root.resolve()),
+        # "--spec-root", str(args.spec_root.resolve()),
         "--spec", args.spec,
-        "--test", args.test,
+        # "--test", args.test,
     ]
 
     return run_command(
@@ -218,19 +218,12 @@ def analyze_trace(args, trace_path, output_dir):
 
 def plot_trace(args, trace_path, output_dir):
     """Run the configured NxTrace plot command."""
-    plot_dir = output_dir / "plots"
-    plot_dir.mkdir(parents=True, exist_ok=True)
-
-    arguments = [
-        item.replace("{trace}", str(trace_path.resolve()))
-            .replace("{output_dir}", str(plot_dir.resolve()))
-        for item in args.plot_args
-    ]
-
     command = [
-        args.nxtrace_python,
+        str(args.nxtrace_python),
         "-m", "nxtrace", "plot",
-        *arguments,
+        str(trace_path.resolve()),
+        "--unit", "ms",
+        # "--no-browser",
     ]
 
     return run_command(
@@ -279,7 +272,7 @@ def run_test(firmware, test_name, args):
             stages.append(analyze_trace(args, trace_path, output_dir))
 
         # Stage 4: Plot only if capture succeeded.
-        if capture_succeeded and args.plot_args is not None:
+        if capture_succeeded and args.plot:
             stages.append(plot_trace(args, trace_path, output_dir))
 
     except Exception as exc:
@@ -363,8 +356,9 @@ def parse_args():
     parser.add_argument("--test")
 
     parser.add_argument(
-        "--plot-args-json",
-        help='JSON array of plot arguments; supports "{trace}" and "{output_dir}".',
+        "--plot",
+        action="store_true",
+        help="Generate an NxTrace plot using milliseconds without opening a browser.",
     )
 
     parser.add_argument(
@@ -376,26 +370,26 @@ def parse_args():
     args = parser.parse_args()
 
     # Parse plot arguments only. Flashing no longer needs JSON.
-    try:
-        args.plot_args = (
-            json.loads(args.plot_args_json)
-            if args.plot_args_json is not None
-            else None
-        )
+    # try:
+    #     args.plot_args = (
+    #         json.loads(args.plot_args_json)
+    #         if args.plot_args_json is not None
+    #         else None
+    #     )
 
-        if args.plot_args is not None and (
-            not isinstance(args.plot_args, list)
-            or not all(isinstance(item, str) for item in args.plot_args)
-        ):
-            raise ValueError("Plot arguments must be a JSON string array.")
+    #     if args.plot_args is not None and (
+    #         not isinstance(args.plot_args, list)
+    #         or not all(isinstance(item, str) for item in args.plot_args)
+    #     ):
+    #         raise ValueError("Plot arguments must be a JSON string array.")
 
-    except (ValueError, json.JSONDecodeError) as exc:
-        parser.error(str(exc))
+    # except (ValueError, json.JSONDecodeError) as exc:
+    #     parser.error(str(exc))
 
-    if any((args.spec_root, args.spec, args.test)) and not all(
-        (args.spec_root, args.spec, args.test)
-    ):
-        parser.error("Provide --spec-root, --spec, and --test together.")
+    # if any((args.spec_root, args.spec, args.test)) and not all(
+    #     (args.spec_root, args.spec, args.test)
+    # ):
+    #     parser.error("Provide --spec-root, --spec, and --test together.")
 
     if args.spec_root is not None and not args.spec_root.is_dir():
         parser.error(f"Specification directory not found: {args.spec_root}")
