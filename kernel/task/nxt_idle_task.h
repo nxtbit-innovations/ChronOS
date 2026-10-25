@@ -55,7 +55,7 @@ extern "C" {
  * select the lowest configured value appropriate for the active policy.
  */
 #ifndef NXT_IDLE_PRIORITY
-#define NXT_IDLE_PRIORITY      3U
+#define NXT_IDLE_PRIORITY      0U
 #endif
 
 /*----------------------------------------------------------------------------

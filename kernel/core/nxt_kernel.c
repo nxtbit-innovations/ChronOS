@@ -117,7 +117,7 @@ void nxt_kernel_init(void)
 {
     
 #if CONFIG_NXT_HEAP_ENABLE
-    nxt_heap_init();
+    // nxt_heap_init();
 #endif
 
     nxt_scheduler_init();

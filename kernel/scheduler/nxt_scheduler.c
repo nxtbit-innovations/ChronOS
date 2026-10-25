@@ -383,6 +383,109 @@ nxt_scheduler_update_time_slice(void)
     nxt_scheduler_schedule();
 }
 
+/**
+ * @brief Commit a pending context switch and select the next task to run.
+ *
+ * Finalizes the outgoing task's scheduler state after its CPU context has
+ * been saved by the PendSV handler, updates stack-usage information, checks
+ * for stack overflow, and returns a still-running task to the READY state
+ * when appropriate. Selects the next runnable task using the active
+ * scheduling policy, updates task-switch statistics and trace events when
+ * the selected task changes, and synchronizes the scheduler's current-task
+ * references with the selected task.
+ *
+ * @return Pointer to the TCB of the task selected to run next.
+ *
+ * @note Must be called from the PendSV handler after the outgoing task's
+ *       software-saved context and stack pointer have been stored.
+ * @note Scheduler state transitions and task selection are performed
+ *       within a kernel critical section.
+ *
+ * @warning Invokes the kernel panic handler if the outgoing task's stack
+ *          overflows or no runnable task is available.
+ * @warning The selected task must have a valid saved stack pointer and
+ *          a context compatible with the architecture's restore sequence.
+ */
+nxt_tcb_t *
+nxt_scheduler_pendsv_commit(void)
+{
+    uint32_t irq_state;
+    nxt_tcb_t *prev;
+    nxt_tcb_t *next;
+
+    irq_state = nxt_kernel_enter_critical();
+
+    /* The outgoing task's context has already been saved. */
+    prev = nxt_current_tcb;
+
+    if (prev != NULL) {
+        nxt_stack_update_usage(prev);
+
+        if (nxt_stack_check_overflow(prev) != NXT_KERNEL_OK) {
+            NXT_KERNEL_PANIC(
+                NXT_PANIC_STACK_OVERFLOW,
+                "Stack Overflow"
+            );
+        }
+
+        /*
+         * If the outgoing task is still RUNNING, it remains runnable.
+         * Reinsert it using your scheduler's ready-queue API before
+         * marking it READY. Blocked/deleted tasks must not be requeued.
+         */
+        if (prev->state == NXT_TASK_RUNNING) {
+            /*
+             * INSERT EXISTING READY-QUEUE REINSERTION HERE.
+             *
+             * The exact function depends on your ready-queue API.
+             * Do not simply set READY if the task must be linked
+             * into a ready queue.
+             */
+            prev->state = NXT_TASK_READY;
+        }
+    }
+
+    /*
+     * Select the next task using the active scheduling policy.
+     * The policy must respect ready-queue membership and task state.
+     */
+    next = nxt_scheduler_policy_select_next();
+
+    if (next == NULL) {
+        nxt_kernel_exit_critical(irq_state);
+
+        NXT_KERNEL_PANIC(
+            NXT_PANIC_SCHEDULER_ERROR,
+            "No runnable task or idle task"
+        );
+    }
+
+    if (next != prev) {
+        if (prev != NULL)
+            nxt_cpu_stats_task_switch_out(prev);
+
+        nxt_cpu_stats_task_switch_in(next);
+
+        NXTRACE_EVENT(
+            NXT_TRACE_EVENT_TASK_SWITCH,
+            &next->obj_header,
+            prev != NULL ? prev->obj_header.id : 0U,
+            next->obj_header.id
+        );
+    }
+
+    next->state = NXT_TASK_RUNNING;
+
+    /* Keep the C scheduler and assembly state synchronized. */
+    g_scheduler.current_tcb = next;
+    g_scheduler.next_tcb = NULL;
+    nxt_current_tcb = next;
+
+    nxt_kernel_exit_critical(irq_state);
+
+    return next;
+}
+
 
 /* ============================================================================
  * Scheduler Execution
@@ -400,6 +503,7 @@ nxt_scheduler_update_time_slice(void)
 void
 nxt_scheduler_schedule(void)
 {
+#if 0
     uint32_t irq_state;
     nxt_tcb_t *prev;
     nxt_tcb_t *next;
@@ -455,6 +559,7 @@ nxt_scheduler_schedule(void)
     g_scheduler.next_tcb = NULL;
 
     nxt_kernel_exit_critical(irq_state);
+#endif
 
     /* Trigger the architecture-specific context switch. */
     nxt_trigger_context_switch();
@@ -1179,46 +1284,42 @@ nxt_scheduler_pick_round_robin(void)
 nxt_tcb_t *
 nxt_scheduler_pick_priority_rr(void)
 {
-    nxt_tcb_t *task;
+    nxt_tcb_t  *task;
 
-    for (int p = NXT_MAX_PRIORITY - 1; p >= 0; p--)
+    for (int32_t p = (int32_t)(NXT_MAX_PRIORITY - 1); p >= 0; p--)
     {
         nxt_list_t *queue = &g_scheduler.ready_list[p];
+        nxt_list_node_t *head = queue->head;
 
-        if (queue->head == NULL)
+        if (head == NULL)
             continue;
 
         nxt_tcb_t *task =
             NXT_CONTAINER_OF(
-                queue->head,
+                head,
                 nxt_tcb_t,
                 ready_node);
         
         /*
-         * The current task is still READY-list resident.
-         *
-         * If it is the queue head, select the next task in
-         * the same priority queue.
+         * The highest-priority queue has one task.
+         * Keep running it if it is already current.
          */
-        if (task == g_scheduler.current_tcb)
-        {
-            nxt_list_node_t *node =
-                task->ready_node.next;
+        if (head->next == NULL || head->next == head) {
+            return task;
+        }
 
-            /* If there is another task at this priority, select it. */
-            if (node != NULL)
-            {
-                return NXT_CONTAINER_OF(
-                    node,
-                    nxt_tcb_t,
-                    ready_node);
-            }
+        /*
+         * If the current task is at the head, select its successor.
+         * Otherwise, select the queue head.
+         */
+        if (task == g_scheduler.current_tcb) {
+            nxt_list_node_t *node = head->next;
 
-            /*
-             * Current task is the only READY task at this
-             * priority. Continue searching lower priorities.
-             */
-            continue;
+            if (node == head)
+                return task;
+
+            return NXT_CONTAINER_OF(
+                node, nxt_tcb_t, ready_node);
         }
 
         return task;

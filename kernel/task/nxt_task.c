@@ -81,7 +81,7 @@ static uint32_t* nxt_task_init_stack(
 
     *(--sp) = 0x01000000;       /* xPSR (Thumb bit set) */
     *(--sp) = (uint32_t)entry;  /* PC */
-    *(--sp) = 0x00000000;       /* LR (EXC_RETURN to thread PSP) */
+    *(--sp) = (uint32_t)__nxt_internal_task_exit; /* LR: task-exit trampoline */
     *(--sp) = 0x00000000;       /* R12 */
     *(--sp) = 0x00000000;       /* R3 */
     *(--sp) = 0x00000000;       /* R2 */
@@ -209,6 +209,34 @@ nxt_kernel_status_t __nxt_internal_task_create(
     tcb->state = NXT_TASK_READY;
 
     return NXT_KERNEL_OK;
+}
+
+/**
+ * @brief Task-exit trampoline invoked when a task entry function returns.
+ *
+ * Transfers control to the kernel termination path.
+ *
+ * @note This function must never return.
+ * @warning The current task's stack must not be reclaimed until a context
+ *          switch has completed.
+ */
+__attribute__((noreturn))
+void __nxt_internal_task_exit(void)
+{
+    nxt_tcb_t *current = nxt_scheduler_get_current();
+
+    if (current != NULL) {
+        nxt_scheduler_delete_task(current);
+    }
+
+    /*
+     * The scheduler must switch away from this terminated task.
+     * Reaching this loop indicates that the termination path has not
+     * transferred control as expected.
+     */
+    // for (;;) {
+    //     __WFI();
+    // }
 }
 
 /*==============================================================================

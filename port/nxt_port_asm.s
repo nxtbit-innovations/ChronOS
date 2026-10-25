@@ -6,6 +6,7 @@
 .extern nxt_current_tcb
 .extern nxt_next_tcb
 .extern nxt_panic_hardfault_handler_c
+.extern nxt_scheduler_pendsv_commit
 
 .global SVC_Handler 
 .type SVC_Handler,%function
@@ -45,6 +46,42 @@ SVC_Handler:
 
 .size SVC_Handler, .-SVC_Handler
 
+#if 1
+PendSV_Handler:
+    /* Save outgoing task's software context. */
+    mrs     r0, psp
+    stmdb   r0!, {r4-r11}
+
+    /* Save the outgoing PSP into its TCB. */
+    ldr     r1, =nxt_current_tcb
+    ldr     r2, [r1]
+    cbz     r2, 1f
+    str     r0, [r2]
+
+1:
+    /* Call scheduler commit helper using MSP. */
+    push    {r3, lr}
+    bl      nxt_scheduler_pendsv_commit
+    pop     {r3, lr}
+
+    /* r0 is the selected TCB; its first field is sp. */
+    ldr     r1, [r0]
+
+    /* Restore the selected task's software context. */
+    ldmia   r1!, {r4-r11}
+
+    /* Restore PSP to the hardware exception frame. */
+    msr     psp, r1
+
+    dsb
+    isb
+
+    /* Basic frame: return to Thread mode using PSP. */
+    ldr     lr, =0xFFFFFFFD
+    bx      lr
+
+.size PendSV_Handler, .-PendSV_Handler
+#else
 PendSV_Handler:
     cpsid i
     /* -----------------------------------------------------
@@ -89,6 +126,7 @@ PendSV_Handler:
     bx lr
 
 .size PendSV_Handler, .-PendSV_Handler
+#endif
 
 HardFault_Handler:
     tst lr, #4      // check EXC_RETURN bit 2

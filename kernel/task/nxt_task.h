@@ -73,6 +73,20 @@ nxt_kernel_status_t __nxt_internal_task_create(
 );
 
 
+/**
+ * @brief Internal task-exit trampoline.
+ *
+ * Invoked when a task entry function returns.
+ * Transfers control to the kernel task-termination path.
+ *
+ * @note This function must never return.
+ * @warning The current task's stack must not be freed until
+ *          execution has switched to another task.
+ */
+__attribute__((noreturn))
+void __nxt_internal_task_exit(void);
+
+
 #endif
 
 /*==============================================================================
