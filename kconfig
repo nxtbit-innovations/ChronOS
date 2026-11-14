@@ -438,4 +438,15 @@ source "$srctree/modules/nxtTest/kconfig"
 endif
 
 
+
+endmenu
+
+
+menu "Port Layer"
+# ----------------------------------------------------------------------------
+# Port Layer
+# ----------------------------------------------------------------------------
+
+source "$srctree/port/kconfig"
+
 endmenu

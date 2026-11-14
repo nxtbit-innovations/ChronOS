@@ -30,6 +30,8 @@
 #include "nxt_task.h"
 #include "nxt_scheduler.h"
 #include "nxt_syscall_priv.h"
+#include "nxt_panic.h"
+#include "nxt_port.h"
 #include <stdint.h>
 
 /* =========================================================
@@ -80,11 +82,8 @@ static inline nxt_syscall_status_t nxt_syscall_invoke(nxt_syscall_req_t *req)
 {
     register nxt_syscall_req_t *r0 __asm("r0") = req;
 
-    __asm volatile(
-        "svc %1\n"
-        : "=r"(r0)
-        : "I"(NXT_SVC_SYSCALL), "r"(r0)  
-        : "memory");
+    /* Invoke the architecture-specific syscall mechanism. */
+    nxt_port_syscall(NXT_SVC_SYSCALL, req);
 
     // if (req->ret == NXT_KERNEL_SYSBLOCK) {
     //     /* Request context switch */
@@ -107,11 +106,8 @@ static inline nxt_syscall_status_t nxt_syscall_invoke(nxt_syscall_req_t *req)
 /* Enter the special bootstrap SVC rather than the generic request path. */
 NXT_SECTION_SYSCALL
 void nxt_syscall_start_bootstrap(void){
-    __asm volatile(
-        "svc %0\n"
-        :
-        : "I"(NXT_SVC_START_BOOTSTRAP)
-        : "memory");
+    /* Invoke the architecture-specific syscall mechanism. */
+    nxt_port_syscall(NXT_SVC_START_BOOTSTRAP, NULL);
 }
 
 /* =========================================================
@@ -471,6 +467,15 @@ nxt_syscall_status_t nxt_syscall_event_flags_get(
     }
 
     return (nxt_syscall_status_t)req.ret;
+}
+
+/* Handle an unsupported SVC operation*/
+NXT_NORETURN
+void nxt_syscall_invalid_svc(void)
+{
+    NXT_KERNEL_PANIC(
+        NXT_PANIC_INVALID_SVC,
+        "Unsupported SVC operation number");
 }
 
 /*==============================================================================

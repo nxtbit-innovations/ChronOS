@@ -80,6 +80,10 @@ extern "C" {
 #define NXT_FORCE_INLINE static inline __attribute__((always_inline))
 
 
+#ifndef NXT_NORETURN
+#define NXT_NORETURN __attribute__((noreturn))
+#endif
+
 #ifdef __cplusplus
 }
 #endif

@@ -71,9 +71,9 @@ function(nxt_add_firmware_test TEST_NAME TEST_ID TEST_SOURCE)
         $<$<CONFIG:Debug>:DEBUG>
     )
 
-    target_compile_definitions(nxtCore PRIVATE
-        NXT_FIRMWARE_TEST_ID="${TEST_ID}"
-    )
+    # target_compile_definitions(nxtCore PRIVATE
+    #     NXT_FIRMWARE_TEST_ID="${TEST_ID}"
+    # )
 
     target_link_libraries(${TEST_NAME}
         PRIVATE

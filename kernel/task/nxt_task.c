@@ -30,75 +30,15 @@
 #include "nxt_config.h"
 #include "nxt_object.h"
 #include "nxt_stack.h"
+#include "nxt_api_section.h"
+#include "nxt_port.h"
 #include <stdint.h>
 #include <string.h>
 
-/* =========================================================
- * ARM Cortex-M4 EXCEPTION STACK FRAME
- *
- * When exception returns, hardware pops:
- * R0, R1, R2, R3, R12, LR, PC, xPSR
- * ========================================================= */
-
-/** @brief Number of registers in the Cortex-M hardware exception frame. */
-#define STACK_FRAME_SIZE         8
 /** @brief Minimum accepted stack capacity in 32-bit words. */
 #define NXT_TASK_MIN_STACK_WORDS 16
 /** @brief Initial and reload round-robin quantum in scheduler ticks. */
 #define NXT_DEFAULT_TIME_SLICE   10
-
-/* =========================================================
- * STACK INITIALIZATION
- * ========================================================= */
-
-/**
- * @brief Build the initial port-compatible task context.
- *
- * @param[in] stack_top One-past-end pointer for the task stack array.
- * @param[in] entry Task entry address written to the stacked PC.
- * @param[in] arg Task argument written to the stacked R0.
- * @return Saved stack pointer positioned below software-saved R4-R11.
- *
- * @note The one-past-end address is rounded down to eight-byte alignment before
- * sixteen words are pushed. LR is zero, so @p entry must not return.
- */
-static uint32_t* nxt_task_init_stack(
-    uint32_t *stack_top,
-    void (*entry)(void *),
-    void *arg
-)
-{
-    uint32_t *sp = stack_top;
-
-    /* -----------------------------------------------------
-     * Align stack (8-byte alignment required by ARM EABI)
-     * ----------------------------------------------------- */
-    sp = (uint32_t *)((uint32_t)sp & ~0x7);
-
-    /* -----------------------------------------------------
-     * Simulated hardware stack frame
-     * ----------------------------------------------------- */
-
-    *(--sp) = 0x01000000;       /* xPSR (Thumb bit set) */
-    *(--sp) = (uint32_t)entry;  /* PC */
-    *(--sp) = (uint32_t)__nxt_internal_task_exit; /* LR: task-exit trampoline */
-    *(--sp) = 0x00000000;       /* R12 */
-    *(--sp) = 0x00000000;       /* R3 */
-    *(--sp) = 0x00000000;       /* R2 */
-    *(--sp) = 0x00000000;       /* R1 */
-    *(--sp) = (uint32_t)arg;    /* R0 */
-
-    /* -----------------------------------------------------
-     * Software-saved registers (R4-R11)
-     * initialize to known pattern
-     * ----------------------------------------------------- */
-    for (int i = 0; i < 8; i++)
-    {
-        *(--sp) = 0x00000000;
-    }
-
-    return sp;
-}
 
 /* =========================================================
  * TASK CREATE
@@ -184,7 +124,17 @@ nxt_kernel_status_t __nxt_internal_task_create(
     tcb->time_slice = tcb->time_quota;
 
     /* The saved SP is consumed directly by the architecture context switch. */
-    tcb->sp = nxt_task_init_stack(stack_top, entry, arg);
+    tcb->sp = nxt_port_stack_init(
+        stack_mem,
+        stack_size_words,
+        entry,
+        arg,
+        __nxt_internal_task_exit
+    );
+
+    /* Validate the initial processor context. */
+    if (tcb->sp == NULL)
+        return NXT_KERNEL_INVALID_PARAM;
 
     tcb->state = NXT_TASK_SUSPENDED;
 
@@ -220,7 +170,7 @@ nxt_kernel_status_t __nxt_internal_task_create(
  * @warning The current task's stack must not be reclaimed until a context
  *          switch has completed.
  */
-__attribute__((noreturn))
+NXT_NORETURN
 void __nxt_internal_task_exit(void)
 {
     nxt_tcb_t *current = nxt_scheduler_get_current();
@@ -234,9 +184,9 @@ void __nxt_internal_task_exit(void)
      * Reaching this loop indicates that the termination path has not
      * transferred control as expected.
      */
-    // for (;;) {
-    //     __WFI();
-    // }
+    for (;;) {
+        nxt_port_wfi();
+    }
 }
 
 /*==============================================================================

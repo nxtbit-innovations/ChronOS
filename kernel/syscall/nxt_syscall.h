@@ -39,6 +39,7 @@ extern "C" {
 #include "nxt_syscall_status.h"
 #include "nxt_timer.h"
 #include "nxt_event_flags.h"
+#include "nxt_api_section.h"
 
 /* =========================================================
  * NXT SYSCALL ABSTRACTION LAYER
@@ -185,8 +186,8 @@ extern "C" {
 /** @brief Immediate values decoded from ARM SVC instructions. */
 typedef enum
 {
-    NXT_SVC_START_BOOTSTRAP = 0, /**< Start the scheduler and first task. */
-    NXT_SVC_SYSCALL         = 1, /**< Dispatch the request in stacked R0. */
+    NXT_SVC_START_BOOTSTRAP = 0x30, /**< Start the scheduler and first task. */
+    NXT_SVC_SYSCALL         = 0x31, /**< Dispatch the request in stacked R0. */
 } nxt_svc_number_t;
 
 /* =========================================================
@@ -684,6 +685,17 @@ nxt_syscall_status_t nxt_syscall_event_flags_get(
  * or an unknown SVC enters a permanent loop in the handler.
  */
 void nxt_syscall_start_bootstrap(void);
+
+/**
+ * @brief Handle an unsupported SVC operation.
+ *
+ * @details
+ * Records an invalid SVC panic and permanently halts kernel execution.
+ *
+ * @warning This function never returns.
+ */
+NXT_NORETURN
+void nxt_syscall_invalid_svc(void);
 
 #ifdef __cplusplus
 }

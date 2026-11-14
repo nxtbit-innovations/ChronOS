@@ -1,0 +1,37 @@
+# ============================================================================
+# ARM Cortex-M4 Port Configuration
+# ============================================================================
+
+menu "ARM Cortex-M4 Configuration"
+
+config NXT_PORT_FPU_CONTEXT_SUPPORT
+    bool "Enable floating-point context preservation"
+    default n
+    help
+      Enables floating-point context preservation during task switching.
+
+      Requires an FPU-equipped Cortex-M4 implementation and a context-switch
+      implementation capable of preserving the floating-point registers.
+
+      Keep disabled until floating-point context preservation has been
+      implemented and verified.
+
+config NXT_PORT_USE_BASEPRI
+    bool "Use BASEPRI for interrupt masking"
+    default n
+    help
+      Use BASEPRI instead of PRIMASK for kernel critical sections.
+
+      Requires a defined interrupt-priority policy. When disabled, PRIMASK
+      is used to mask configurable-priority exceptions.
+
+config NXT_PORT_ENABLE_FAULT_HANDLERS
+    bool "Enable configurable processor fault handlers"
+    default y
+    help
+      Enables MemManage, BusFault and UsageFault exceptions.
+
+      Fault handlers must be implemented and connected to the processor
+      vector table before enabling this option.
+
+endmenu

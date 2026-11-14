@@ -111,7 +111,7 @@ static nxt_heap_state_t g_heap;
  * @brief Global kernel heap memory.
  */
 NXT_SECTION_HEAP
-static uint8_t g_nxt_heap_memory[CONFIG_NXT_HEAP_SIZE]
+static uint8_t g_nxt_heap_memory[10] // 
     __attribute__((aligned(CONFIG_NXT_HEAP_ALIGNMENT)));
 
 

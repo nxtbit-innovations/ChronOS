@@ -275,11 +275,14 @@ endif()
 # Architecture / Port
 # ============================================================================
 set(NXTCORE_PORT_SOURCES
-    ${CMAKE_CURRENT_SOURCE_DIR}/port/nxt_port.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/port/arch/arm/cortex_m4/nxt_port.c
 
     # Assembly is supplied by the board/application target.
     #
     # ${CMAKE_CURRENT_SOURCE_DIR}/port/nxt_port_asm.s
+    ${CMAKE_CURRENT_SOURCE_DIR}/port/arch/arm/cortex_m4/nxt_port_context.S
+    ${CMAKE_CURRENT_SOURCE_DIR}/port/arch/arm/cortex_m4/nxt_port_fault.S
+    ${CMAKE_CURRENT_SOURCE_DIR}/port/arch/arm/cortex_m4/nxt_port_svc.S
 )
 
 # ============================================================================
@@ -350,8 +353,9 @@ target_include_directories(
         # Syscall
         ${CMAKE_CURRENT_SOURCE_DIR}/kernel/syscall
 
-        # Port
-        ${CMAKE_CURRENT_SOURCE_DIR}/port
+        # # Port
+        ${CMAKE_CURRENT_SOURCE_DIR}/port/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/port/arch/arm/cortex_m4/include
 
         # CMSIS
         ${STM32CUBE_F4_DIR}/Drivers/CMSIS/Core/Include

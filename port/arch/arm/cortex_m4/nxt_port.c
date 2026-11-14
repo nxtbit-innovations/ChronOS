@@ -1,0 +1,536 @@
+/******************************************************************************
+ * @file    nxt_port.c
+ * @author  NxtCore-SRT
+ * @date    2026-11-14
+ * @version 0.2.0
+ * @brief   Cortex-M4 processor port implementation.
+ *
+ * @details
+ * Implements the processor-dependent services required by the NxtCore-SRT
+ * kernel using the ARM CMSIS Cortex-M4 core interface.
+ *
+ * This module provides processor-level functionality including interrupt
+ * management, exception priority configuration, critical sections,
+ * context-switch triggering, and processor synchronization operations.
+ *
+ * Device-specific clock configuration, peripheral initialization, and
+ * memory-map configuration are responsibilities of the platform layer.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
+ ******************************************************************************/
+
+#include "nxt_port.h"
+#include "nxt_port_arch.h"
+#include "nxt_config.h"
+
+#include "stm32f401xe.h"
+#include "core_cm4.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+/* ============================================================================
+ * Configuration
+ * ========================================================================== */
+
+/**
+ * @brief Cortex-M4 FPU automatic state preservation enable bit.
+ */
+#define NXT_PORT_FPCCR_ASPEN       (1UL << 31U)
+
+/**
+ * @brief Cortex-M4 FPU lazy state preservation enable bit.
+ */
+#define NXT_PORT_FPCCR_LSPEN       (1UL << 30U)
+
+/**
+ * @brief DWT cycle counter enable bit.
+ */
+#define NXT_PORT_DWT_CYCCNTENA     (1UL << 0U)
+
+/**
+ * @brief DWT trace enable bit.
+ */
+#define NXT_PORT_DEMCR_TRCENA      (1UL << 24U)
+
+/* ============================================================================
+ * Private Functions
+ * ========================================================================== */
+
+#if (NXT_PORT_FPU_CONTEXT_SUPPORT == 1U)
+
+/**
+ * @brief Initialize the Cortex-M4 floating-point unit.
+ *
+ * @details
+ * Enables full access to the FPU and configures automatic and lazy
+ * floating-point context preservation.
+ *
+ * The context-switch implementation must preserve S16-S31 in software.
+ * The hardware exception mechanism handles the remaining floating-point
+ * exception frame.
+ */
+static void nxt_port_fpu_init(void)
+{
+#if (NXT_PORT_ARCH_FPU_PRESENT == 1U)
+
+    /* Enable full access to the floating-point coprocessor. */
+    SCB->CPACR |= (0xFUL << 20U);
+
+    __DSB();
+    __ISB();
+
+    /* Enable automatic and lazy floating-point state preservation. */
+    FPU->FPCCR |=
+        NXT_PORT_FPCCR_ASPEN |
+        NXT_PORT_FPCCR_LSPEN;
+
+    __DSB();
+    __ISB();
+
+#else
+#error "FPU context support enabled without hardware FPU."
+#endif
+
+}
+
+#endif
+
+/* ============================================================================
+ * Port Initialization
+ * ========================================================================== */
+
+/**
+ * @brief Initialize the Cortex-M4 processor port.
+ *
+ * @details
+ * Configures exception priorities and initializes optional processor
+ * features required by the kernel.
+ *
+ * SVC receives the highest configurable priority, while PendSV and SysTick
+ * receive the lowest configurable priority.
+ *
+ * Clock configuration and SysTick reload configuration are platform
+ * responsibilities.
+ */
+void nxt_port_init(void)
+{
+    /* Use all implemented priority bits for preemption priority. */
+    NVIC_SetPriorityGrouping(0U);
+
+    /* Configure system exception priorities. */
+    NVIC_SetPriority(SVCall_IRQn,  0U);
+    NVIC_SetPriority(PendSV_IRQn,  (1UL << __NVIC_PRIO_BITS) - 1UL);
+    NVIC_SetPriority(SysTick_IRQn, (1UL << __NVIC_PRIO_BITS) - 1UL);
+
+#if (NXT_PORT_FPU_CONTEXT_SUPPORT == 1U)
+
+    nxt_port_fpu_init();
+
+#endif
+
+}
+
+/* ============================================================================
+ * Context Switching
+ * ========================================================================== */
+
+/**
+ * @brief Request a PendSV context switch.
+ *
+ * @details
+ * Sets the PendSV pending bit. The processor executes PendSV when no
+ * higher-priority exception is active.
+ */
+void nxt_trigger_context_switch(void)
+{
+    SCB->ICSR = SCB_ICSR_PENDSVSET_Msk;
+
+    __DSB();
+    __ISB();
+}
+
+/* ============================================================================
+ * Interrupt Control
+ * ========================================================================== */
+
+/**
+ * @brief Disable maskable interrupts.
+ *
+ * @details
+ * Sets PRIMASK, preventing activation of configurable-priority exceptions.
+ */
+void nxt_port_disable_interrupts(void)
+{
+    __disable_irq();
+}
+
+/**
+ * @brief Enable maskable interrupts.
+ *
+ * @details
+ * Clears PRIMASK.
+ *
+ * @warning
+ * This function unconditionally enables interrupts. Use the critical-section
+ * API when the previous interrupt state must be preserved.
+ */
+void nxt_port_enable_interrupts(void)
+{
+    __enable_irq();
+}
+
+/**
+ * @brief Determine whether execution is inside an interrupt handler.
+ *
+ * @return true if executing in Handler mode; otherwise false.
+ */
+bool nxt_port_is_in_isr(void)
+{
+    return (__get_IPSR() != 0U);
+}
+
+/* ============================================================================
+ * Critical Sections
+ * ========================================================================== */
+
+/**
+ * @brief Enter a critical section.
+ *
+ * @details
+ * Saves the current PRIMASK state and disables maskable interrupts.
+ *
+ * Nested critical sections are supported when entered and exited in
+ * last-in-first-out order.
+ *
+ * @return Previous PRIMASK state.
+ */
+uint32_t nxt_port_enter_critical(void)
+{
+    uint32_t state;
+
+    state = __get_PRIMASK();
+
+    __disable_irq();
+
+    __DMB();
+
+    return state;
+}
+
+/**
+ * @brief Exit a critical section.
+ *
+ * @details
+ * Restores the interrupt mask state captured by
+ * nxt_port_enter_critical().
+ *
+ * @param[in] state Previous PRIMASK state.
+ */
+void nxt_port_exit_critical(uint32_t state)
+{
+    __DMB();
+
+    __set_PRIMASK(state);
+}
+
+/* ============================================================================
+ * Memory Validation
+ * ========================================================================== */
+
+/**
+ * @brief Validate access to a memory region.
+ *
+ * @details
+ * Performs a basic range check against the memory region supplied by the
+ * platform configuration.
+ *
+ * This implementation does not validate MPU permissions, task ownership,
+ * or peripheral access rights.
+ *
+ * @param[in] address     Starting address of the memory region.
+ * @param[in] size        Requested region size in bytes.
+ * @param[in] write_access Indicates whether write access is requested.
+ *
+ * @return true if the complete region is inside the configured memory range;
+ *         otherwise false.
+ */
+bool nxt_port_memory_is_valid(
+    const void *address,
+    uint32_t size,
+    bool write_access)
+{
+#if defined(NXT_PORT_MEMORY_START) && defined(NXT_PORT_MEMORY_END)
+
+    uintptr_t start;
+    uintptr_t end;
+    uintptr_t memory_start;
+    uintptr_t memory_end;
+
+    (void)write_access;
+
+    if ((address == NULL) || (size == 0U))
+    {
+        return false;
+    }
+
+    start = (uintptr_t)address;
+
+    if (size > (UINTPTR_MAX - start))
+    {
+        return false;
+    }
+
+    end = start + size;
+
+    memory_start = (uintptr_t)NXT_PORT_MEMORY_START;
+    memory_end = (uintptr_t)NXT_PORT_MEMORY_END;
+
+    if ((memory_start >= memory_end) ||
+        (start < memory_start) ||
+        (end > memory_end))
+    {
+        return false;
+    }
+
+    return true;
+
+#else
+
+    (void)address;
+    (void)size;
+    (void)write_access;
+
+    /* No platform memory region has been configured. */
+    return true;
+
+#endif
+}
+
+/* ============================================================================
+ * Timestamp
+ * ========================================================================== */
+
+/**
+ * @brief Get the current processor cycle counter.
+ *
+ * @details
+ * Returns the DWT cycle counter when timestamp support is enabled.
+ *
+ * @return Current DWT cycle count, or zero when unavailable.
+ */
+uint32_t nxt_port_get_timestamp(void)
+{
+#if defined(CONFIG_NXT_TRACE_ENABLE) && \
+    defined(CONFIG_NXT_TRACE_TIMESTAMP_DWT)
+
+#if (CONFIG_NXT_TRACE_ENABLE == 1U) && \
+    (CONFIG_NXT_TRACE_TIMESTAMP_DWT == 1U)
+
+    return DWT->CYCCNT;
+
+#else
+
+    return 0U;
+
+#endif
+
+#else
+
+    return 0U;
+
+#endif
+}
+
+/* ============================================================================
+ * Processor Information
+ * ========================================================================== */
+
+/**
+ * @brief Get the processor identifier.
+ *
+ * @details
+ * Returns zero for a single-core processor.
+ *
+ * @return Processor identifier.
+ */
+uint32_t nxt_port_get_cpu_id(void)
+{
+    return 0U;
+}
+
+/* ============================================================================
+ * Memory Barriers
+ * ========================================================================== */
+
+/**
+ * @brief Execute a data synchronization barrier.
+ *
+ * @details
+ * Ensures that prior explicit memory accesses have completed before
+ * subsequent instructions execute.
+ */
+void nxt_port_dsb(void)
+{
+    __DSB();
+}
+
+/**
+ * @brief Execute an instruction synchronization barrier.
+ *
+ * @details
+ * Flushes the processor instruction pipeline and ensures subsequent
+ * instructions observe relevant system configuration changes.
+ */
+void nxt_port_isb(void)
+{
+    __ISB();
+}
+
+/* ============================================================================
+ * Low-Power Support
+ * ========================================================================== */
+
+/**
+ * @brief Enter processor wait-for-interrupt state.
+ *
+ * @details
+ * Executes the Cortex-M WFI instruction.
+ */
+void nxt_port_wfi(void)
+{
+    __WFI();
+}
+
+/* ============================================================================
+ * Task Stack Initialization
+ * ========================================================================== */
+
+/**
+ * @brief Initialize the initial stack context for a task.
+ *
+ * @details
+ * Constructs the initial software-saved context and simulated hardware
+ * exception frame required to start a task on the target processor.
+ *
+ * The returned stack pointer is stored in the task control block and is
+ * compatible with the architecture-specific context restoration routine.
+ *
+ * Initial stack layout (Cortex-M4):
+ *
+ * Offset   Register    Description
+ * ------   --------    --------------------------------
+ *  0x00    R4          Software-saved register
+ *  0x04    R5          Software-saved register
+ *  0x08    R6          Software-saved register
+ *  0x0C    R7          Software-saved register
+ *  0x10    R8          Software-saved register
+ *  0x14    R9          Software-saved register
+ *  0x18    R10         Software-saved register
+ *  0x1C    R11         Software-saved register
+ *  0x20    EXC_RETURN  Thread mode, PSP, basic frame
+ *  0x24    R0          Task argument
+ *  0x28    R1          Initial value: 0
+ *  0x2C    R2          Initial value: 0
+ *  0x30    R3          Initial value: 0
+ *  0x34    R12         Initial value: 0
+ *  0x38    LR          Task exit handler
+ *  0x3C    PC          Task entry function
+ *  0x40    xPSR        Initial Thumb state
+ *
+ * Total initial context: 17 words (68 bytes).
+ *
+ * @return Initial stack pointer on success; NULL if the parameters are
+ *         invalid or the stack is too small.
+ *
+ * @note The stack memory must remain valid for the lifetime of the task.
+ * @note The stack grows towards lower memory addresses.
+ * @note The hardware exception frame must be 8-byte aligned.
+ */
+uint32_t *nxt_port_stack_init(
+    uint32_t *stack_base,
+    uint32_t stack_words,
+    nxt_port_task_entry_t entry,
+    void *arg,
+    nxt_port_task_exit_t task_exit
+)
+{
+    uintptr_t stack_start;
+    uintptr_t stack_end;
+    uintptr_t aligned_top;
+    uint32_t *sp;
+
+    /* Validate the supplied task stack and entry functions. */
+    if ((stack_base == NULL) ||
+        (stack_words == 0U) ||
+        (entry == NULL) ||
+        (task_exit == NULL))
+    {
+        return NULL;
+    }
+
+    /* Calculate the exclusive upper boundary of the task stack. */
+    stack_start = (uintptr_t)stack_base;
+
+    if ((uintptr_t)stack_words >
+        ((UINTPTR_MAX - stack_start) / sizeof(uint32_t)))
+    {
+        return NULL;
+    }
+
+    stack_end = stack_start +
+                ((uintptr_t)stack_words * sizeof(uint32_t));
+
+    /* Align the initial stack top to the ARM EABI requirement. */
+    aligned_top = stack_end & ~(uintptr_t)0x7U;
+
+    /*
+     * Validate the available space for the initial context.
+     *
+     * Required context:
+     * - Eight software-saved registers.
+     * - One EXC_RETURN value.
+     * - Eight hardware-stacked registers.
+     *
+     * Total: 17 words (68 bytes).
+     */
+    if ((aligned_top < stack_start) ||
+        ((aligned_top - stack_start) < (17U * sizeof(uint32_t))))
+    {
+        return NULL;
+    }
+
+    sp = (uint32_t *)aligned_top;
+
+    /* ------------------------------------------------------------------------
+     * Construct the hardware exception frame.
+     * ---------------------------------------------------------------------- */
+
+    *(--sp) = NXT_PORT_INITIAL_XPSR;
+    *(--sp) = (uint32_t)(uintptr_t)entry;
+    *(--sp) = (uint32_t)(uintptr_t)task_exit;
+    *(--sp) = 0U;                       /* R12 */
+    *(--sp) = 0U;                       /* R3 */
+    *(--sp) = 0U;                       /* R2 */
+    *(--sp) = 0U;                       /* R1 */
+    *(--sp) = (uint32_t)(uintptr_t)arg; /* R0 */
+
+    /* ------------------------------------------------------------------------
+     * Construct the software-saved context.
+     * ---------------------------------------------------------------------- */
+
+    /* Initialize the initial exception return value. */
+    *(--sp) = NXT_PORT_EXC_RETURN_THREAD_PSP;
+
+    /* Initialize R4-R11 to a known initial value. */
+    for (uint32_t i = 0U; i < 8U; i++)
+    {
+        *(--sp) = 0U;
+    }
+
+    return sp;
+}
+

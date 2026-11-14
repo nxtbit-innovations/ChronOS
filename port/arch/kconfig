@@ -1,0 +1,11 @@
+# ============================================================================
+# Processor Architecture Configuration
+# ============================================================================
+
+if NXT_PORT_ARCH_ARM_CORTEX_M4
+    source "$srctree/port/arch/arm/Kconfig"
+endif
+
+# if NXT_PORT_ARCH_RISCV
+#     source "$srctree/port/arch/riscv/Kconfig"
+# endif

@@ -33,6 +33,7 @@
 #define NXT_PANIC_H
 
 #include <stdint.h>
+#include "nxt_api_section.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -74,7 +75,8 @@ typedef enum
     NXT_PANIC_MEMFAULT,          /**< Cortex-M memory-management fault. */
     NXT_PANIC_BUSFAULT,          /**< Cortex-M bus fault. */
     NXT_PANIC_USAGEFAULT,        /**< Cortex-M usage fault. */
-    NXT_PANIC_USER               /**< Application-selected panic reason. */
+    NXT_PANIC_USER,              /**< Application-selected panic reason. */
+    NXT_PANIC_INVALID_SVC        /**< Unsupported SVC operation number. */
 } nxt_panic_reason_t;
 
 /*==============================================================================
@@ -171,6 +173,7 @@ typedef struct
  * not set its recursion guard, so recursive entry from the user hook is not
  * suppressed by that guard.
  */
+NXT_NORETURN
 void nxt_kernel_panic(
     nxt_panic_reason_t reason,
     const char *file,
@@ -222,19 +225,19 @@ __attribute__((weak))
 void nxt_panic_user_hook(const nxt_panic_info_t *info);
 
 /**
- * @brief Converts a Cortex-M HardFault stack frame into a panic record.
+ * @brief Handle a processor fault exception.
  *
- * @param[in] stack_frame Pointer to the eight-word basic exception frame
- *                        selected by the assembly HardFault wrapper.
+ * @param[in] stack_frame Pointer to the raw exception stack frame.
+ * @param[in] exc_return Original Cortex-M EXC_RETURN value.
+ * @param[in] fault_id Processor fault exception identifier.
  *
- * @details Captures the stacked core registers and current special registers,
- * records @p stack_frame as the fault stack pointer, and enters
- * nxt_panic_from_exception() with NXT_PANIC_HARDFAULT.
- *
- * @warning This exception-context function never returns. @p stack_frame must
- * be non-NULL and reference a readable basic Cortex-M exception frame.
+ * @note
+ * This function must not return to the faulting execution context.
  */
-void nxt_panic_hardfault_handler_c(uint32_t *stack_frame);
+void nxt_panic_fault_handler_c(
+    uint32_t *stack_frame,
+    uint32_t exc_return,
+    uint32_t fault_id);
 
 /*==============================================================================
  *                          ASSERTION MACROS

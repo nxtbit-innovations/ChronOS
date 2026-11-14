@@ -26,6 +26,7 @@
 #include "nxt_port.h"
 #include "nxt_syscall_priv.h"
 #include "nxt_scheduler.h"
+#include "nxt_panic.h"
 
 
 /* =========================================================
@@ -134,7 +135,7 @@ void nxt_svc_handler_c(uint32_t *stack_frame, uint32_t exec_return)
                    /* Kernel panic: no current task seected */
                 }
             }
-            nxt_start_first_task();
+            nxt_port_start_first_task();
             break;
 
         case NXT_SVC_SYSCALL:
@@ -147,11 +148,9 @@ void nxt_svc_handler_c(uint32_t *stack_frame, uint32_t exec_return)
             break;
 
         default:
-
-            while (1)
-            {
-                /* Kernel panic: unknown SVC */
-            }
+            NXT_KERNEL_PANIC(
+                NXT_PANIC_INVALID_SVC,
+                "Unsupported SVC operation number");
     }
 }
 
