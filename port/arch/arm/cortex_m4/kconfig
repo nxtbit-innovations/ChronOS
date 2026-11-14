@@ -1,37 +1,97 @@
+
 # ============================================================================
 # ARM Cortex-M4 Port Configuration
 # ============================================================================
 
 menu "ARM Cortex-M4 Configuration"
 
+# ============================================================================
+# Processor Capabilities
+# ============================================================================
+
+config NXT_PORT_ARCH_FPU_PRESENT
+    bool
+    default y
+    help
+      Indicates whether the selected Cortex-M4 implementation
+      includes a floating-point unit.
+
+config NXT_PORT_STACK_ALIGNMENT
+    int
+    default 8
+    help
+      Required stack alignment in bytes.
+
+# ============================================================================
+# Context Management
+# ============================================================================
+
 config NXT_PORT_FPU_CONTEXT_SUPPORT
     bool "Enable floating-point context preservation"
+    depends on NXT_PORT_ARCH_FPU_PRESENT
     default n
     help
-      Enables floating-point context preservation during task switching.
+      Enables preservation of floating-point registers during
+      task context switching.
 
-      Requires an FPU-equipped Cortex-M4 implementation and a context-switch
-      implementation capable of preserving the floating-point registers.
+config NXT_PORT_FPU_LAZY_STACKING
+    bool "Enable floating-point lazy stacking"
+    depends on NXT_PORT_FPU_CONTEXT_SUPPORT
+    default y
+    help
+      Enables automatic lazy preservation of floating-point
+      context during exception entry.
 
-      Keep disabled until floating-point context preservation has been
-      implemented and verified.
+# ============================================================================
+# Interrupt Management
+# ============================================================================
 
 config NXT_PORT_USE_BASEPRI
     bool "Use BASEPRI for interrupt masking"
     default n
     help
-      Use BASEPRI instead of PRIMASK for kernel critical sections.
+      Uses BASEPRI instead of PRIMASK for kernel critical sections.
 
-      Requires a defined interrupt-priority policy. When disabled, PRIMASK
-      is used to mask configurable-priority exceptions.
+config NXT_PORT_PENDSV_PRIORITY
+    int
+    range 0 15
+    default 15
+    help
+      Logical priority assigned to PendSV.
+
+config NXT_PORT_SVC_PRIORITY
+    int
+    range 0 15
+    default 0
+    help
+      Logical priority assigned to SVC.
+
+# ============================================================================
+# Exception and Fault Management
+# ============================================================================
 
 config NXT_PORT_ENABLE_FAULT_HANDLERS
     bool "Enable configurable processor fault handlers"
-    default y
+    default n
     help
       Enables MemManage, BusFault and UsageFault exceptions.
 
-      Fault handlers must be implemented and connected to the processor
-      vector table before enabling this option.
+config NXT_PORT_DEBUG_FAULT_INFO
+    bool "Capture processor fault information"
+    depends on NXT_PORT_ENABLE_FAULT_HANDLERS
+    default y
+    help
+      Captures processor fault status registers and exception
+      frame information for diagnostic reporting.
+
+# ============================================================================
+# Stack Protection
+# ============================================================================
+
+config NXT_PORT_STACK_OVERFLOW_CHECK
+    bool "Enable stack overflow checking"
+    default y
+    help
+      Enables architecture-level task stack boundary checking.
 
 endmenu
