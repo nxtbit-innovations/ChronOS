@@ -2,4 +2,4 @@
 # ARM Architecture Configuration
 # ============================================================================
 
-source "$srctree/port/arch/arm/cortex_m4/Kconfig"
+source "$srctree/port/arch/arm/cortex_m4/kconfig"

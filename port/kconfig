@@ -16,6 +16,6 @@ choice NXT_PORT_ARCH
 
 endchoice
 
-source "$srctree/port/arch/Kconfig"
+source "$srctree/port/arch/kconfig"
 
 endmenu
