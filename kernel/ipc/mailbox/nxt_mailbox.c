@@ -16,9 +16,8 @@
  * No destroy/unregister operation is provided by this component.
  *
  * @warning
- * State, storage, and counters are updated without a critical section. Callers
- * must serialize concurrent access and must not use the API from an interrupt
- * concurrently with task-context operations.
+ * Message copies and state updates use a kernel critical section. Copies
+ * contribute to the interrupt-masked duration.
  *
  * @copyright
  * Copyright (c) 2026 NxtCore-SRT.
@@ -28,6 +27,8 @@
 
 
 #include "nxt_mailbox.h"
+#include "nxt_kernel.h"
+#include "nxt_trace.h"
 
 #include <string.h>
 
@@ -45,13 +46,16 @@ nxt_mailbox_create(
         void *buffer,
         uint32_t size)
 {
+    uint32_t irq_state = nxt_kernel_enter_critical();
 
     if ((mailbox == NULL) ||
         (buffer == NULL)) {
+        nxt_kernel_exit_critical(irq_state);
         return NXT_KERNEL_NULL_PTR;
     }
 
     if (size == 0U) {
+        nxt_kernel_exit_critical(irq_state);
         return NXT_KERNEL_INVALID_PARAM;
     }
 
@@ -67,6 +71,7 @@ nxt_mailbox_create(
                 NXT_OBJECT_FLAG_KERNEL | NXT_OBJECT_FLAG_STATIC);
 
     if (status != NXT_KERNEL_OK) {
+        nxt_kernel_exit_critical(irq_state);
         return status;
     }
 
@@ -82,9 +87,17 @@ nxt_mailbox_create(
 
     status = nxt_object_register(&mailbox->obj_header);
     if (status != NXT_KERNEL_OK) {
+        nxt_kernel_exit_critical(irq_state);
         return status;
     }
 
+    NXTRACE_EVENT(
+        NXT_TRACE_EVENT_MAILBOX_CREATE,
+        &mailbox->obj_header,
+        size,
+        NXT_MAILBOX_EMPTY);
+
+    nxt_kernel_exit_critical(irq_state);
     return NXT_KERNEL_OK;
 }
 
@@ -100,11 +113,13 @@ nxt_mailbox_send(
         const void *message,
         uint32_t timeout)
 {
+    uint32_t irq_state = nxt_kernel_enter_critical();
 
     (void)timeout;
 
     if ((mailbox == NULL) ||
         (message == NULL)) {
+        nxt_kernel_exit_critical(irq_state);
         return NXT_KERNEL_NULL_PTR;
     }
 
@@ -115,6 +130,7 @@ nxt_mailbox_send(
                 NXT_OBJECT_MAILBOX);
 
     if (status != NXT_KERNEL_OK) {
+        nxt_kernel_exit_critical(irq_state);
         return status;
     }
 
@@ -128,8 +144,15 @@ nxt_mailbox_send(
     mailbox->state = NXT_MAILBOX_FULL;
     mailbox->stats.send_count++;
 
+    NXTRACE_EVENT(
+        NXT_TRACE_EVENT_MAILBOX_SEND,
+        &mailbox->obj_header,
+        NXT_KERNEL_OK,
+        mailbox->stats.overwrite_count);
+
     /* Future: wake waiting receiver */
 
+    nxt_kernel_exit_critical(irq_state);
     return NXT_KERNEL_OK;
 }
 
@@ -146,11 +169,13 @@ nxt_mailbox_receive(
         void *message,
         uint32_t timeout)
 {
+    uint32_t irq_state = nxt_kernel_enter_critical();
 
     (void)timeout;
 
     if ((mailbox == NULL) ||
         (message == NULL)) {
+        nxt_kernel_exit_critical(irq_state);
         return NXT_KERNEL_NULL_PTR;
     }
 
@@ -160,12 +185,20 @@ nxt_mailbox_receive(
                 &mailbox->obj_header,
                 NXT_OBJECT_MAILBOX);
     if (status != NXT_KERNEL_OK) {
+        nxt_kernel_exit_critical(irq_state);
         return status;
     }
 
     if (mailbox->state == NXT_MAILBOX_EMPTY) {
         mailbox->stats.receive_fail++;
 
+        NXTRACE_EVENT(
+            NXT_TRACE_EVENT_MAILBOX_RECEIVE,
+            &mailbox->obj_header,
+            NXT_KERNEL_TIMEOUT,
+            mailbox->state);
+
+        nxt_kernel_exit_critical(irq_state);
         return NXT_KERNEL_TIMEOUT;
     }
 
@@ -176,6 +209,13 @@ nxt_mailbox_receive(
     mailbox->state = NXT_MAILBOX_EMPTY;
     mailbox->stats.receive_count++;
 
+    NXTRACE_EVENT(
+        NXT_TRACE_EVENT_MAILBOX_RECEIVE,
+        &mailbox->obj_header,
+        NXT_KERNEL_OK,
+        mailbox->state);
+
+    nxt_kernel_exit_critical(irq_state);
     return NXT_KERNEL_OK;
 }
 
@@ -189,18 +229,28 @@ nxt_mailbox_peek(
         nxt_mailbox_t *mailbox,
         void *message)
 {
+    uint32_t irq_state = nxt_kernel_enter_critical();
 
     if ((mailbox == NULL) ||
         (message == NULL)) {
+        nxt_kernel_exit_critical(irq_state);
         return NXT_KERNEL_NULL_PTR;
     }
 
     if (mailbox->state == NXT_MAILBOX_EMPTY) {
+        nxt_kernel_exit_critical(irq_state);
         return NXT_KERNEL_TIMEOUT;
     }
 
     memcpy(message, mailbox->buffer, mailbox->size);
 
+    NXTRACE_EVENT(
+        NXT_TRACE_EVENT_MAILBOX_PEEK,
+        &mailbox->obj_header,
+        NXT_KERNEL_OK,
+        mailbox->state);
+
+    nxt_kernel_exit_critical(irq_state);
     return NXT_KERNEL_OK;
 }
 
@@ -213,8 +263,10 @@ nxt_kernel_status_t
 nxt_mailbox_clear(
         nxt_mailbox_t *mailbox)
 {
+    uint32_t irq_state = nxt_kernel_enter_critical();
 
     if (mailbox == NULL) {
+        nxt_kernel_exit_critical(irq_state);
         return NXT_KERNEL_NULL_PTR;
     }
 
@@ -222,6 +274,13 @@ nxt_mailbox_clear(
 
     memset(mailbox->buffer, 0, mailbox->size);
 
+    NXTRACE_EVENT(
+        NXT_TRACE_EVENT_MAILBOX_CLEAR,
+        &mailbox->obj_header,
+        NXT_KERNEL_OK,
+        mailbox->state);
+
+    nxt_kernel_exit_critical(irq_state);
     return NXT_KERNEL_OK;
 }
 
@@ -235,11 +294,14 @@ nxt_mailbox_state_t
 nxt_mailbox_get_state(
         const nxt_mailbox_t *mailbox)
 {
+    uint32_t irq_state = nxt_kernel_enter_critical();
 
     if (mailbox == NULL) {
+        nxt_kernel_exit_critical(irq_state);
         return NXT_MAILBOX_EMPTY;
     }
 
+    nxt_kernel_exit_critical(irq_state);
     return mailbox->state;
 }
 

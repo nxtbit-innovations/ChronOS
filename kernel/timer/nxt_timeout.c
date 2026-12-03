@@ -14,10 +14,7 @@
  * Equal expiry values preserve insertion order because insertion advances past
  * existing equal entries.
  *
- * @warning
- * nxt_timeout_remove() unconditionally unlinks the supplied node. Tick
- * processing unconditionally sets an expired object to IDLE after its callback,
- * even when the callback has reinserted that object.
+ * @note Expiry callbacks may rearm their timeout before returning.
  *
  * @copyright
  * Copyright (c) 2026 NxtCore-SRT.
@@ -170,7 +167,7 @@ void nxt_timeout_insert (nxt_timeout_t *timeout, uint32_t ticks) {
 /* ============================================================================
  * Remove timeout
  * ==========================================================================*/
-/* Unlink without checking state, matching current caller-owned invariants. */
+/* Unlink only active nodes owned by the timeout manager. */
 NXT_SECTION_KERNEL
 void nxt_timeout_remove(nxt_timeout_t *timeout) {
 
@@ -250,8 +247,10 @@ void nxt_timeout_tick(void)
             timeout->callback(timeout);
         }
 
-        /* This also overwrites ACTIVE if the callback reinserted the object. */
-        timeout->state = NXT_TIMEOUT_IDLE;
+        /* Preserve a timeout rearmed by its callback. */
+        if (timeout->state == NXT_TIMEOUT_EXPIRED) {
+            timeout->state = NXT_TIMEOUT_IDLE;
+        }
 
     }
 }

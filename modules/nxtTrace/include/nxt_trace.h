@@ -109,6 +109,7 @@ typedef enum
     NXT_TRACE_EVENT_MUTEX_LOCK, /**< Successful mutex lock event. */
     NXT_TRACE_EVENT_MUTEX_UNLOCK, /**< Successful mutex unlock event. */
     NXT_TRACE_EVENT_MUTEX_TIMEOUT, /**< Mutex wait timeout event. */
+    NXT_TRACE_EVENT_MUTEX_WAIT = 0x020F, /**< Task queued while waiting for a mutex. */
     NXT_TRACE_EVENT_SEMAPHORE_TAKE, /**< Semaphore take event. */
     NXT_TRACE_EVENT_SEMAPHORE_GIVE, /**< Semaphore give event. */
     NXT_TRACE_EVENT_EVENT_FLAGS_CREATE, /**< Event-flags creation event. */
@@ -118,6 +119,32 @@ typedef enum
     NXT_TRACE_EVENT_EVENT_FLAGS_CLEAR, /**< Event-flags clear event. */
     NXT_TRACE_EVENT_EVENT_FLAGS_WAIT, /**< Event-flags wait event. */
     NXT_TRACE_EVENT_EVENT_FLAGS_TIMEOUT, /**< Event-flags wait timeout. */
+    NXT_TRACE_EVENT_EVENT_FLAGS_WAKE, /**< Event-flags waiter released. */
+    NXT_TRACE_EVENT_SEMAPHORE_CREATE = 0x021A, /**< Semaphore creation event. */
+    NXT_TRACE_EVENT_SEMAPHORE_RESET, /**< Semaphore reset event. */
+    NXT_TRACE_EVENT_SEMAPHORE_DESTROY, /**< Semaphore destruction event. */
+
+    /* ------------------------------------------------------------------------
+     * Interprocess Communication Events
+     * ------------------------------------------------------------------------
+     */
+    NXT_TRACE_EVENT_MAILBOX_CREATE = 0x0220, /**< Mailbox creation event. */
+    NXT_TRACE_EVENT_MAILBOX_SEND, /**< Mailbox send operation. */
+    NXT_TRACE_EVENT_MAILBOX_RECEIVE, /**< Mailbox receive operation. */
+    NXT_TRACE_EVENT_MAILBOX_PEEK, /**< Mailbox peek operation. */
+    NXT_TRACE_EVENT_MAILBOX_CLEAR, /**< Mailbox clear operation. */
+
+    NXT_TRACE_EVENT_QUEUE_CREATE = 0x0230, /**< Queue creation event. */
+    NXT_TRACE_EVENT_QUEUE_DESTROY, /**< Queue destruction event. */
+    NXT_TRACE_EVENT_QUEUE_SEND, /**< Queue send operation. */
+    NXT_TRACE_EVENT_QUEUE_RECEIVE, /**< Queue receive operation. */
+    NXT_TRACE_EVENT_QUEUE_PEEK, /**< Queue peek operation. */
+    NXT_TRACE_EVENT_QUEUE_RESET, /**< Queue reset operation. */
+
+    NXT_TRACE_EVENT_STREAM_BUFFER_INIT = 0x0240, /**< Stream-buffer initialization. */
+    NXT_TRACE_EVENT_STREAM_BUFFER_RESET, /**< Stream-buffer reset operation. */
+    NXT_TRACE_EVENT_STREAM_BUFFER_SEND, /**< Stream-buffer send operation. */
+    NXT_TRACE_EVENT_STREAM_BUFFER_RECEIVE, /**< Stream-buffer receive operation. */
 
     /* ------------------------------------------------------------------------
      * Timer Events

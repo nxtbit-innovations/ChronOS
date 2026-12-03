@@ -15,9 +15,9 @@
  * are present in the interface but are not used by this implementation.
  *
  * @warning
- * No operation enters a critical section or tracks per-block allocation state.
- * Concurrent access, double frees, undersized/misaligned regions, and geometry
- * overflow can corrupt the free list or statistics.
+ * Free-list mutation uses a kernel critical section. Free checks for duplicate
+ * blocks by scanning the free list, so its cost depends on pool capacity.
+ * The caller supplies storage for the full aligned block geometry.
  *
  * @copyright
  * Copyright (c) 2026 NxtCore-SRT.
@@ -25,6 +25,7 @@
  ******************************************************************************/
 
 #include "nxt_mempool.h"
+#include "nxt_kernel.h"
 
 #include <string.h>
 
@@ -108,6 +109,7 @@ nxt_mempool_create(
     uint32_t block_count,
     uint32_t block_size)
 {
+    uint32_t irq_state = nxt_kernel_enter_critical();
     uint32_t i;
     nxt_kernel_status_t status;
 
@@ -118,12 +120,30 @@ nxt_mempool_create(
         (block_count == 0U) ||
         (block_size == 0U))
     {
+        nxt_kernel_exit_critical(irq_state);
         return NXT_KERNEL_NULL_PTR;
     }
 
-    memset(pool, 0, sizeof(nxt_mempool_t));
+    if (nxt_object_is_registered(&pool->obj_header)) {
+        nxt_kernel_exit_critical(irq_state);
+        return NXT_KERNEL_BUSY;
+    }
+
+    if (block_size > UINT32_MAX - (NXT_MEMPOOL_ALIGNMENT - 1U) ||
+        (uintptr_t)memory % NXT_MEMPOOL_ALIGNMENT != 0U) {
+        nxt_kernel_exit_critical(irq_state);
+        return NXT_KERNEL_INVALID_PARAM;
+    }
 
     block_size = nxt_mempool_align_size(block_size);
+    if (block_size < sizeof(nxt_mempool_node_t) ||
+        block_count > UINT32_MAX / block_size ||
+        (uintptr_t)memory > UINTPTR_MAX - block_count * block_size) {
+        nxt_kernel_exit_critical(irq_state);
+        return NXT_KERNEL_INVALID_PARAM;
+    }
+
+    memset(pool, 0, sizeof(nxt_mempool_t));
 
     nxt_object_init(
         &pool->obj_header,
@@ -158,9 +178,11 @@ nxt_mempool_create(
 
     status = nxt_object_register(&pool->obj_header);
     if (status != NXT_KERNEL_OK) {
+        nxt_kernel_exit_critical(irq_state);
         return status;
     }
 
+    nxt_kernel_exit_critical(irq_state);
     return NXT_KERNEL_OK;
 }
 
@@ -168,17 +190,31 @@ nxt_mempool_create(
  * Destroy
  *============================================================================*/
 
-/* Destroy common object metadata without examining outstanding allocations. */
+/* Destroy the pool only after all blocks have been returned. */
 nxt_kernel_status_t
 nxt_mempool_destroy(
     nxt_mempool_t *pool)
 {
+    uint32_t irq_state = nxt_kernel_enter_critical();
     if (pool == NULL)
     {
+        nxt_kernel_exit_critical(irq_state);
         return NXT_KERNEL_NULL_PTR;
     }
 
-    return nxt_object_destroy(&pool->obj_header);
+    if (!nxt_object_is_registered(&pool->obj_header)) {
+        nxt_kernel_exit_critical(irq_state);
+        return NXT_KERNEL_BAD_OBJECT;
+    }
+
+    if (pool->stats.used_blocks != 0U) {
+        nxt_kernel_exit_critical(irq_state);
+        return NXT_KERNEL_BUSY;
+    }
+
+    nxt_kernel_status_t status = nxt_object_destroy(&pool->obj_header);
+    nxt_kernel_exit_critical(irq_state);
+    return status;
 }
 
 /*==============================================================================
@@ -192,18 +228,26 @@ nxt_mempool_alloc(
     void **block,
     uint32_t timeout)
 {
+    uint32_t irq_state = nxt_kernel_enter_critical();
     nxt_mempool_node_t *node;
 
     (void)timeout;
 
     if ((pool == NULL) ||
         (block == NULL)) {
+        nxt_kernel_exit_critical(irq_state);
         return NXT_KERNEL_NULL_PTR;
+    }
+
+    if (!nxt_object_is_registered(&pool->obj_header)) {
+        nxt_kernel_exit_critical(irq_state);
+        return NXT_KERNEL_BAD_OBJECT;
     }
 
     if (pool->free_list == NULL) {
         pool->stats.allocation_failures++;
 
+        nxt_kernel_exit_critical(irq_state);
         return NXT_KERNEL_MEM_FAIL;
     }
 
@@ -226,6 +270,7 @@ nxt_mempool_alloc(
             pool->stats.used_blocks;
     }
 
+    nxt_kernel_exit_critical(irq_state);
     return NXT_KERNEL_OK;
 }
 
@@ -239,17 +284,35 @@ nxt_mempool_free(
     nxt_mempool_t *pool,
     void *block)
 {
+    uint32_t irq_state = nxt_kernel_enter_critical();
     nxt_mempool_node_t *node;
 
     if ((pool == NULL) ||
         (block == NULL))
     {
+        nxt_kernel_exit_critical(irq_state);
         return NXT_KERNEL_NULL_PTR;
+    }
+
+    if (!nxt_object_is_registered(&pool->obj_header)) {
+        nxt_kernel_exit_critical(irq_state);
+        return NXT_KERNEL_BAD_OBJECT;
     }
 
     if (!nxt_mempool_block_valid(pool, block))
     {
+        nxt_kernel_exit_critical(irq_state);
         return NXT_KERNEL_INVALID_PARAM;
+    }
+
+    /* A free block may appear at most once in the list. */
+    for (const nxt_mempool_node_t *free_block = pool->free_list;
+         free_block != NULL;
+         free_block = free_block->next) {
+        if (free_block == block) {
+            nxt_kernel_exit_critical(irq_state);
+            return NXT_KERNEL_INVALID_PARAM;
+        }
     }
 
     node = (nxt_mempool_node_t *)block;
@@ -265,6 +328,7 @@ nxt_mempool_free(
 
     pool->stats.free_count++;
 
+    nxt_kernel_exit_critical(irq_state);
     return NXT_KERNEL_OK;
 }
 
@@ -277,36 +341,49 @@ nxt_kernel_status_t
 nxt_mempool_reset(
     nxt_mempool_t *pool)
 {
+    uint32_t irq_state = nxt_kernel_enter_critical();
     if (pool == NULL)
     {
+        nxt_kernel_exit_critical(irq_state);
         return NXT_KERNEL_NULL_PTR;
     }
 
-    return nxt_mempool_create(
+    nxt_kernel_status_t status = nxt_mempool_destroy(pool);
+    if (status != NXT_KERNEL_OK) {
+        nxt_kernel_exit_critical(irq_state);
+        return status;
+    }
+
+    status = nxt_mempool_create(
         pool,
         pool->memory,
         pool->config.block_count,
         pool->config.block_size);
+    nxt_kernel_exit_critical(irq_state);
+    return status;
 }
 
 /*==============================================================================
  * Statistics
  *============================================================================*/
 
-/* Copy counters without object validation or synchronization. */
+/* Copy a consistent statistics snapshot. */
 nxt_kernel_status_t
 nxt_mempool_get_stats(
     const nxt_mempool_t *pool,
     nxt_mempool_stats_t *stats)
 {
+    uint32_t irq_state = nxt_kernel_enter_critical();
     if ((pool == NULL) ||
         (stats == NULL))
     {
+        nxt_kernel_exit_critical(irq_state);
         return NXT_KERNEL_NULL_PTR;
     }
 
     *stats = pool->stats;
 
+    nxt_kernel_exit_critical(irq_state);
     return NXT_KERNEL_OK;
 }
 

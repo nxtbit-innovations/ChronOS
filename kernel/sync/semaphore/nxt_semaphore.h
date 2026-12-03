@@ -18,11 +18,9 @@
  * nxt_semaphore_init() initializes object metadata but does not register the
  * semaphore in the global object registry.
  *
- * @warning
- * Blocking and timeout integration is incomplete. Finite timeouts are not
- * armed, woken tasks are not inserted into a READY queue, and no operation is
- * internally synchronized. Callers must not rely on production blocking or ISR
- * behavior and must serialize access.
+ * @note
+ * A blocking take requires task context with interrupts enabled. Finite waits
+ * are managed by the kernel timeout list.
  *
  * @copyright
  * Copyright (c) 2026 NxtCore-SRT.
@@ -136,13 +134,11 @@ nxt_kernel_status_t nxt_semaphore_init(
  * @retval NXT_KERNEL_OK A token was consumed immediately, or the stored waiter
  * result was changed to success before execution resumed.
  * @retval NXT_KERNEL_TIMEOUT No token was available for NXT_NO_WAIT, or the
- * current incomplete blocking path returned its initially stored result.
- * @retval NXT_KERNEL_ERR No current scheduler task exists.
+ * finite wait expired.
+ * @retval NXT_KERNEL_INVALID_CONTEXT Blocking is unavailable in this context.
+ * @retval NXT_KERNEL_INVALID_PARAM The requested finite wait exceeds INT32_MAX.
  * @return An object-validation error for an invalid semaphore.
- *
- * @warning Finite timeout setup is commented out. The blocking path appends the
- * current task to wait_list and marks it BLOCKED, but does not remove it from
- * the scheduler READY queue before requesting scheduling.
+
  */
 nxt_kernel_status_t nxt_semaphore_take(
     nxt_semaphore_t *sem,
@@ -165,8 +161,6 @@ nxt_kernel_status_t nxt_semaphore_take(
  *
  * @note Waking a waiter transfers the token directly and does not increment
  * count.
- * @warning The current wake helper does not cancel timeouts, insert the waiter
- * into a scheduler READY queue, request scheduling, or reset wait_state to IDLE.
  */
 nxt_kernel_status_t nxt_semaphore_give(
     nxt_semaphore_t *sem);

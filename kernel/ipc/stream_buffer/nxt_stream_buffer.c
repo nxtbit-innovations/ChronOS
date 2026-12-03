@@ -27,6 +27,9 @@
  ******************************************************************************/
 
 #include "nxt_stream_buffer.h"
+#include "nxt_kernel.h"
+#include "nxt_object.h"
+#include "nxt_trace.h"
 
 #include <string.h>
 
@@ -114,14 +117,29 @@ nxt_stream_buffer_init(
         return NXT_STREAM_BUFFER_INVALID;
     }
 
-    /* Object metadata remains zero; generic initialization is not called. */
     memset(stream, 0, sizeof(*stream));
+
+    if (nxt_object_init(
+            &stream->object,
+            NXT_OBJECT_STREAM_BUFFER,
+            NXT_PRIV_KERNEL,
+            NXT_PERM_NONE,
+            NXT_OBJECT_FLAG_KERNEL | NXT_OBJECT_FLAG_STATIC) != NXT_KERNEL_OK)
+    {
+        return NXT_STREAM_BUFFER_INVALID;
+    }
 
     stream->buffer = storage;
     stream->capacity = storage_size;
     stream->read_index = 0U;
     stream->write_index = 0U;
     stream->count = 0U;
+
+    NXTRACE_EVENT(
+        NXT_TRACE_EVENT_STREAM_BUFFER_INIT,
+        &stream->object,
+        (uint32_t)storage_size,
+        0U);
 
     return NXT_STREAM_BUFFER_OK;
 }
@@ -141,6 +159,12 @@ nxt_stream_buffer_reset(
     stream->read_index = 0U;
     stream->write_index = 0U;
     stream->count = 0U;
+
+    NXTRACE_EVENT(
+        NXT_TRACE_EVENT_STREAM_BUFFER_RESET,
+        &stream->object,
+        NXT_STREAM_BUFFER_OK,
+        0U);
 
     return NXT_STREAM_BUFFER_OK;
 }
@@ -240,6 +264,12 @@ nxt_stream_buffer_send(
 
     stream->count += bytes_to_write;
 
+    NXTRACE_EVENT(
+        NXT_TRACE_EVENT_STREAM_BUFFER_SEND,
+        &stream->object,
+        (uint32_t)bytes_to_write,
+        (uint32_t)stream->count);
+
     return bytes_to_write;
 }
 
@@ -325,6 +355,12 @@ nxt_stream_buffer_receive(
         stream->capacity;
 
     stream->count -= bytes_to_read;
+
+    NXTRACE_EVENT(
+        NXT_TRACE_EVENT_STREAM_BUFFER_RECEIVE,
+        &stream->object,
+        (uint32_t)bytes_to_read,
+        (uint32_t)stream->count);
 
     return bytes_to_read;
 }

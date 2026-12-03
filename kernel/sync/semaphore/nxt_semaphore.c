@@ -16,10 +16,7 @@
  * Initialization creates object metadata but does not add the semaphore to the
  * central registry. Registration, if required, is the caller's responsibility.
  *
- * @warning
- * Blocking support is incomplete: timeout start/cancellation and scheduler
- * READY insertion are disabled, and the take path marks a task BLOCKED without
- * removing its READY node. Operations also contain no critical sections.
+ * @note A blocking take requires task context with interrupts enabled.
  *
  * @copyright
  * Copyright (c) 2026 NxtCore-SRT.
@@ -30,6 +27,10 @@
 #include "nxt_scheduler.h"
 #include "nxt_task.h"
 #include "nxt_object.h"
+#include "nxt_kernel.h"
+#include "nxt_port.h"
+#include "nxt_timeout.h"
+#include "nxt_trace.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -91,9 +92,7 @@ static nxt_kernel_status_t nxt_semaphore_validate(
  * @retval true A waiter was removed and its wait_result set to NXT_KERNEL_OK.
  * @retval false @p semaphore is NULL or no waiter was available.
  *
- * @warning The task is marked READY but is not inserted into a scheduler READY
- * queue and no reschedule is requested. Its timeout is not cancelled and its
- * wait_state remains NXT_WAIT_STATE_SEMAPHORE_WAITING.
+ * @pre The caller holds the kernel critical section.
  */
 static bool nxt_semaphore_wake_one(
     nxt_semaphore_t *semaphore)
@@ -142,23 +141,35 @@ static bool nxt_semaphore_wake_one(
      */
     task->wait_result = NXT_KERNEL_OK;
 
-    /*
-     * The task is now ready to run.
-     */
-    task->state = NXT_TASK_READY;
-
-    /* The current implementation retains the semaphore-waiting state. */
-    task->wait_state = NXT_WAIT_STATE_SEMAPHORE_WAITING;
-
-    /* Timeout cancellation is reserved for completed timeout integration. */
-    // nxt_timeout_cancel(&task->timeout);
-
-    /* Scheduler reinsertion is reserved for completed wakeup integration. */
-    // nxt_scheduler_make_ready(task);
+    task->wait_state = NXT_WAIT_STATE_IDLE;
+    nxt_timeout_remove(&task->timeout);
+    task->timeout.owner = NULL;
+    task->timeout.callback = NULL;
+    nxt_scheduler_ready_task(task);
+    nxt_scheduler_schedule();
 
     return true;
 }
 
+
+/*
+ * Complete a finite wait when no give has transferred a token.
+ * The timeout manager calls this with the kernel critical section held.
+ */
+static void nxt_semaphore_timeout(nxt_timeout_t *timeout)
+{
+    nxt_tcb_t *task = timeout->owner;
+    nxt_semaphore_t *semaphore = task->wait_object;
+
+    nxt_list_remove(&semaphore->wait_list, &task->wait_node);
+    task->wait_result = NXT_KERNEL_TIMEOUT;
+    task->wait_state = NXT_WAIT_STATE_IDLE;
+    task->wait_object = NULL;
+    timeout->owner = NULL;
+    timeout->callback = NULL;
+    nxt_scheduler_ready_task(task);
+    nxt_scheduler_schedule();
+}
 
 /* ============================================================================
  * INITIALIZATION
@@ -252,6 +263,12 @@ nxt_kernel_status_t nxt_semaphore_init(
      */
     nxt_list_init(&semaphore->wait_list);
 
+    NXTRACE_EVENT(
+        NXT_TRACE_EVENT_SEMAPHORE_CREATE,
+        &semaphore->object,
+        initial_count,
+        max_count);
+
     return NXT_KERNEL_OK;
 }
 
@@ -327,121 +344,74 @@ nxt_kernel_status_t nxt_semaphore_take(
     nxt_semaphore_t *semaphore,
     uint32_t timeout)
 {
-    nxt_kernel_status_t status;
-    nxt_tcb_t *current_task;
-
-    status = nxt_semaphore_validate(semaphore);
-
+    uint32_t irq_state = nxt_kernel_enter_critical();
+    nxt_kernel_status_t status = nxt_semaphore_validate(semaphore);
     if (status != NXT_KERNEL_OK)
     {
+        nxt_kernel_exit_critical(irq_state);
         return status;
     }
 
-    /*
-     * Get the currently executing task.
-     */
-    current_task = nxt_scheduler_get_current();
-
-    if (current_task == NULL)
-    {
-        return NXT_KERNEL_ERR;
-    }
-
-    /*
-     * Fast path:
-     *
-     * Semaphore is available.
-     */
+    /* Consume an available token without enrolling a waiter. */
     if (semaphore->count > 0U)
     {
         semaphore->count--;
-
+        NXTRACE_EVENT(
+            NXT_TRACE_EVENT_SEMAPHORE_TAKE,
+            &semaphore->object,
+            NXT_KERNEL_OK,
+            semaphore->count);
+        nxt_kernel_exit_critical(irq_state);
         return NXT_KERNEL_OK;
     }
 
-    /*
-     * Semaphore is unavailable and caller requested no wait.
-     */
     if (timeout == NXT_NO_WAIT)
     {
+        NXTRACE_EVENT(
+            NXT_TRACE_EVENT_SEMAPHORE_TAKE,
+            &semaphore->object,
+            NXT_KERNEL_TIMEOUT,
+            semaphore->count);
+        nxt_kernel_exit_critical(irq_state);
         return NXT_KERNEL_TIMEOUT;
     }
 
-    /*
-     * The current task must now wait on this semaphore.
-     */
-
-    /*
-     * Set generic wait information in the TCB.
-     */
-    current_task->wait_object = semaphore;
-
-    current_task->wait_result = NXT_KERNEL_TIMEOUT;
-
-    current_task->wait_state = NXT_WAIT_STATE_SEMAPHORE_WAITING;
-
-    /*
-     * Store semaphore-specific wait information.
-     */
-    current_task->wait_value  = 0U;
-    current_task->wait_option = 0U;
-    current_task->wait_flags  = 0U;
-
-    /*
-     * Insert task into semaphore wait queue.
-     *
-     * The TCB already contains wait_node, so no allocation is required.
-     */
-    nxt_list_push_back(
-        &semaphore->wait_list,
-        &current_task->wait_node);
-
-    /*
-     * Finite timeout arming is currently disabled. status still contains the
-     * successful validation result, so the following error path is not entered.
-     */
-    if (timeout != NXT_WAIT_FOREVER)
+    if (timeout != NXT_WAIT_FOREVER && timeout > INT32_MAX)
     {
-        // status = nxt_timeout_start(
-        //     &current_task->timeout,
-        //     timeout,
-        //     current_task);
-
-        if (status != NXT_KERNEL_OK)
-        {
-            /*
-             * Timeout setup failed.
-             *
-             * Remove the task from the semaphore wait queue because
-             * the task must not remain blocked.
-             */
-            nxt_list_remove(
-                &semaphore->wait_list,
-                &current_task->wait_node);
-
-            current_task->wait_object = NULL;
-            current_task->wait_state  = NXT_WAIT_STATE_IDLE;
-
-            return status;
-        }
+        nxt_kernel_exit_critical(irq_state);
+        return NXT_KERNEL_INVALID_PARAM;
     }
 
-    /* The READY node is not removed before this state transition. */
-    current_task->state = NXT_TASK_BLOCKED;
+    nxt_tcb_t *current_task = nxt_scheduler_get_current();
+    if (current_task == NULL || current_task->state != NXT_TASK_RUNNING ||
+        irq_state != 0U || nxt_port_is_in_isr())
+    {
+        nxt_kernel_exit_critical(irq_state);
+        return NXT_KERNEL_INVALID_CONTEXT;
+    }
 
-    /*
-     * Ask scheduler to select another task.
-     */
-    nxt_scheduler_schedule();
+    /* Publish the waiter and remove it from the ready queue atomically. */
+    current_task->wait_object = semaphore;
+    current_task->wait_result = NXT_KERNEL_TIMEOUT;
+    current_task->wait_state = NXT_WAIT_STATE_SEMAPHORE_WAITING;
+    nxt_list_push_back(&semaphore->wait_list, &current_task->wait_node);
 
-    /*
-     * When the task runs again, it was either:
-     *
-     *      1. Woken by semaphore_give()
-     *      2. Woken because timeout expired
-     *
-     * The result is stored in wait_result.
-     */
+    if (timeout != NXT_WAIT_FOREVER)
+    {
+        current_task->timeout.owner = current_task;
+        current_task->timeout.callback = nxt_semaphore_timeout;
+        nxt_timeout_insert(&current_task->timeout, timeout);
+    }
+
+    nxt_scheduler_block_current();
+    nxt_kernel_exit_critical(irq_state);
+
+    NXTRACE_EVENT(
+        NXT_TRACE_EVENT_SEMAPHORE_TAKE,
+        &semaphore->object,
+        current_task->wait_result,
+        semaphore->count);
+
     return current_task->wait_result;
 }
 
@@ -472,47 +442,40 @@ nxt_kernel_status_t nxt_semaphore_take(
 nxt_kernel_status_t nxt_semaphore_give(
     nxt_semaphore_t *semaphore)
 {
+    uint32_t irq_state = nxt_kernel_enter_critical();
     nxt_kernel_status_t status;
 
     status = nxt_semaphore_validate(semaphore);
 
     if (status != NXT_KERNEL_OK)
     {
+        nxt_kernel_exit_critical(irq_state);
         return status;
     }
 
-    /*
-     * If a task is waiting, directly wake one waiter.
-     *
-     * The semaphore count does NOT increase in this case.
-     */
-    if (!nxt_list_is_empty(&semaphore->wait_list))
+    /* A waiting task consumes the token directly. */
+    if (nxt_semaphore_wake_one(semaphore))
     {
-        if (nxt_semaphore_wake_one(semaphore))
-        {
-            /*
-             * The waiting task effectively consumes this give.
-             */
-            return NXT_KERNEL_OK;
-        }
+        status = NXT_KERNEL_OK;
+    }
+    else if (semaphore->count == semaphore->max_count)
+    {
+        status = NXT_KERNEL_ERR;
+    }
+    else
+    {
+        semaphore->count++;
+        status = NXT_KERNEL_OK;
     }
 
-    /*
-     * Nobody is waiting.
-     *
-     * Store the semaphore token.
-     */
-    if (semaphore->count >= semaphore->max_count)
-    {
-        /*
-         * Do not overflow the semaphore count.
-         */
-        return NXT_KERNEL_ERR;
-    }
+    NXTRACE_EVENT(
+        NXT_TRACE_EVENT_SEMAPHORE_GIVE,
+        &semaphore->object,
+        status,
+        semaphore->count);
 
-    semaphore->count++;
-
-    return NXT_KERNEL_OK;
+    nxt_kernel_exit_critical(irq_state);
+    return status;
 }
 
 
@@ -535,16 +498,24 @@ nxt_kernel_status_t nxt_semaphore_give(
 nxt_kernel_status_t nxt_semaphore_reset(
     nxt_semaphore_t *semaphore)
 {
+    uint32_t irq_state = nxt_kernel_enter_critical();
     nxt_kernel_status_t status;
 
     status = nxt_semaphore_validate(semaphore);
 
     if (status != NXT_KERNEL_OK)
     {
+        nxt_kernel_exit_critical(irq_state);
         return status;
     }
 
     semaphore->count = 0U;
+    NXTRACE_EVENT(
+        NXT_TRACE_EVENT_SEMAPHORE_RESET,
+        &semaphore->object,
+        NXT_KERNEL_OK,
+        semaphore->count);
+    nxt_kernel_exit_critical(irq_state);
 
     return NXT_KERNEL_OK;
 }
@@ -668,12 +639,14 @@ uint32_t nxt_semaphore_get_waiter_count(
 nxt_kernel_status_t nxt_semaphore_destroy(
     nxt_semaphore_t *semaphore)
 {
+    uint32_t irq_state = nxt_kernel_enter_critical();
     nxt_kernel_status_t status;
 
     status = nxt_semaphore_validate(semaphore);
 
     if (status != NXT_KERNEL_OK)
     {
+        nxt_kernel_exit_critical(irq_state);
         return status;
     }
 
@@ -685,6 +658,7 @@ nxt_kernel_status_t nxt_semaphore_destroy(
      */
     if (!nxt_list_is_empty(&semaphore->wait_list))
     {
+        nxt_kernel_exit_critical(irq_state);
         return NXT_KERNEL_BUSY;
     }
 
@@ -692,7 +666,18 @@ nxt_kernel_status_t nxt_semaphore_destroy(
      * Object destruction also removes the object from the central
      * object registry.
      */
-    return nxt_object_destroy(&semaphore->object);
+    nxt_object_header_t trace_object = semaphore->object;
+    status = nxt_object_destroy(&semaphore->object);
+    if (status == NXT_KERNEL_OK)
+    {
+        NXTRACE_EVENT(
+            NXT_TRACE_EVENT_SEMAPHORE_DESTROY,
+            &trace_object,
+            status,
+            0U);
+    }
+    nxt_kernel_exit_critical(irq_state);
+    return status;
 }
 
 /*==============================================================================

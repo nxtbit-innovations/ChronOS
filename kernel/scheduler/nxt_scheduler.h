@@ -428,9 +428,8 @@ nxt_tcb_t *nxt_scheduler_pick_round_robin(void);
 /**
  * @brief Selects a task using highest-priority round-robin ordering.
  *
- * @details Scans priorities from highest to lowest. At the current priority it
- * selects the current task's successor, wrapping to the list head; at another
- * priority it selects the list head.
+ * @details Selects the head of the highest-priority ready queue. Yield and
+ * time-slice expiry rotate the queue before requesting a switch.
  * @return Selected task, or NULL when no READY list contains a task.
  */
 nxt_tcb_t *nxt_scheduler_pick_priority_rr(void);

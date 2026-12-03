@@ -1,0 +1,31 @@
+id: semaphore.counting_saturation_timeout
+
+version: 1
+
+firmware:
+  target: test_semaphore_counting_saturation_timeout
+
+trace:
+  required: true
+
+scenarios:
+  - check: event_count
+    event: SEM_TAKE
+    minimum: 4
+
+  - check: event_count
+    event: SEM_GIVE
+    minimum: 5
+
+  - check: event_count
+    event: SEM_RESET
+    minimum: 2
+
+  - check: event_count
+    event: SEM_DESTROY
+    minimum: 1
+
+  - check: event_parameters
+    event: USER
+    param0: 0x1104
+    param1: 0x7F

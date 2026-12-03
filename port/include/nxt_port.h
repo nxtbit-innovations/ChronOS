@@ -244,6 +244,18 @@ bool nxt_port_memory_is_valid(
     bool write_access
 );
 
+/**
+ * @brief Validate that a complete instruction range lies in executable flash.
+ *
+ * @param[in] address Start of the instruction range, with any Thumb bit cleared.
+ * @param[in] size Range size in bytes.
+ * @return true if the range is inside the configured flash region.
+ */
+bool nxt_port_code_is_valid(
+    const void *address,
+    uint32_t size
+);
+
 /* ============================================================================
  * System Call Interface
  * ========================================================================== */

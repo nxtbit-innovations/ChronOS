@@ -24,7 +24,7 @@
  *
  * @warning
  * Several waits have no timeout. Task-pool reset does not delete prior kernel
- * tasks. The non-owner case also reuses one handle for both worker creations.
+ * tasks.
  *
  * @copyright
  * Copyright (c) 2026 NxtCore-SRT.
@@ -61,6 +61,7 @@ static nxt_test_task_handle_t mutex_timeout_holder;
 static nxt_test_task_handle_t mutex_timeout_waiter;
 static nxt_test_task_handle_t mutex_recursive_handle;
 static nxt_test_task_handle_t mutex_bad_unlock_handle;
+static nxt_test_task_handle_t mutex_bad_unlock_waiter_handle;
 
 
 /* ============================================================================
@@ -381,7 +382,7 @@ static void mutex_bad_unlock_entry(void *argument)
     }
 
     mutex_bad_unlock_status = nxt_mutex_unlock(&test_mutex);
-    nxt_test_task_finish(&mutex_bad_unlock_handle);
+    nxt_test_task_finish(&mutex_bad_unlock_waiter_handle);
     nxt_test_task_idle();
 }
 
@@ -425,6 +426,8 @@ static void mutex_test_setup(void)
     mutex_recursive_second_lock_status = NXT_KERNEL_ERR;
     mutex_recursive_first_unlock_status = NXT_KERNEL_ERR;
     mutex_recursive_second_unlock_status = NXT_KERNEL_ERR;
+    mutex_bad_unlock_holder_lock_status = NXT_KERNEL_ERR;
+    mutex_bad_unlock_holder_unlock_status = NXT_KERNEL_ERR;
     mutex_bad_unlock_status = NXT_KERNEL_ERR;
 
     nxt_test_task_reset();
@@ -591,12 +594,12 @@ static void mutex_test_non_owner_unlock(void)
     status = nxt_test_task_create(&mutex_bad_unlock_handle, mutex_bad_unlock_holder_entry, NULL, MUTEX_TEST_TASK_PRIORITY);
     NXT_TEST_ASSERT(status == NXT_KERNEL_OK);
 
-    status = nxt_test_task_create(&mutex_bad_unlock_handle, mutex_bad_unlock_entry, NULL, MUTEX_TEST_TASK_PRIORITY);
+    status = nxt_test_task_create(&mutex_bad_unlock_waiter_handle, mutex_bad_unlock_entry, NULL, MUTEX_TEST_TASK_PRIORITY);
     NXT_TEST_ASSERT(status == NXT_KERNEL_OK);
 
     nxt_test_task_wait_all();
 
-    NXT_TEST_ASSERT(mutex_bad_unlock_holder_lock_status == NXT_KERNEL_OK);
+    NXT_TEST_ASSERT(mutex_bad_unlock_holder_unlock_status == NXT_KERNEL_OK);
     NXT_TEST_ASSERT(mutex_bad_unlock_status == NXT_KERNEL_PERMISSION_DENIED);
     NXT_TEST_ASSERT(mutex_bad_unlock_holder_lock_status == NXT_KERNEL_OK);
 }

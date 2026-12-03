@@ -50,10 +50,6 @@ extern "C" {
 #define NXT_SECTION_KERNEL \
     __attribute__((section(".nxt_kernel")))
 
-/** @brief Places a declaration in the heap section. */
-#define NXT_SECTION_HEAP \
-    __attribute__((section(".nxt_heap")))
-
 /** @brief Places a hot-path declaration in the fast-code section. */
 #define NXT_SECTION_FAST \
     __attribute__((section(".nxt_fast_code")))

@@ -161,8 +161,6 @@ set(NXTCORE_KERNEL_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/panic/nxt_panic.c
 
     ${CMAKE_CURRENT_SOURCE_DIR}/kernel/stats/nxt_cpu_stats.c
-
-    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/memory/heap/nxt_heap.c
 )
 
 # ============================================================================
@@ -245,6 +243,12 @@ endif()
 # Memory
 # ============================================================================
 set(NXTCORE_MEMORY_SOURCES)
+
+if(CONFIG_NXT_STREAM_BUFFER_ENABLE)
+    list(APPEND NXTCORE_IPC_SOURCES
+        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/ipc/stream_buffer/nxt_stream_buffer.c
+    )
+endif()
 
 if(CONFIG_NXT_MEMPOOL_ENABLE)
     list(APPEND NXTCORE_MEMORY_SOURCES
@@ -346,8 +350,8 @@ target_include_directories(
         ${CMAKE_CURRENT_SOURCE_DIR}/kernel/sync/event_flag
         ${CMAKE_CURRENT_SOURCE_DIR}/kernel/sync/semaphore
         ${CMAKE_CURRENT_SOURCE_DIR}/kernel/memory
-        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/memory/heap
         ${CMAKE_CURRENT_SOURCE_DIR}/kernel/ipc/mailbox
+        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/ipc/stream_buffer
         ${CMAKE_CURRENT_SOURCE_DIR}/kernel/ipc/queue
 
         # Syscall
@@ -393,6 +397,12 @@ target_compile_definitions(
 
     PUBLIC
         NXT_CONFIGURED
+
+    PRIVATE
+        NXT_PORT_MEMORY_START=0x20000000UL
+        NXT_PORT_MEMORY_END=0x20018000UL
+        NXT_PORT_FLASH_START=0x08000000UL
+        NXT_PORT_FLASH_END=0x08080000UL
 )
 
 # ============================================================================

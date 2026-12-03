@@ -68,6 +68,16 @@ const nxt_syscall_entry_t *
 nxt_syscall_get_entry(uint32_t id);
 
 /**
+ * @brief Check whether a range is in the current task's stack or bootstrap RAM.
+ *
+ * @param[in] address Start of the range to check.
+ * @param[in] size Range size in bytes.
+ * @return true when the range is writable and fully within the current task's
+ *         stack, or within platform RAM before a task is running.
+ */
+bool nxt_syscall_stack_contains(const void *address, uint32_t size);
+
+/**
  * @brief Validate a request and caller against syscall policy.
  *
  * @param[in] req         Request received through the exception stack frame.
@@ -78,8 +88,6 @@ nxt_syscall_get_entry(uint32_t id);
  * @retval NXT_KERNEL_NULL_PTR A required pointer is NULL.
  * @return A specific ABI, context, authorization, or object-validation error.
  *
- * @note Memory-region constants exist in the implementation, but validation
- * currently checks pointer non-nullness and four-byte alignment only.
  */
 nxt_kernel_status_t nxt_syscall_validate(
         nxt_syscall_req_t *req,

@@ -263,23 +263,34 @@ Security is a primary design goal.
 
 ### Implemented
 
-* Privilege separation
-* Kernel/User isolation
-* System call validation
-* Permission masks
-* Object validation
-* Magic checking
-* Secure dispatcher
-* Secure kernel entry
+* SVC request, caller-stack, and platform-memory range validation
+* Syscall permission masks and object-owner checks
+* Object type and lifecycle validation
+* Software stack-canary detection
+* Kernel-only timer creation; callbacks execute in privileged tick context
+
+### Security limitations
+
+* Tasks currently run in privileged Thread mode; `privilege` is policy metadata
+  and is not translated into hardware privilege state.
+* The Cortex-M4 MPU is not configured. Kernel data, task stacks, and application
+  data do not have isolated access regions.
+* The software stack canary detects some overflows after they occur; it cannot
+  prevent writes into adjacent memory.
+* Timer callbacks are restricted to bootstrap/kernel-task creation, but still
+  execute synchronously in privileged tick context.
+
+NxtCore is not suitable for hostile or mutually untrusted tasks until hardware
+privilege separation, MPU region layout, and complete syscall/data isolation
+are implemented and verified on the target.
 
 ### Planned
 
-* MPU protection
+* Per-task MPU protection and unprivileged Thread mode
 * TrustZone support
 * Secure boot
 * Firmware authentication
 * Signed applications
-* Runtime memory protection
 
 ---
 

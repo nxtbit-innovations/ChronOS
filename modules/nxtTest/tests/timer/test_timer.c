@@ -134,6 +134,14 @@ static void timer_test_periodic(void)
     status = nxt_timer_get_state(&periodic_timer, &state);
     NXT_TEST_ASSERT(status == NXT_KERNEL_OK);
     NXT_TEST_ASSERT(state == NXT_TIMER_STOPPED);
+
+    /* Wait across several periods to verify that stop cancelled the rearm. */
+    uint32_t stopped_count = timer_periodic_count;
+    nxt_delay(20);
+    NXT_TEST_ASSERT(timer_periodic_count == stopped_count);
+
+    status = nxt_timer_delete(&periodic_timer);
+    NXT_TEST_ASSERT(status == NXT_KERNEL_OK);
 }
 
 /** @brief Performs no timer cleanup. */

@@ -50,6 +50,7 @@ function(nxt_add_firmware_test TEST_NAME TEST_ID TEST_SOURCE)
 
     target_sources(${TEST_NAME} PRIVATE
         ${TEST_SOURCE}
+        ${NXT_FIRMWARE_TEST_DIR}/nxt_firmware_test_id.c
         ${FIRMWARE_PLATFORM_SRCS}
 
         ${CMAKE_SOURCE_DIR}/Src/syscall.c
@@ -60,6 +61,7 @@ function(nxt_add_firmware_test TEST_NAME TEST_ID TEST_SOURCE)
         ${CMAKE_BINARY_DIR}/nxtCore/kconfig
         ${CMAKE_SOURCE_DIR}/nxtCore/api
         ${CMAKE_SOURCE_DIR}/nxtCore/config
+        ${CMAKE_SOURCE_DIR}/nxtCore/modules/nxtTrace/include
         
         ${STM32CUBE_F4_DIR}/Drivers/CMSIS/Core/Include
         ${STM32CUBE_F4_DIR}/Drivers/CMSIS/Device/ST/STM32F4xx/Include
@@ -67,13 +69,10 @@ function(nxt_add_firmware_test TEST_NAME TEST_ID TEST_SOURCE)
 
     target_compile_definitions(${TEST_NAME} PRIVATE
         STM32F401xE
+        NXT_FIRMWARE_TEST_ID="${TEST_ID}"
 
         $<$<CONFIG:Debug>:DEBUG>
     )
-
-    # target_compile_definitions(nxtCore PRIVATE
-    #     NXT_FIRMWARE_TEST_ID="${TEST_ID}"
-    # )
 
     target_link_libraries(${TEST_NAME}
         PRIVATE
@@ -391,7 +390,7 @@ elseif(NXT_MUTEX_TEST STREQUAL "recursive_lock")
         ${NXT_FIRMWARE_TEST_DIR}/mutex/mutex_test_recursive_lock_main.c
     )
 
-elseif(NXT_MUTEX_TEST STREQUAL "timout")
+elseif(NXT_MUTEX_TEST STREQUAL "timeout")
 
     nxt_add_firmware_test(
         test_mutex_timeout
@@ -408,22 +407,79 @@ else()
 
 endif()
 
-# nxt_add_firmware_test(
-#     test_mutex
-#     ${NXT_FIRMWARE_TEST_DIR}/mutex/main.c
-# )
+set(NXT_COMPONENT_TEST
+    "all"
+    CACHE STRING
+    "Additional component firmware test to build"
+)
 
-# nxt_add_firmware_test(
-#     test_event_flags
-#     ${NXT_FIRMWARE_TEST_DIR}/event_flags/main.c
-# )
+set_property(CACHE NXT_COMPONENT_TEST PROPERTY STRINGS
+    all
+    event_flags
+    timer
+    task
+    semaphore
+    mailbox
+    queue
+    stream_buffer
+)
 
-# nxt_add_firmware_test(
-#     test_timer
-#     ${NXT_FIRMWARE_TEST_DIR}/timer/main.c
-# )
+if(NXT_COMPONENT_TEST STREQUAL "all" OR NXT_COMPONENT_TEST STREQUAL "event_flags")
+    nxt_add_firmware_test(
+        test_event_flags_wait_set_timeout
+        "event_flags.wait_set_timeout"
+        ${NXT_FIRMWARE_TEST_DIR}/event_flags/event_flags_test_wait_set_timeout_main.c
+    )
+endif()
 
-# nxt_add_firmware_test(
-#     test_stack
-#     ${NXT_FIRMWARE_TEST_DIR}/stack/main.c
-# )
+if(NXT_COMPONENT_TEST STREQUAL "all" OR NXT_COMPONENT_TEST STREQUAL "timer")
+    nxt_add_firmware_test(
+        test_timer_one_shot_periodic
+        "timer.one_shot_periodic"
+        ${NXT_FIRMWARE_TEST_DIR}/timer/timer_test_one_shot_periodic_main.c
+    )
+endif()
+
+if(NXT_COMPONENT_TEST STREQUAL "all" OR NXT_COMPONENT_TEST STREQUAL "task")
+    nxt_add_firmware_test(
+        test_task_suspend_resume_delete
+        "task.suspend_resume_delete"
+        ${NXT_FIRMWARE_TEST_DIR}/task/task_test_suspend_resume_delete_main.c
+    )
+endif()
+
+if(NXT_COMPONENT_TEST STREQUAL "all" OR NXT_COMPONENT_TEST STREQUAL "semaphore")
+    nxt_add_firmware_test(
+        test_semaphore_counting_saturation_timeout
+        "semaphore.counting_saturation_timeout"
+        ${NXT_FIRMWARE_TEST_DIR}/semaphore/semaphore_test_counting_saturation_timeout_main.c
+    )
+endif()
+
+if(NXT_COMPONENT_TEST STREQUAL "all" OR NXT_COMPONENT_TEST STREQUAL "mailbox")
+    nxt_add_firmware_test(
+        test_mailbox_overwrite_peek_clear
+        "mailbox.overwrite_peek_clear"
+        ${NXT_FIRMWARE_TEST_DIR}/mailbox/mailbox_test_overwrite_peek_clear_main.c
+    )
+endif()
+
+if(NXT_COMPONENT_TEST STREQUAL "all" OR NXT_COMPONENT_TEST STREQUAL "queue")
+    nxt_add_firmware_test(
+        test_queue_fifo_capacity_reset
+        "queue.fifo_capacity_reset"
+        ${NXT_FIRMWARE_TEST_DIR}/queue/queue_test_fifo_capacity_reset_main.c
+    )
+endif()
+
+if(NXT_COMPONENT_TEST STREQUAL "all" OR NXT_COMPONENT_TEST STREQUAL "stream_buffer")
+    nxt_add_firmware_test(
+        test_stream_buffer_partial_wrap_reset
+        "stream_buffer.partial_wrap_reset"
+        ${NXT_FIRMWARE_TEST_DIR}/stream_buffer/stream_buffer_test_partial_wrap_reset_main.c
+    )
+endif()
+
+if(NOT NXT_COMPONENT_TEST MATCHES "^(all|event_flags|timer|task|semaphore|mailbox|queue|stream_buffer)$")
+    message(FATAL_ERROR "Unknown NXT_COMPONENT_TEST='${NXT_COMPONENT_TEST}'")
+endif()

@@ -131,6 +131,7 @@ typedef struct nxt_tcb
     void                 *wait_object; /**< Object currently blocking this task. */
     nxt_wait_state_t      wait_state; /**< Current object-specific wait reason. */
     nxt_kernel_status_t   wait_result; /**< Completion result supplied on wakeup. */
+    uint32_t mutexes_held; /**< Number of mutexes owned by this task. */
     nxt_syscall_req_t    *pending_syscall; /**< Stack-resident blocked syscall request. */
     nxt_timeout_t         timeout; /**< Embedded timeout registration object. */
 

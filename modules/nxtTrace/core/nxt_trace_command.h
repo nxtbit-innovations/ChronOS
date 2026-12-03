@@ -75,10 +75,8 @@ typedef enum
     /* Execute NxtTest command. */
     NXT_TRACE_CMD_TEST,
 
-#ifdef NXT_FIRMWARE_TEST_ID
     /* Get firmware test identity. */
     NXT_TRACE_CMD_FIRMWARE_TEST_ID,
-#endif
 
     /* Number of command identifiers. */
     NXT_TRACE_CMD_COUNT

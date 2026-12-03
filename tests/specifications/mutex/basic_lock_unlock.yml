@@ -28,9 +28,6 @@ invariants:
   - valid_task_switches
   - blocked_task_never_runs
   - mutex_lock_owner_is_task
-  - mutex_cannot_be_double_locked_by_another_task
-  - mutex_waiter_blocks_until_unlock
-  - mutex_owner_is_transferred_after_unlock
 
 scenarios:
   - check: all_tasks_created

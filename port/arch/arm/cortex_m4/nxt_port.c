@@ -245,18 +245,17 @@ void nxt_port_exit_critical(uint32_t state)
  * @brief Validate access to a memory region.
  *
  * @details
- * Performs a basic range check against the memory region supplied by the
- * platform configuration.
+ * Performs an overflow-safe range check against the configured SRAM range and,
+ * for read-only access, the configured flash range.
  *
- * This implementation does not validate MPU permissions, task ownership,
- * or peripheral access rights.
+ * This check does not validate per-task MPU permissions or ownership.
  *
  * @param[in] address     Starting address of the memory region.
  * @param[in] size        Requested region size in bytes.
  * @param[in] write_access Indicates whether write access is requested.
  *
- * @return true if the complete region is inside the configured memory range;
- *         otherwise false.
+ * @return true if the complete region is in an allowed memory range;
+ *         otherwise false. An unset platform memory map fails closed.
  */
 bool nxt_port_memory_is_valid(
     const void *address,
@@ -269,8 +268,6 @@ bool nxt_port_memory_is_valid(
     uintptr_t end;
     uintptr_t memory_start;
     uintptr_t memory_end;
-
-    (void)write_access;
 
     if ((address == NULL) || (size == 0U))
     {
@@ -289,14 +286,32 @@ bool nxt_port_memory_is_valid(
     memory_start = (uintptr_t)NXT_PORT_MEMORY_START;
     memory_end = (uintptr_t)NXT_PORT_MEMORY_END;
 
-    if ((memory_start >= memory_end) ||
-        (start < memory_start) ||
-        (end > memory_end))
+    if (memory_start >= memory_end)
     {
         return false;
     }
 
-    return true;
+    if ((start >= memory_start) && (end <= memory_end))
+    {
+        return true;
+    }
+
+#if defined(NXT_PORT_FLASH_START) && defined(NXT_PORT_FLASH_END)
+    if (!write_access)
+    {
+        uintptr_t flash_start = (uintptr_t)NXT_PORT_FLASH_START;
+        uintptr_t flash_end = (uintptr_t)NXT_PORT_FLASH_END;
+
+        if ((flash_start < flash_end) &&
+            (start >= flash_start) &&
+            (end <= flash_end))
+        {
+            return true;
+        }
+    }
+#endif
+
+    return false;
 
 #else
 
@@ -304,9 +319,34 @@ bool nxt_port_memory_is_valid(
     (void)size;
     (void)write_access;
 
-    /* No platform memory region has been configured. */
-    return true;
+    /* Fail closed when the platform has not supplied a memory map. */
+    return false;
 
+#endif
+}
+
+bool nxt_port_code_is_valid(const void *address, uint32_t size)
+{
+#if defined(NXT_PORT_FLASH_START) && defined(NXT_PORT_FLASH_END)
+    uintptr_t start;
+    uintptr_t end;
+    uintptr_t flash_start = (uintptr_t)NXT_PORT_FLASH_START;
+    uintptr_t flash_end = (uintptr_t)NXT_PORT_FLASH_END;
+
+    if (address == NULL || size == 0U ||
+        size > UINTPTR_MAX - (uintptr_t)address ||
+        flash_start >= flash_end) {
+        return false;
+    }
+
+    start = (uintptr_t)address;
+    end = start + size;
+
+    return start >= flash_start && end <= flash_end;
+#else
+    (void)address;
+    (void)size;
+    return false;
 #endif
 }
 

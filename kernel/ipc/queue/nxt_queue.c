@@ -20,8 +20,8 @@
  * also preserves statistics.
  *
  * @warning
- * No operation enters a critical section. Simultaneous access can corrupt ring
- * state or expose partially copied items, so callers must serialize access.
+ * Data operations hold a kernel critical section across the item copy. Keep
+ * item sizes within the application interrupt-latency budget.
  *
  * @copyright
  * Copyright (c) 2026 NxtCore-SRT.
@@ -31,6 +31,7 @@
 
 #include "nxt_queue.h"
 #include "nxt_kernel.h"
+#include "nxt_trace.h"
 
 #include <string.h>
 
@@ -143,6 +144,12 @@ nxt_queue_create(
         return status;
     }
 
+    NXTRACE_EVENT(
+        NXT_TRACE_EVENT_QUEUE_CREATE,
+        &queue->obj_header,
+        item_size,
+        item_count);
+
     return NXT_KERNEL_OK;
 }
 
@@ -155,14 +162,25 @@ nxt_queue_destroy(
 
     nxt_kernel_status_t status;
 
+    uint32_t irq_state = nxt_kernel_enter_critical();
     status = nxt_queue_validate(queue);
 
     if(status != NXT_KERNEL_OK) {
+        nxt_kernel_exit_critical(irq_state);
         return status;
     }
 
-    /* Mark object as deleted. */
-    return nxt_object_destroy(&queue->obj_header);
+    nxt_object_header_t trace_object = queue->obj_header;
+    status = nxt_object_destroy(&queue->obj_header);
+    if (status == NXT_KERNEL_OK) {
+        NXTRACE_EVENT(
+            NXT_TRACE_EVENT_QUEUE_DESTROY,
+            &trace_object,
+            status,
+            queue->used);
+    }
+    nxt_kernel_exit_critical(irq_state);
+    return status;
 }
 
 
@@ -182,8 +200,10 @@ nxt_queue_send(
 
     nxt_kernel_status_t status;
 
+    uint32_t irq_state = nxt_kernel_enter_critical();
     status = nxt_queue_validate(queue);
     if(status != NXT_KERNEL_OK) {
+        nxt_kernel_exit_critical(irq_state);
         return status;
     }
 
@@ -200,6 +220,12 @@ nxt_queue_send(
 #if NXT_QUEUE_ENABLE_STATS
         queue->stats.overflow_count++;
 #endif
+        NXTRACE_EVENT(
+            NXT_TRACE_EVENT_QUEUE_SEND,
+            &queue->obj_header,
+            NXT_KERNEL_QUEUE_FULL,
+            queue->used);
+        nxt_kernel_exit_critical(irq_state);
         return NXT_KERNEL_QUEUE_FULL;
     }
 
@@ -226,6 +252,13 @@ nxt_queue_send(
 
 #endif
 
+    NXTRACE_EVENT(
+        NXT_TRACE_EVENT_QUEUE_SEND,
+        &queue->obj_header,
+        NXT_KERNEL_OK,
+        queue->used);
+
+    nxt_kernel_exit_critical(irq_state);
     return NXT_KERNEL_OK;
 }
 
@@ -246,8 +279,10 @@ nxt_queue_receive(
 
     nxt_kernel_status_t status;
 
+    uint32_t irq_state = nxt_kernel_enter_critical();
     status = nxt_queue_validate(queue);
     if(status != NXT_KERNEL_OK) {
+        nxt_kernel_exit_critical(irq_state);
         return status;
     }
 
@@ -259,6 +294,12 @@ nxt_queue_receive(
      *   - Add to receive wait list
      */
     if(queue->used == 0) {
+        NXTRACE_EVENT(
+            NXT_TRACE_EVENT_QUEUE_RECEIVE,
+            &queue->obj_header,
+            NXT_KERNEL_QUEUE_EMPTY,
+            queue->used);
+        nxt_kernel_exit_critical(irq_state);
         return NXT_KERNEL_QUEUE_EMPTY;
     }
 
@@ -281,6 +322,13 @@ nxt_queue_receive(
     queue->stats.receive_count++;
 #endif
 
+    NXTRACE_EVENT(
+        NXT_TRACE_EVENT_QUEUE_RECEIVE,
+        &queue->obj_header,
+        NXT_KERNEL_OK,
+        queue->used);
+
+    nxt_kernel_exit_critical(irq_state);
     return NXT_KERNEL_OK;
 }
 
@@ -297,12 +345,20 @@ nxt_queue_peek(
 
     nxt_kernel_status_t status;
 
+    uint32_t irq_state = nxt_kernel_enter_critical();
     status = nxt_queue_validate(queue);
     if(status != NXT_KERNEL_OK) {
+        nxt_kernel_exit_critical(irq_state);
         return status;
     }
 
     if(queue->used == 0) {
+        NXTRACE_EVENT(
+            NXT_TRACE_EVENT_QUEUE_PEEK,
+            &queue->obj_header,
+            NXT_KERNEL_QUEUE_EMPTY,
+            queue->used);
+        nxt_kernel_exit_critical(irq_state);
         return NXT_KERNEL_QUEUE_EMPTY;
     }
 
@@ -312,6 +368,13 @@ nxt_queue_peek(
             queue->head * queue->item_size],
         queue->item_size);
 
+    NXTRACE_EVENT(
+        NXT_TRACE_EVENT_QUEUE_PEEK,
+        &queue->obj_header,
+        NXT_KERNEL_OK,
+        queue->used);
+
+    nxt_kernel_exit_critical(irq_state);
     return NXT_KERNEL_OK;
 }
 
@@ -323,8 +386,10 @@ nxt_queue_reset(
 
     nxt_kernel_status_t status;
 
+    uint32_t irq_state = nxt_kernel_enter_critical();
     status = nxt_queue_validate(queue);
     if(status != NXT_KERNEL_OK) {
+        nxt_kernel_exit_critical(irq_state);
         return status;
     }
 
@@ -332,6 +397,13 @@ nxt_queue_reset(
     queue->tail = 0;
     queue->used = 0;
 
+    NXTRACE_EVENT(
+        NXT_TRACE_EVENT_QUEUE_RESET,
+        &queue->obj_header,
+        NXT_KERNEL_OK,
+        queue->used);
+
+    nxt_kernel_exit_critical(irq_state);
     return NXT_KERNEL_OK;
 }
 

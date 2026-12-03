@@ -17,8 +17,7 @@
  *
  * @warning
  * Callbacks run synchronously in kernel tick/interrupt context with interrupts
- * masked and must not block. Removing an inactive object is unsafe because the
- * current implementation unconditionally unlinks its node.
+ * masked and must not block.
  *
  * @copyright
  * Copyright (c) 2026 NxtCore-SRT.
@@ -179,8 +178,7 @@ void nxt_timeout_insert (nxt_timeout_t *timeout, uint32_t ticks);
  * - timer stopped
  *
  * @param[in,out] timeout Active object to unlink and mark IDLE.
- * @warning The implementation removes the node regardless of state. Passing an
- * IDLE, EXPIRED, STOPPED, or never-inserted object can corrupt the list.
+ * @note Removing an inactive timeout has no effect.
  */
 void nxt_timeout_remove (nxt_timeout_t *timeout);
 
@@ -198,7 +196,7 @@ void nxt_timeout_remove (nxt_timeout_t *timeout);
  * }
  *
  * @note Removes all expired head entries in order, invokes callbacks, then sets
- * each object's state to IDLE even if its callback reinserted it.
+ * each unrearmed object's state to IDLE.
  * @warning Must execute with serialized access to the global timeout list.
  */
 void nxt_timeout_tick(void);
@@ -221,8 +219,6 @@ uint32_t nxt_timeout_get_tick(void);
  *
  * @retval true state equals NXT_TIMEOUT_ACTIVE.
  * @retval false Pointer is NULL or state is not ACTIVE.
- * @note A periodic software timer can be linked while reporting false because
- * tick processing overwrites its callback's ACTIVE state with IDLE.
  */
 bool nxt_timeout_is_active ( const nxt_timeout_t *timeout);
 

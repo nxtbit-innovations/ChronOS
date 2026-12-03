@@ -6,16 +6,16 @@
  * @brief   Task-stack diagnostic implementation.
  *
  * @details
- * Implements pattern filling, saved-stack-pointer bounds checks, low-water
- * tracking, address-based byte usage, and full-pattern validation.
+ * Implements stack filling with a bottom canary, saved-stack-pointer bounds
+ * checks, low-water tracking, address-based byte usage, and pattern validation.
  *
  * @note
  * The scheduler invokes the fast usage and overflow routines for the outgoing
  * task before requesting the architecture context switch.
  *
  * @warning
- * This implementation assumes 32-bit addresses and trusts most TCB stack
- * metadata. It does not use guard regions, MPU checks, or canaries.
+ * The software canary detects some overflows only after they occur. It is not
+ * a hardware guard region and cannot prevent adjacent-memory corruption.
  *
  * @copyright
  * Copyright (c) 2026 NxtCore-SRT.
@@ -33,24 +33,38 @@
 /* Fill before initial context construction to expose subsequently used words. */
 void nxt_stack_init_pattern(uint32_t *stack, uint32_t size_words)
 {
+    if (stack == NULL || size_words == 0U) {
+        return;
+    }
+
     for (uint32_t i = 0; i < size_words; i++)
     {
         stack[i] = NXT_STACK_PATTERN;
     }
+
+    stack[0] = NXT_STACK_GUARD;
 }
 
 /* =========================================================
  * FAST OVERFLOW CHECK
  * ========================================================= */
-/* Compare the saved SP against base and the inclusive one-past-end bound. */
+/* Check the bottom canary and saved SP against usable stack bounds. */
 nxt_kernel_status_t nxt_stack_check_overflow(nxt_tcb_t *tcb)
 {
-    uint32_t sp = (uint32_t)tcb->sp;
+    if (tcb == NULL || tcb->stack_base == NULL || tcb->stack_size < 2U) {
+        return NXT_KERNEL_INVALID_PARAM;
+    }
 
-    uint32_t base = (uint32_t)tcb->stack_base;
-    uint32_t end  = (uint32_t)(tcb->stack_base + tcb->stack_size);
+    uintptr_t base = (uintptr_t)tcb->stack_base;
+    if (tcb->stack_size > (UINTPTR_MAX - base) / sizeof(uint32_t)) {
+        return NXT_KERNEL_TASK_STACK_OVERFLOW;
+    }
 
-    if (sp < base || sp > end)
+    uintptr_t end = base + ((uintptr_t)tcb->stack_size * sizeof(uint32_t));
+    uintptr_t sp = (uintptr_t)tcb->sp;
+
+    if (tcb->stack_base[0] != NXT_STACK_GUARD ||
+        sp < base + sizeof(uint32_t) || sp > end)
         return NXT_KERNEL_TASK_STACK_OVERFLOW;
 
     return NXT_KERNEL_OK;
@@ -66,15 +80,23 @@ nxt_kernel_status_t nxt_stack_update_usage(nxt_tcb_t *tcb)
     if (!tcb)
         return NXT_KERNEL_INVALID_PARAM;
 
-    uint32_t sp = (uint32_t)tcb->sp;
+    if (tcb->stack_base == NULL || tcb->stack_size < 2U) {
+        return NXT_KERNEL_INVALID_PARAM;
+    }
 
-    uint32_t base = (uint32_t)tcb->stack_base;
-    uint32_t end  = (uint32_t)(tcb->stack_base + tcb->stack_size);
+    uintptr_t base = (uintptr_t)tcb->stack_base;
+    if (tcb->stack_size > (UINTPTR_MAX - base) / sizeof(uint32_t)) {
+        return NXT_KERNEL_TASK_STACK_OVERFLOW;
+    }
+
+    uintptr_t end = base + ((uintptr_t)tcb->stack_size * sizeof(uint32_t));
+    uintptr_t sp = (uintptr_t)tcb->sp;
 
     /* -------------------------
      * 1. Overflow detection
      * ------------------------- */
-    if (sp < base || sp > end)
+    if (tcb->stack_base[0] != NXT_STACK_GUARD ||
+        sp < base + sizeof(uint32_t) || sp > end)
     {
         return NXT_KERNEL_TASK_STACK_OVERFLOW;
     }
@@ -111,13 +133,17 @@ uint32_t nxt_stack_get_usage(const nxt_tcb_t *tcb)
 /* =========================================================
  * STACK PATTERN VALIDATION (DEBUG ONLY)
  * ========================================================= */
-/* Require the complete buffer to remain untouched, including context words. */
+/* Check the guard and untouched fill words below the active stack region. */
 bool nxt_stack_validate_pattern(const nxt_tcb_t *tcb)
 {
-    if (!tcb || !tcb->stack_base)
+    if (!tcb || !tcb->stack_base || tcb->stack_size == 0U)
         return false;
 
-    for (uint32_t i = 0; i < tcb->stack_size; i++)
+    if (tcb->stack_base[0] != NXT_STACK_GUARD) {
+        return false;
+    }
+
+    for (uint32_t i = 1U; i < tcb->stack_size; i++)
     {
         if (tcb->stack_base[i] != NXT_STACK_PATTERN)
         {

@@ -30,6 +30,8 @@
 #include "nxt_config.h"
 #include "nxt_object.h"
 #include "nxt_stack.h"
+#include "nxt_kernel.h"
+#include "nxt_panic.h"
 #include "nxt_api_section.h"
 #include "nxt_port.h"
 #include <stdint.h>
@@ -72,14 +74,19 @@ nxt_kernel_status_t __nxt_internal_task_create(
     if (priority >= NXT_CONFIG_MAX_PRIORITY)
         return NXT_KERNEL_INVALID_PARAM;
 
+    uint32_t irq_state = nxt_kernel_enter_critical();
+    if (tcb == nxt_scheduler_get_current() ||
+        nxt_object_is_registered(&tcb->obj_header)) {
+        nxt_kernel_exit_critical(irq_state);
+        return NXT_KERNEL_TASK_ALREADY_EXISTS;
+    }
+
     /* Clearing also initializes intrusive nodes and optional scheduling fields. */
     memset(tcb, 0, sizeof(nxt_tcb_t));
 
     nxt_timeout_object_init(&tcb->timeout);
     tcb->wait_object = NULL;
     tcb->wait_result = NXT_KERNEL_OK;
-
-    uint32_t *stack_top = stack_mem + stack_size_words;
 
     /* Initialize common kernel object header */
     status = nxt_object_init(
@@ -91,6 +98,7 @@ nxt_kernel_status_t __nxt_internal_task_create(
     );
     
     if (status != NXT_KERNEL_OK){
+        nxt_kernel_exit_critical(irq_state);
         return status;
     }
 
@@ -133,32 +141,24 @@ nxt_kernel_status_t __nxt_internal_task_create(
     );
 
     /* Validate the initial processor context. */
-    if (tcb->sp == NULL)
+    if (tcb->sp == NULL) {
+        nxt_kernel_exit_critical(irq_state);
         return NXT_KERNEL_INVALID_PARAM;
-
-    tcb->state = NXT_TASK_SUSPENDED;
-
-    status = nxt_scheduler_add_task(tcb);
-    if (status != NXT_KERNEL_OK)
-        return status;
-
-    /* Register task in global object registry. */
-    status = nxt_object_register(&tcb->obj_header);
-    if (status != NXT_KERNEL_OK)
-    {
-        /*
-         * TODO:
-         *
-         * Remove the task from the scheduler here if the scheduler
-         * provides a corresponding remove operation.
-         */
-        return status;
     }
 
-    /* Task is now fully created and ready. */
-    tcb->state = NXT_TASK_READY;
+    /* Publish a registered task to the scheduler only after setup succeeds. */
+    status = nxt_object_register(&tcb->obj_header);
+    if (status == NXT_KERNEL_OK) {
+        status = nxt_scheduler_add_task(tcb);
+        if (status != NXT_KERNEL_OK) {
+            (void)nxt_object_destroy(&tcb->obj_header);
+        } else if (nxt_scheduler_get_current() != NULL) {
+            nxt_scheduler_schedule();
+        }
+    }
 
-    return NXT_KERNEL_OK;
+    nxt_kernel_exit_critical(irq_state);
+    return status;
 }
 
 /**
@@ -175,9 +175,14 @@ void __nxt_internal_task_exit(void)
 {
     nxt_tcb_t *current = nxt_scheduler_get_current();
 
-    if (current != NULL) {
-        nxt_scheduler_delete_task(current);
+    uint32_t irq_state = nxt_kernel_enter_critical();
+    if (current == NULL || current->mutexes_held != 0U) {
+        NXT_KERNEL_PANIC(NXT_PANIC_SCHEDULER_ERROR, "Invalid task exit");
     }
+
+    nxt_scheduler_delete_task(current);
+    (void)nxt_object_destroy(&current->obj_header);
+    nxt_kernel_exit_critical(irq_state);
 
     /*
      * The scheduler must switch away from this terminated task.

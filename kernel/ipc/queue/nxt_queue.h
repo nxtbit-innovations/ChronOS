@@ -20,9 +20,9 @@
  * remain valid until the queue is destroyed and no caller can access it.
  *
  * @warning
- * Queue operations contain no critical section or locking. Callers must
- * serialize all access, including information and statistics queries; the API
- * is not safe for concurrent task or interrupt use without external protection.
+ * Data operations and destruction use a kernel critical section. Callers
+ * serialize creation and access to the returned statistics pointer. Item
+ * copies contribute to the interrupt-masked duration.
  *
  * @copyright
  * Copyright (c) 2026 NxtCore-SRT.

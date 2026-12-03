@@ -41,18 +41,57 @@
 /** @brief EXC_RETURN floating-point stacking bit; currently unused. */
 #define NXT_EXC_RETURN_FPU_STACKED      (1UL << 4)
 
-/** @brief Example user-RAM lower bound; currently not enforced. */
-#define USER_RAM_START 0x20000000
-/** @brief Example user-RAM upper bound; currently not enforced. */
-#define USER_RAM_END   0x2001FFFF
+/**
+ * @brief Check that a range is inside the current task stack or bootstrap RAM.
+ *
+ * Runtime requests must reside on the caller's own stack so kernel writes to
+ * deferred syscall results cannot target another task or kernel object.
+ */
+bool nxt_syscall_stack_contains(const void *address, uint32_t size)
+{
+    nxt_tcb_t *current_tcb = nxt_scheduler_get_current();
+    uintptr_t range_start = (uintptr_t)address;
+    uintptr_t range_end;
+
+    if (address == NULL || size == 0U ||
+        (range_start & (sizeof(uint32_t) - 1U)) != 0U ||
+        size > UINTPTR_MAX - range_start) {
+        return false;
+    }
+
+    range_end = range_start + size;
+
+    if (current_tcb == NULL) {
+        if (nxt_kernel_get_state() == NXT_KERNEL_RUNNING) {
+            return false;
+        }
+
+        return nxt_port_memory_is_valid(address, size, true);
+    }
+
+    if (current_tcb->stack_base == NULL || current_tcb->stack_size == 0U) {
+        return false;
+    }
+
+    uintptr_t stack_start = (uintptr_t)current_tcb->stack_base;
+    if (current_tcb->stack_size >
+        (UINTPTR_MAX - stack_start) / sizeof(uint32_t)) {
+        return false;
+    }
+
+    uintptr_t stack_end =
+        stack_start + ((uintptr_t)current_tcb->stack_size * sizeof(uint32_t));
+
+    return range_start >= stack_start && range_end <= stack_end;
+}
 
 /**
- * @brief Apply the component's basic pointer-shape check.
+ * @brief Check a pointer range against the configured platform memory map.
  * @param[in] ptr Pointer to inspect.
  * @param[in] size memory size.
  * @param[in] write_access write access flag.
- * @retval true Pointer is non-NULL and four-byte aligned.
- * @retval false Pointer is NULL or misaligned.
+ * @retval true The full range is in a readable or writable mapped region.
+ * @retval false The pointer is null, overflows, or lies outside mapped memory.
  * @warning This does not establish address accessibility or object extent.
  */
 static bool nxt_syscall_pointer_is_valid(
@@ -60,29 +99,33 @@ static bool nxt_syscall_pointer_is_valid(
         uint32_t size,
         bool write_access)
 {
-#if 0
-    return nxt_port_memory_is_valid(ptr, size, write_access);
-#else
-    return true; /* For testing purposes, always return true */
-#endif
+    return ptr != NULL && size != 0U &&
+           size <= UINTPTR_MAX - (uintptr_t)ptr &&
+           nxt_port_memory_is_valid(ptr, size, write_access);
 }
 
 /**
  * @brief Check common object identity fields for an expected type.
  * @param[in] ptr Candidate object whose first member is nxt_object_header_t.
  * @param[in] object_type Required nxt_object_type_t numeric value.
+ * @param[in] write_access Whether the object will be modified.
  * @retval true Magic and type match and the deleted flag is clear.
  * @retval false Pointer shape or object identity validation failed.
- * @warning Header fields are dereferenced after alignment checking only.
+ * @warning The object header is read only after the full range is validated.
  */
-static bool nxt_syscall_object_is_valid_for_type(const void *ptr, uint32_t object_type)
+static bool nxt_syscall_object_is_valid_for_type(
+    const void *ptr,
+    uint32_t object_type,
+    uint32_t object_size,
+    bool write_access)
 {
     const nxt_object_header_t *obj;
 
-        if (!nxt_syscall_pointer_is_valid(
+    if ((uintptr_t)ptr % _Alignof(nxt_object_header_t) != 0U ||
+        !nxt_syscall_pointer_is_valid(
             ptr,
-            sizeof(nxt_object_header_t),
-            false)) {
+            object_size,
+            write_access)) {
         return false;
     }
 
@@ -108,10 +151,10 @@ static bool nxt_syscall_object_is_valid_for_type(const void *ptr, uint32_t objec
  * @param[in] req ABI-valid request to inspect.
  * @retval true Implemented access checks permit the request.
  * @retval false A required pointer/object check or ownership check failed.
- * @note Non-kernel tasks may access an object they own or whose owner is NULL.
+ * @note Non-kernel tasks must own each object or receive an explicit shared
+ *       access grant.
  * Services without a switch case receive no object-access validation.
- * @warning Mutex and event-flags create requests are required to reference an
- * already-valid typed object, despite their handlers being initializers.
+ * @note Create requests validate writable storage before initialization.
  */
 static bool nxt_syscall_security_check_object_access(const nxt_syscall_req_t *req)
 {
@@ -129,8 +172,10 @@ static bool nxt_syscall_security_check_object_access(const nxt_syscall_req_t *re
         {
             const nxt_task_create_params_t *params =
                 (const nxt_task_create_params_t *)req->args.a;
+            uintptr_t entry_address;
 
-                if (!nxt_syscall_pointer_is_valid(
+            if ((uintptr_t)params % _Alignof(nxt_task_create_params_t) != 0U ||
+                !nxt_syscall_pointer_is_valid(
                     params,
                     sizeof(nxt_task_create_params_t),
                     false)) {
@@ -138,7 +183,16 @@ static bool nxt_syscall_security_check_object_access(const nxt_syscall_req_t *re
             }
 
             if (params->tcb == NULL || params->entry == NULL ||
-                params->stack == NULL || params->stack_size_words == 0U) {
+                params->stack == NULL || params->stack_size_words == 0U ||
+                (uintptr_t)params->tcb % _Alignof(nxt_tcb_t) != 0U ||
+                (uintptr_t)params->stack % sizeof(uint32_t) != 0U) {
+                return false;
+            }
+
+            entry_address = (uintptr_t)params->entry & ~(uintptr_t)1U;
+            if (!nxt_port_code_is_valid(
+                    (const void *)entry_address,
+                    sizeof(uint16_t))) {
                 return false;
             }
 
@@ -161,6 +215,14 @@ static bool nxt_syscall_security_check_object_access(const nxt_syscall_req_t *re
                 return false;
             }
 
+            if (params->name != NULL &&
+                !nxt_syscall_pointer_is_valid(
+                    params->name,
+                    NXT_OBJECT_NAME_MAX_LEN,
+                    false)) {
+                return false;
+            }
+
             return true;
         }
 
@@ -170,10 +232,11 @@ static bool nxt_syscall_security_check_object_access(const nxt_syscall_req_t *re
         {
             const nxt_tcb_t *task = (const nxt_tcb_t *)req->args.a;
 
-            if (!nxt_syscall_pointer_is_valid(
+            if ((uintptr_t)task % _Alignof(nxt_tcb_t) != 0U ||
+                !nxt_syscall_pointer_is_valid(
                     task,
                     sizeof(nxt_tcb_t),
-                    false) ||
+                    true) ||
                 nxt_object_is_valid(
                     &task->obj_header,
                     NXT_OBJECT_TASK) != NXT_KERNEL_OK) {
@@ -183,8 +246,7 @@ static bool nxt_syscall_security_check_object_access(const nxt_syscall_req_t *re
             if ((current_tcb != NULL) &&
                 (current_tcb->obj_header.privilege != NXT_PRIV_KERNEL))
             {
-                if (!nxt_object_is_owned_by(&task->obj_header, current_tcb) &&
-                    task->obj_header.owner != NULL) {
+                if (!nxt_object_is_owned_by(&task->obj_header, current_tcb)) {
                     return false;
                 }
             }
@@ -193,26 +255,55 @@ static bool nxt_syscall_security_check_object_access(const nxt_syscall_req_t *re
 
         case NXT_SYSCALL_MUTEX_LOCK:
         case NXT_SYSCALL_MUTEX_UNLOCK:
-            if (!nxt_syscall_object_is_valid_for_type((void *)req->args.a, NXT_OBJECT_MUTEX)) {
+            if (!nxt_syscall_object_is_valid_for_type(
+                    (void *)req->args.a,
+                    NXT_OBJECT_MUTEX,
+                    sizeof(nxt_mutex_t),
+                    true)) {
                 return false;
             }
             if ((current_tcb != NULL) &&
                 (current_tcb->obj_header.privilege != NXT_PRIV_KERNEL))
             {
                 const nxt_mutex_t *mutex = (const nxt_mutex_t *)req->args.a;
-                if (!nxt_object_is_owned_by(&mutex->obj_header, current_tcb) &&
-                    mutex->obj_header.owner != NULL) {
+                if (!nxt_object_is_owned_by(&mutex->obj_header, current_tcb)) {
                     return false;
                 }
             }
             return true;
 
         case NXT_SYSCALL_MUTEX_CREATE:
+            return (uintptr_t)req->args.a % _Alignof(nxt_mutex_t) == 0U &&
+                   nxt_syscall_pointer_is_valid(
+                       (void *)req->args.a, sizeof(nxt_mutex_t), true);
+
         case NXT_SYSCALL_TIMER_CREATE:
-            return nxt_syscall_pointer_is_valid(
-                (void *)req->args.a,
-                sizeof(nxt_timer_t),
-                true);
+        {
+            const nxt_timer_create_params_t *params =
+                (const nxt_timer_create_params_t *)req->args.a;
+            uintptr_t callback_address;
+
+            if ((uintptr_t)params % _Alignof(nxt_timer_create_params_t) != 0U ||
+                !nxt_syscall_pointer_is_valid(
+                    params,
+                    sizeof(nxt_timer_create_params_t),
+                    false) ||
+                params->timer == NULL ||
+                params->callback == NULL ||
+                !nxt_syscall_pointer_is_valid(
+                    params->timer,
+                    sizeof(nxt_timer_t),
+                    true) ||
+                (uintptr_t)params->timer % _Alignof(nxt_timer_t) != 0U) {
+                return false;
+            }
+
+            callback_address =
+                (uintptr_t)params->callback & ~(uintptr_t)1U;
+            return nxt_port_code_is_valid(
+                (const void *)callback_address,
+                sizeof(uint16_t));
+        }
 
         case NXT_SYSCALL_TIMER_DELETE:
         case NXT_SYSCALL_TIMER_START:
@@ -221,34 +312,45 @@ static bool nxt_syscall_security_check_object_access(const nxt_syscall_req_t *re
         case NXT_SYSCALL_TIMER_CHANGE_PERIOD:
         case NXT_SYSCALL_TIMER_GET_STATUS:
         case NXT_SYSCALL_TIMER_GET_REMAINING:
-            if (!nxt_syscall_object_is_valid_for_type((void *)req->args.a, NXT_OBJECT_TIMER)) {
+            if (!nxt_syscall_object_is_valid_for_type(
+                    (void *)req->args.a,
+                    NXT_OBJECT_TIMER,
+                    sizeof(nxt_timer_t),
+                    true)) {
                 return false;
             }
             if ((current_tcb != NULL) &&
                 (current_tcb->obj_header.privilege != NXT_PRIV_KERNEL))
             {
                 const nxt_timer_t *timer = (const nxt_timer_t *)req->args.a;
-                if (!nxt_object_is_owned_by(&timer->obj_header, current_tcb) &&
-                    timer->obj_header.owner != NULL) {
+                if (!nxt_object_is_owned_by(&timer->obj_header, current_tcb)) {
                     return false;
                 }
             }
             return true;
 
         case NXT_SYSCALL_EVENT_FLAGS_CREATE:
+            return (uintptr_t)req->args.a % _Alignof(nxt_event_flags_t) == 0U &&
+                   nxt_syscall_pointer_is_valid(
+                       (void *)req->args.a, sizeof(nxt_event_flags_t), true);
+
+        case NXT_SYSCALL_EVENT_FLAGS_DELETE:
         case NXT_SYSCALL_EVENT_FLAGS_SET:
         case NXT_SYSCALL_EVENT_FLAGS_CLEAR:
         case NXT_SYSCALL_EVENT_FLAGS_WAIT:
         case NXT_SYSCALL_EVENT_FLAGS_GET:
-            if (!nxt_syscall_object_is_valid_for_type((void *)req->args.a, NXT_OBJECT_EVENT_FLAGS)) {
+            if (!nxt_syscall_object_is_valid_for_type(
+                    (void *)req->args.a,
+                    NXT_OBJECT_EVENT_FLAGS,
+                    sizeof(nxt_event_flags_t),
+                    true)) {
                 return false;
             }
             if ((current_tcb != NULL) &&
                 (current_tcb->obj_header.privilege != NXT_PRIV_KERNEL))
             {
                 const nxt_event_flags_t *event = (const nxt_event_flags_t *)req->args.a;
-                if (!nxt_object_is_owned_by(&event->obj_header, current_tcb) &&
-                    event->obj_header.owner != NULL) {
+                if (!nxt_object_is_owned_by(&event->obj_header, current_tcb)) {
                     return false;
                 }
             }
@@ -387,7 +489,15 @@ nxt_kernel_status_t nxt_syscall_validate(
   const nxt_syscall_entry_t* sys_entry,
         uint32_t exec_return)
 {
-    if(req == NULL || sys_entry == NULL) {
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+    if (!nxt_syscall_stack_contains(req, sizeof(*req))) {
+        return NXT_KERNEL_INVALID_PTR;
+    }
+
+    if (sys_entry == NULL) {
         return NXT_KERNEL_NULL_PTR;
     }
 

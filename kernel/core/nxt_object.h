@@ -15,8 +15,8 @@
  * not allocate or copy it.
  *
  * @note
- * A NULL owner represents an unrestricted object: nxt_object_is_owned_by()
- * returns true for every queried owner in that state.
+ * A NULL owner is kernel-only unless trusted setup explicitly sets the shared
+ * flag.
  *
  * @warning
  * Registry and ID-counter operations contain no critical section or duplicate
@@ -92,6 +92,7 @@ typedef enum
     NXT_OBJECT_FLAG_DYNAMIC    = (1u << 1), /**< Dynamically owned storage. */
     NXT_OBJECT_FLAG_KERNEL     = (1u << 2), /**< Kernel-owned object. */
     NXT_OBJECT_FLAG_DELETED    = (1u << 3), /**< Object has been destroyed. */
+    NXT_OBJECT_FLAG_SHARED     = (1u << 4), /**< Explicitly shared across tasks. */
 
 } nxt_object_flags_t;
 
@@ -127,6 +128,9 @@ typedef struct
  *          links and allows IDs to be reused.
  */
 void nxt_object_system_init(void);
+
+/** @brief Check registry membership without reading caller-provided storage. */
+bool nxt_object_is_registered(const nxt_object_header_t *object);
 
 /* ============================================================================
  * OBJECT LIFECYCLE
@@ -233,7 +237,7 @@ nxt_kernel_status_t nxt_object_get_id(
 /**
  * @brief Stores an owning task or context pointer without validation.
  * @param[in,out] object Object header to update.
- * @param[in] owner Owner identity, or NULL to make ownership unrestricted.
+ * @param[in] owner Owner identity, or NULL to reserve the object for kernel use.
  * @retval NXT_KERNEL_OK Owner stored.
  * @retval NXT_KERNEL_NULL_PTR @p object is NULL.
  */
@@ -242,11 +246,20 @@ nxt_kernel_status_t nxt_object_set_owner(
     void *owner);
 
 /**
- * @brief Tests an owner pointer against the object's ownership policy.
+ * @brief Explicitly grant all non-kernel tasks access to an object.
+ * @param[in,out] object Object header to mark shared.
+ * @retval NXT_KERNEL_OK Sharing enabled.
+ * @retval NXT_KERNEL_NULL_PTR @p object is NULL.
+ * @warning Only trusted setup code should change sharing policy.
+ */
+nxt_kernel_status_t nxt_object_set_shared(nxt_object_header_t *object);
+
+/**
+ * @brief Tests whether a task owns the object or the object is shared.
  * @param[in] object Object header to query.
  * @param[in] owner Candidate owner identity, which may be NULL.
- * @retval true The object has no owner or the pointers match.
- * @retval false @p object is NULL, or a non-NULL owner does not match.
+ * @retval true The owner matches or the object has explicit shared access.
+ * @retval false Either pointer is NULL or the owners differ.
  */
 bool nxt_object_is_owned_by(
     const nxt_object_header_t *object,

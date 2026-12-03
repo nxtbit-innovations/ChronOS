@@ -1,0 +1,35 @@
+id: event_flags.wait_set_timeout
+
+version: 1
+
+firmware:
+  target: test_event_flags_wait_set_timeout
+
+trace:
+  required: true
+
+scenarios:
+  - check: event_count
+    event: EVENT_FLAGS_SET
+    minimum: 3
+
+  - check: event_count
+    event: EVENT_FLAGS_WAIT
+    minimum: 2
+
+  - check: event_count
+    event: EVENT_FLAGS_WAKE
+    minimum: 1
+
+  - check: event_count
+    event: EVENT_FLAGS_TIMEOUT
+    minimum: 1
+
+  - check: event_count
+    event: EVENT_FLAGS_GET
+    minimum: 2
+
+  - check: event_parameters
+    event: USER
+    param0: 0x1101
+    param1: 0x3F

@@ -173,6 +173,20 @@ nxt_kernel_status_t nxt_object_set_name(
  * FIND OBJECT
  * ============================================================================
  */
+/* Compare node addresses without reading a potentially uninitialized header. */
+bool nxt_object_is_registered(const nxt_object_header_t *object)
+{
+    for (const nxt_list_node_t *node = g_object_list.head;
+         node != NULL;
+         node = node->next) {
+        if (node == &object->registry_node) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 /* Perform a linear registry scan for the first matching ID. */
 nxt_object_header_t *nxt_object_find(uint32_t id)
 {
@@ -293,7 +307,7 @@ nxt_kernel_status_t nxt_object_get_id(
  * SET OWNER
  * ============================================================================
  */
-/* Store owner identity directly; NULL denotes unrestricted ownership. */
+/* Store owner identity directly; NULL reserves the object for kernel use. */
 nxt_kernel_status_t nxt_object_set_owner(
     nxt_object_header_t *object,
     void *owner)
@@ -302,6 +316,17 @@ nxt_kernel_status_t nxt_object_set_owner(
         return NXT_KERNEL_NULL_PTR;
 
     object->owner = owner;
+    object->flags &= (uint16_t)~NXT_OBJECT_FLAG_SHARED;
+    return NXT_KERNEL_OK;
+}
+
+/* Explicitly make an object accessible to every non-kernel task. */
+nxt_kernel_status_t nxt_object_set_shared(nxt_object_header_t *object)
+{
+    if (object == NULL)
+        return NXT_KERNEL_NULL_PTR;
+
+    object->flags |= NXT_OBJECT_FLAG_SHARED;
     return NXT_KERNEL_OK;
 }
 
@@ -309,21 +334,16 @@ nxt_kernel_status_t nxt_object_set_owner(
  * IS OWNED BY
  * ============================================================================
  */
-/* Treat unowned objects as accessible to every candidate owner. */
+/* Require an exact owner match or an explicit shared-access grant. */
 bool nxt_object_is_owned_by(
     const nxt_object_header_t *object,
     const void *owner)
 {
-    if (object == NULL)
+    if (object == NULL || owner == NULL)
         return false;
 
-    if (object->owner == NULL)
-        return true;
-
-    if (owner == NULL)
-        return false;
-
-    return object->owner == owner;
+    return (object->flags & NXT_OBJECT_FLAG_SHARED) != 0U ||
+           (object->owner != NULL && object->owner == owner);
 }
 
 /* ============================================================================

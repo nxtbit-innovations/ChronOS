@@ -15,9 +15,7 @@
  * is present. Timeout callbacks execute from timeout tick processing.
  *
  * @warning
- * Successful handoff removes timeout tracking unconditionally, including for
- * WAIT_FOREVER requests that never inserted a timeout node. Recursive-count
- * overflow and object deletion are not handled.
+ * A mutex must outlive its owner and any tasks waiting for it.
  *
  * @copyright
  * Copyright (c) 2026 NxtCore-SRT.
@@ -176,6 +174,7 @@ static void nxt_mutex_timeout_cb(nxt_timeout_t *timeout)
 
     /* Make task ready */
     nxt_scheduler_ready_task(tcb);
+    nxt_scheduler_schedule();
 }
 
 /*=============================================================================
@@ -202,6 +201,14 @@ nxt_kernel_status_t __nxt_internal_mutex_init(nxt_mutex_t *mutex)
         return status;
     }
 
+    nxt_tcb_t *creator = nxt_scheduler_get_current();
+    if (creator != NULL) {
+        status = nxt_object_set_owner(&mutex->obj_header, creator);
+        if (status != NXT_KERNEL_OK) {
+            return status;
+        }
+    }
+
     /* Initialize mutex state */
     mutex->state      = NXT_MUTEX_UNLOCKED;
     mutex->owner      = NULL;
@@ -218,6 +225,13 @@ nxt_kernel_status_t __nxt_internal_mutex_init(nxt_mutex_t *mutex)
     if (status != NXT_KERNEL_OK) {
         return status;
     }
+
+    NXTRACE_EVENT(
+        NXT_TRACE_EVENT_MUTEX_CREATE,
+        &mutex->obj_header,
+        0U,
+        0U
+    );
     
     return NXT_KERNEL_OK;
 }
@@ -245,9 +259,17 @@ nxt_kernel_status_t __nxt_internal_mutex_lock(nxt_mutex_t *mutex, uint32_t timeo
     /* Mutex is available */
     if (mutex->owner == NULL) {
         mutex->owner = current;
+        current->mutexes_held++;
         mutex->state = NXT_MUTEX_LOCKED;
         mutex->lock_count = 1;
         current->wait_state = NXT_WAIT_STATE_IDLE;
+
+        NXTRACE_EVENT(
+            NXT_TRACE_EVENT_MUTEX_LOCK,
+            &mutex->obj_header,
+            current->obj_header.id,
+            mutex->lock_count
+        );
 
         nxt_kernel_exit_critical(status);
         return NXT_KERNEL_OK;
@@ -255,8 +277,20 @@ nxt_kernel_status_t __nxt_internal_mutex_lock(nxt_mutex_t *mutex, uint32_t timeo
 
     /* Recursive locking */
     if (mutex->owner == current) {
+        if (mutex->lock_count == UINT32_MAX) {
+            nxt_kernel_exit_critical(status);
+            return NXT_KERNEL_ERR;
+        }
         mutex->lock_count++;
         current->wait_state = NXT_WAIT_STATE_IDLE;
+
+        NXTRACE_EVENT(
+            NXT_TRACE_EVENT_MUTEX_LOCK,
+            &mutex->obj_header,
+            current->obj_header.id,
+            mutex->lock_count
+        );
+
         nxt_kernel_exit_critical(status);
         return NXT_KERNEL_OK;
     }
@@ -271,6 +305,11 @@ nxt_kernel_status_t __nxt_internal_mutex_lock(nxt_mutex_t *mutex, uint32_t timeo
     }
 
     /* Prepare waiting state */
+    if (timeout != NXT_WAIT_FOREVER && timeout > INT32_MAX) {
+        nxt_kernel_exit_critical(status);
+        return NXT_KERNEL_INVALID_PARAM;
+    }
+
     current->wait_object       = mutex;
     current->wait_state        = NXT_WAIT_STATE_MUTEX_WAITING;
     current->wait_result       = NXT_KERNEL_SYSBLOCK;
@@ -283,6 +322,13 @@ nxt_kernel_status_t __nxt_internal_mutex_lock(nxt_mutex_t *mutex, uint32_t timeo
             &mutex->wait_list,
             &current->wait_node);
 
+    NXTRACE_EVENT(
+        NXT_TRACE_EVENT_MUTEX_WAIT,
+        &mutex->obj_header,
+        current->obj_header.id,
+        timeout
+    );
+
     /* Setup timeout */
     if(timeout != NXT_WAIT_FOREVER) {
         nxt_timeout_insert(
@@ -291,10 +337,9 @@ nxt_kernel_status_t __nxt_internal_mutex_lock(nxt_mutex_t *mutex, uint32_t timeo
         );
     }
     
-    nxt_kernel_exit_critical(status);
-
-    /* Block current task */
+    /* Move to BLOCKED before releasing the wait-list protection. */
     nxt_scheduler_block_current();
+    nxt_kernel_exit_critical(status);
 
     return current->wait_result;
 }
@@ -329,9 +374,19 @@ nxt_kernel_status_t __nxt_internal_mutex_unlock(nxt_mutex_t *mutex) {
     /* Recursive unlock */
     if (mutex->lock_count > 1) {
         mutex->lock_count--;
+
+        NXTRACE_EVENT(
+            NXT_TRACE_EVENT_MUTEX_UNLOCK,
+            &mutex->obj_header,
+            current->obj_header.id,
+            mutex->lock_count
+        );
+
         nxt_kernel_exit_critical(irq_state);
         return NXT_KERNEL_OK;
     }
+
+    current->mutexes_held--;
 
     /* Wake waiting task: direct ownership transfer */
     if (!nxt_list_is_empty(&mutex->wait_list)) {
@@ -351,8 +406,23 @@ nxt_kernel_status_t __nxt_internal_mutex_unlock(nxt_mutex_t *mutex) {
 
         /* Direct transfer ownership */
         mutex->owner = next;
+        next->mutexes_held++;
         mutex->lock_count = 1;
         mutex->state = NXT_MUTEX_LOCKED;
+
+        NXTRACE_EVENT(
+            NXT_TRACE_EVENT_MUTEX_UNLOCK,
+            &mutex->obj_header,
+            current->obj_header.id,
+            0U
+        );
+
+        NXTRACE_EVENT(
+            NXT_TRACE_EVENT_MUTEX_LOCK,
+            &mutex->obj_header,
+            next->obj_header.id,
+            mutex->lock_count
+        );
 
         /* Wake task */
         next->wait_result = NXT_KERNEL_OK;
@@ -372,6 +442,13 @@ nxt_kernel_status_t __nxt_internal_mutex_unlock(nxt_mutex_t *mutex) {
     mutex->owner = NULL;
     mutex->lock_count = 0;
     mutex->state = NXT_MUTEX_UNLOCKED;
+
+    NXTRACE_EVENT(
+        NXT_TRACE_EVENT_MUTEX_UNLOCK,
+        &mutex->obj_header,
+        current->obj_header.id,
+        0U
+    );
 
     nxt_kernel_exit_critical(irq_state);
 

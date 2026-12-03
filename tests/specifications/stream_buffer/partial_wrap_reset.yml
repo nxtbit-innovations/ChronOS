@@ -1,0 +1,31 @@
+id: stream_buffer.partial_wrap_reset
+
+version: 1
+
+firmware:
+  target: test_stream_buffer_partial_wrap_reset
+
+trace:
+  required: true
+
+scenarios:
+  - check: event_count
+    event: STREAM_BUFFER_INIT
+    minimum: 1
+
+  - check: event_count
+    event: STREAM_BUFFER_SEND
+    minimum: 2
+
+  - check: event_count
+    event: STREAM_BUFFER_RECEIVE
+    minimum: 2
+
+  - check: event_count
+    event: STREAM_BUFFER_RESET
+    minimum: 1
+
+  - check: event_parameters
+    event: USER
+    param0: 0x1107
+    param1: 0x1F

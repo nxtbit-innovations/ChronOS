@@ -34,9 +34,8 @@
  *
  * @warning
  * External synchronization is required for concurrent task or interrupt use.
- * The repository defines nxt_object_header_t but not the nxt_object_t member
- * type used by nxt_stream_buffer_t, so integration requires a compatible type
- * definition outside this component.
+ * The embedded object header is initialized for trace identification but is
+ * not registered with the kernel object registry.
  *
  * @copyright
  * Copyright (c) 2026 NxtCore-SRT.
@@ -122,7 +121,7 @@ typedef enum
  */
 typedef struct
 {
-    nxt_object_t object; /**< Zeroed placeholder for common object metadata. */
+    nxt_object_header_t object; /**< Trace metadata; not registered with the object registry. */
 
     uint8_t *buffer; /**< Caller-owned backing storage. */
 
@@ -148,12 +147,11 @@ typedef struct
  * @param[in]  storage      Caller-provided writable byte storage.
  * @param[in]  storage_size Nonzero storage capacity in bytes.
  *
- * @retval NXT_STREAM_BUFFER_OK Object was zeroed and initialized empty.
+ * @retval NXT_STREAM_BUFFER_OK Stream was initialized empty with trace metadata.
  * @retval NXT_STREAM_BUFFER_INVALID A pointer is NULL or size is zero.
  *
- * @note The complete control block, including object metadata, is cleared. No
- * generic object initialization or registration occurs and storage bytes are
- * not erased.
+ * @note Object metadata is initialized but not registered; backing storage
+ * bytes are not erased.
  * @pre @p storage must remain valid for the entire stream-buffer lifetime.
  */
 nxt_stream_buffer_status_t
@@ -173,7 +171,7 @@ nxt_stream_buffer_init(
  *
  * @retval NXT_STREAM_BUFFER_OK Indices and count were reset to zero.
  * @retval NXT_STREAM_BUFFER_INVALID Basic pointer/capacity validation failed.
- * @note Backing storage bytes and object-placeholder bytes are not modified.
+ * @note Backing storage bytes and object metadata are not modified.
  */
 nxt_stream_buffer_status_t
 nxt_stream_buffer_reset(

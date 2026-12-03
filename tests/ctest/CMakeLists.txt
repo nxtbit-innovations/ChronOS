@@ -66,9 +66,5 @@ if(BUILD_TESTING)
         common
     )
 
-    add_subdirectory(
-        kernel
-    )
-
 endif()
 

@@ -15,8 +15,8 @@
  *
  * @warning
  * Designated indices must remain synchronized with nxt_syscall_id_t. Every
- * current entry declares USER privilege; permissions provide the effective
- * per-service runtime capability gate.
+ * user-callable entries declare USER privilege; timer creation is kernel-only
+ * because expiry callbacks run in privileged tick context.
  *
  * @copyright
  * Copyright (c) 2026 NxtCore-SRT.
@@ -79,7 +79,7 @@ static const nxt_syscall_entry_t syscall_table[NXT_SYSCALL_MAX] =
     },
     [NXT_SYSCALL_GET_TICK] = { 
         .id = NXT_SYSCALL_GET_TICK,
-        .handler =  nxt_kernel_default,
+        .handler = nxt_kernel_read_tick,
         .privilege = NXT_PRIV_USER,
         .permissions = NXT_PERM_NONE,
         .arg_count = 0,
@@ -146,11 +146,10 @@ static const nxt_syscall_entry_t syscall_table[NXT_SYSCALL_MAX] =
     [NXT_SYSCALL_TIMER_CREATE] = {
         .id = NXT_SYSCALL_TIMER_CREATE,
         .handler = nxt_kernel_timer_create,
-        .privilege = NXT_PRIV_USER,
+        .privilege = NXT_PRIV_KERNEL,
         .permissions = NXT_PERM_TIMER_CREATE,
         .arg_count = 1,
-        .flags = NXT_SYSCALL_FLAG_BOOTSTRAP |
-                 NXT_SYSCALL_FLAG_USER_CALLABLE
+        .flags = NXT_SYSCALL_FLAG_BOOTSTRAP
     },
     [NXT_SYSCALL_TIMER_DELETE] = {
         .id = NXT_SYSCALL_TIMER_DELETE,
@@ -243,6 +242,15 @@ static const nxt_syscall_entry_t syscall_table[NXT_SYSCALL_MAX] =
         .permissions = NXT_PERM_EVENT_FLAGS_WAIT,
         .arg_count = 4,
         .flags = NXT_SYSCALL_FLAG_USER_CALLABLE
+    },
+
+    [NXT_SYSCALL_EVENT_FLAGS_DELETE] = {
+        .id = NXT_SYSCALL_EVENT_FLAGS_DELETE,
+        .handler = nxt_kernel_event_flags_delete,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_EVENT_FLAGS_DELETE,
+        .arg_count = 1,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE,
     },
 
     [NXT_SYSCALL_EVENT_FLAGS_GET] = {

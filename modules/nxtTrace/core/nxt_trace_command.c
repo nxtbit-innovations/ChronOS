@@ -32,6 +32,7 @@
 #include "nxt_channel.h"
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdio.h>
 
 #if CONFIG_NXT_TEST_ENABLE
@@ -165,12 +166,16 @@ nxt_trace_command_handle_test(
 
 #endif
 
-#ifdef NXT_FIRMWARE_TEST_ID
 static bool
 nxt_trace_command_handle_firmware_test(
     const nxt_trace_command_t *command);
 
-#endif
+const char *nxt_firmware_test_id(void) __attribute__((weak));
+
+const char *nxt_firmware_test_id(void)
+{
+    return NULL;
+}
 
 /*
  * ============================================================================
@@ -229,14 +234,11 @@ nxt_trace_command_table[NXT_TRACE_CMD_COUNT] =
         nxt_trace_command_handle_test
     },
 #endif
-#ifdef NXT_FIRMWARE_TEST_ID
-
     [NXT_TRACE_CMD_FIRMWARE_TEST_ID] =
     {
         NXT_TRACE_CMD_FIRMWARE_TEST_ID,
         nxt_trace_command_handle_firmware_test
     },
-#endif
     [NXT_TRACE_CMD_SET_EVENT_MASK] =
     {
         NXT_TRACE_CMD_SET_EVENT_MASK,
@@ -868,15 +870,23 @@ nxt_trace_command_handle_test(
 
 #endif /* NXT_CONFIG_TEST_ENABLE */
 
-#ifdef NXT_FIRMWARE_TEST_ID
 static bool
 nxt_trace_command_handle_firmware_test(
     const nxt_trace_command_t *command
 ){
-    const char *test_id = NXT_FIRMWARE_TEST_ID;
+    const char *test_id = nxt_firmware_test_id();
 
     uint16_t msg_length;
     bool result;
+
+    if (test_id == NULL) {
+        nxt_trace_command_complete(
+            command->sequence,
+            NXT_TRACE_RESULT_ERROR,
+            0U,
+            0U);
+        return false;
+    }
 
     msg_length = (uint16_t)strlen(test_id);
 
@@ -903,8 +913,6 @@ nxt_trace_command_handle_firmware_test(
 
     return result;
 }
-
-#endif /* NXT_FIRMWARE_TEST_ID */
 
 /*==============================================================================
  *                              END OF FILE

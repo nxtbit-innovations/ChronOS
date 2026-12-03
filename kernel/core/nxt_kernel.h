@@ -123,9 +123,10 @@ void nxt_kernel_start(void);
 nxt_kernel_status_t nxt_kernel_task_create(nxt_syscall_req_t *req);
 
 /**
- * @brief Handles task deletion, which is currently unsupported.
- * @param[in,out] req Ignored request pointer.
- * @retval NXT_KERNEL_UNSUPPORTED Always.
+ * @brief Removes a task from scheduling and destroys its object registration.
+ * @param[in,out] req Request containing the target task pointer in args.a.
+ * @retval NXT_KERNEL_INVALID_PARAM @p req is NULL.
+ * @return Validation, state, scheduler, or object-destruction status.
  */
 nxt_kernel_status_t nxt_kernel_task_delete(nxt_syscall_req_t *req);
 
@@ -429,6 +430,9 @@ nxt_kernel_state_t nxt_kernel_get_state(void);
  * @note The read is not enclosed in a critical section.
  */
 uint32_t nxt_kernel_get_tick(void);
+
+/** @brief Copy the current tick into the syscall result. */
+nxt_kernel_status_t nxt_kernel_read_tick(nxt_syscall_req_t *req);
 
 
 #ifdef __cplusplus

@@ -11,12 +11,12 @@
  * routes it through the immutable syscall table, and records immediate results.
  *
  * @note
- * A handler result numerically equal to NXT_SYSCALL_BLOCKED leaves req->ret
+ * A handler result equal to NXT_KERNEL_SYSBLOCK leaves req->ret
  * unchanged for later wakeup completion.
  *
  * @warning
- * The exception frame and stacked PC are trusted without pointer validation.
- * Invalid SVC values and bootstrap invariant failures enter permanent loops.
+ * Invalid exception frames are rejected before the stacked PC or syscall
+ * request is dereferenced.
  *
  * @copyright
  * Copyright (c) 2026 NxtCore-SRT.
@@ -50,7 +50,7 @@ static void nxt_syscall_dispatch(nxt_syscall_req_t *req, uint32_t exec_return)
 {
     nxt_kernel_status_t status;
 
-    if (req == NULL){
+    if (!nxt_syscall_stack_contains(req, sizeof(*req))) {
         return;
     }
     
@@ -79,7 +79,7 @@ static void nxt_syscall_dispatch(nxt_syscall_req_t *req, uint32_t exec_return)
     status = sys_entry->handler(req);
 
     /* Store result in request (ABI contract)  - Immediate completion */
-    if (status != NXT_SYSCALL_BLOCKED) {
+    if (status != NXT_KERNEL_SYSBLOCK) {
         req->ret = status;
     }
 
@@ -111,8 +111,20 @@ static void nxt_syscall_dispatch(nxt_syscall_req_t *req, uint32_t exec_return)
 NXT_SECTION_SYSCALL
 void nxt_svc_handler_c(uint32_t *stack_frame, uint32_t exec_return)
 {
+    if (!nxt_syscall_stack_contains(
+            stack_frame,
+            8U * sizeof(*stack_frame))) {
+        return;
+    }
+
     /* Extract return address (PC) */
     uint32_t ret_pc = stack_frame[6];
+    if (ret_pc < sizeof(uint16_t) ||
+        !nxt_port_code_is_valid(
+            (const void *)(uintptr_t)(ret_pc - sizeof(uint16_t)),
+            sizeof(uint16_t))) {
+        return;
+    }
 
     /* In Thumb encoding, the SVC immediate is the byte two bytes before PC. */
     uint8_t svc_number = ((uint8_t *)ret_pc)[-2];
@@ -139,13 +151,23 @@ void nxt_svc_handler_c(uint32_t *stack_frame, uint32_t exec_return)
             break;
 
         case NXT_SVC_SYSCALL:
-            nxt_syscall_dispatch((nxt_syscall_req_t *)stack_frame[0], exec_return);
+        {
+            nxt_syscall_req_t *req =
+                (nxt_syscall_req_t *)(uintptr_t)stack_frame[0];
+
+            if (!nxt_syscall_stack_contains(req, sizeof(*req))) {
+                stack_frame[0] = NXT_KERNEL_INVALID_PTR;
+                break;
+            }
+
+            nxt_syscall_dispatch(req, exec_return);
 
             // if (((nxt_syscall_req_t *)stack_frame[0])->ret == NXT_KERNEL_SYSBLOCK) {
             //     /* Request a PendSV-based context switch after the SVC returns */
             //     nxt_scheduler_schedule();
             // }
             break;
+        }
 
         default:
             NXT_KERNEL_PANIC(

@@ -84,8 +84,10 @@ typedef enum
  *
  */
 /**
- * @brief User callback invoked when a software timer expires.
+ * @brief Trusted callback invoked when a software timer expires.
  * @param[in] argument Opaque value supplied during timer creation.
+ * @warning Timer creation is kernel-task/bootstrap only because callbacks
+ *          execute synchronously in privileged tick context.
  * @warning Executes synchronously from kernel tick context with interrupts
  * masked. It must not block or perform lengthy processing.
  */

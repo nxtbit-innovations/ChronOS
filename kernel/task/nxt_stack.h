@@ -15,8 +15,9 @@
  * represented as 32-bit addresses for the Cortex-M target.
  *
  * @warning
- * Bounds checks inspect only the saved SP and do not detect writes beyond the
- * stack boundaries. These APIs are not synchronized against context switching.
+ * A bottom-of-stack canary detects some overflows after they occur; it is not
+ * a hardware guard region and cannot prevent adjacent-memory corruption.
+ * These APIs are not synchronized against context switching.
  *
  * @copyright
  * Copyright (c) 2026 NxtCore-SRT.
@@ -38,8 +39,10 @@ extern "C" {
 /* =========================================================
  * STACK PROTECTION PATTERN
  * ========================================================= */
-/** @brief Fill value written to every task-stack word before frame creation. */
+/** @brief Fill value written to unused task-stack words before frame creation. */
 #define NXT_STACK_PATTERN   (0xA5A5A5A5U)
+/** @brief Bottom-of-stack marker checked during each task context switch. */
+#define NXT_STACK_GUARD     (0x4E585447U)
 
 /* =========================================================
  * STACK STATUS
@@ -66,8 +69,8 @@ typedef enum
  * @param[in,out] tcb Task whose saved stack pointer is being switched out.
  * @retval NXT_KERNEL_OK Saved SP is within inclusive configured bounds.
  * @retval NXT_KERNEL_INVALID_PARAM @p tcb is NULL.
- * @retval NXT_KERNEL_TASK_STACK_OVERFLOW Saved SP is below stack_base or above
- * the one-past-end address.
+ * @retval NXT_KERNEL_TASK_STACK_OVERFLOW The canary is corrupt or saved SP is
+ * outside the usable stack range.
  * @note Called by the scheduler during a context switch. A saved SP equal to
  * the one-past-end address is accepted.
  * @warning stack_base is not checked for NULL and stack_size is trusted.
@@ -78,8 +81,9 @@ nxt_kernel_status_t nxt_stack_update_usage(nxt_tcb_t *tcb);
  * @brief Check whether the saved SP is inside configured stack bounds.
  * @param[in] tcb Task to inspect.
  * @retval NXT_KERNEL_OK Saved SP is within inclusive configured bounds.
- * @retval NXT_KERNEL_TASK_STACK_OVERFLOW Saved SP is outside those bounds.
- * @warning @p tcb and tcb->stack_base are dereferenced without NULL checks.
+ * @retval NXT_KERNEL_TASK_STACK_OVERFLOW The canary is corrupt or saved SP is
+ * outside the usable stack range.
+ * @retval NXT_KERNEL_INVALID_PARAM @p tcb or its stack metadata is invalid.
  */
 nxt_kernel_status_t nxt_stack_check_overflow(nxt_tcb_t *tcb);
 
@@ -98,7 +102,7 @@ nxt_kernel_status_t nxt_stack_check_overflow(nxt_tcb_t *tcb);
 uint32_t nxt_stack_get_usage(const nxt_tcb_t *tcb);
 
 /**
- * @brief Fill caller-owned stack storage with NXT_STACK_PATTERN.
+ * @brief Fill caller-owned stack storage and install the bottom canary.
  * @param[out] stack Stack array to fill.
  * @param[in] size_words Number of 32-bit words to write.
  * @warning A nonzero @p size_words requires a valid writable @p stack pointer;
@@ -107,9 +111,9 @@ uint32_t nxt_stack_get_usage(const nxt_tcb_t *tcb);
 void nxt_stack_init_pattern(uint32_t *stack, uint32_t size_words);
 
 /**
- * @brief Check whether every configured stack word retains the fill pattern.
- * @param[in] tcb Task whose entire stack buffer is examined.
- * @retval true Every word equals NXT_STACK_PATTERN.
+ * @brief Check whether the stack canary and unused fill words are intact.
+ * @param[in] tcb Task whose stack buffer is examined.
+ * @retval true The canary is intact and every remaining word retains the fill.
  * @retval false TCB/base is NULL or at least one word differs.
  * @note A normally created task returns false because initial context creation
  * intentionally overwrites pattern words at the top of its stack.

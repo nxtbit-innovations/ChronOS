@@ -103,7 +103,7 @@ static nxt_scheduler_control_t g_scheduler;
  * During PendSV entry this represents the task being switched out. PendSV then
  * replaces it with nxt_next_tcb.
  */
-nxt_tcb_t volatile *nxt_current_tcb = NULL;
+nxt_tcb_t *volatile nxt_current_tcb = NULL;
 
 
 /**
@@ -111,7 +111,7 @@ nxt_tcb_t volatile *nxt_current_tcb = NULL;
  *
  * During a context switch this represents the task being switched in.
  */
-nxt_tcb_t volatile *nxt_next_tcb = NULL;
+nxt_tcb_t *volatile nxt_next_tcb = NULL;
 
 /* ============================================================================
  * Private Function Declarations
@@ -428,19 +428,8 @@ nxt_scheduler_pendsv_commit(void)
             );
         }
 
-        /*
-         * If the outgoing task is still RUNNING, it remains runnable.
-         * Reinsert it using your scheduler's ready-queue API before
-         * marking it READY. Blocked/deleted tasks must not be requeued.
-         */
+        /* A RUNNING task remains linked in its ready queue. */
         if (prev->state == NXT_TASK_RUNNING) {
-            /*
-             * INSERT EXISTING READY-QUEUE REINSERTION HERE.
-             *
-             * The exact function depends on your ready-queue API.
-             * Do not simply set READY if the task must be linked
-             * into a ready queue.
-             */
             prev->state = NXT_TASK_READY;
         }
     }
@@ -995,9 +984,14 @@ nxt_scheduler_ready_task(nxt_tcb_t *task)
         return;
     }
 
-    task->state = NXT_TASK_READY;
+    /* Publish the wait result before the task can resume. */
+    if (task->pending_syscall != NULL) {
+        task->pending_syscall->ret = task->wait_result;
+        task->pending_syscall = NULL;
+    }
 
     nxt_scheduler_ready_insert(task);
+    nxt_scheduler_policy_task_ready(task);
 }
 
 /* ============================================================================
@@ -1263,69 +1257,14 @@ nxt_scheduler_pick_round_robin(void)
 }
 
 /*
- * @brief Select a task using Priority Round-Robin scheduling.
+ * @brief Select the head of the highest-priority ready queue.
  *
- * Scheduling behavior:
- *
- *   1. Select the highest-priority READY queue.
- *   2. Select the task at the head of that queue.
- *   3. At the current priority, select the node after the current task and wrap.
- *
- * This function performs selection only and does not mutate queue ordering.
- * Consequently, any scheduling call can choose an equal-priority successor,
- * even when a time slice did not expire.
- *
- * @return
- *     Selected READY task.
- *
- * @retval NULL
- *     No READY task exists.
+ * Yield and time-slice expiry rotate the queue before requesting a switch.
  */
 nxt_tcb_t *
 nxt_scheduler_pick_priority_rr(void)
 {
-    nxt_tcb_t  *task;
-
-    for (int32_t p = (int32_t)(NXT_MAX_PRIORITY - 1); p >= 0; p--)
-    {
-        nxt_list_t *queue = &g_scheduler.ready_list[p];
-        nxt_list_node_t *head = queue->head;
-
-        if (head == NULL)
-            continue;
-
-        nxt_tcb_t *task =
-            NXT_CONTAINER_OF(
-                head,
-                nxt_tcb_t,
-                ready_node);
-        
-        /*
-         * The highest-priority queue has one task.
-         * Keep running it if it is already current.
-         */
-        if (head->next == NULL || head->next == head) {
-            return task;
-        }
-
-        /*
-         * If the current task is at the head, select its successor.
-         * Otherwise, select the queue head.
-         */
-        if (task == g_scheduler.current_tcb) {
-            nxt_list_node_t *node = head->next;
-
-            if (node == head)
-                return task;
-
-            return NXT_CONTAINER_OF(
-                node, nxt_tcb_t, ready_node);
-        }
-
-        return task;
-    }
-
-    return NULL;
+    return nxt_scheduler_pick_highest_ready();
 }
 
 /*

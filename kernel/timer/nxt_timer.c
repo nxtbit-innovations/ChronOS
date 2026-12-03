@@ -7,18 +7,16 @@
  *
  * @details
  * Implements caller-owned one-shot and periodic timers over embedded timeout
- * objects. Expiry marks a timer stopped, traces it, calls user code, and then
- * reschedules periodic timers relative to the current timeout tick.
+ * objects. Expiry dispatches the callback and reloads periodic timers
+ * relative to the current timeout tick when they remain running.
  *
  * @note
  * Timer operations use nested kernel critical sections through the timeout
  * subsystem. Read-only state queries do not enter critical sections.
  *
  * @warning
- * User callbacks execute synchronously during kernel tick processing. A
- * periodic timer is reinserted after its callback regardless of callback-side
- * stop/delete actions, and timeout tick processing subsequently overwrites the
- * reinserted timeout state with IDLE.
+ * User callbacks execute synchronously during kernel tick processing with
+ * maskable interrupts disabled. Callbacks must be bounded and must not block.
  *
  * @copyright
  * Copyright (c) 2026 NxtCore-SRT.
@@ -30,6 +28,7 @@
 
 #include "nxt_kernel.h"
 #include "nxt_object.h"
+#include "nxt_scheduler.h"
 #include "nxt_timeout.h"
 #include "nxt_api_section.h"
 #include "nxt_trace.h"
@@ -87,8 +86,10 @@ static void nxt_timer_timeout_callback (nxt_timeout_t *timeout ) {
         return;
     }
 
-    /* Mark stopped first */
-    timer->state = NXT_TIMER_STOPPED;
+    /* One-shot timers may be started again from their callback. */
+    if (timer->mode != NXT_TIMER_PERIODIC) {
+        timer->state = NXT_TIMER_STOPPED;
+    }
 
     NXTRACE_EVENT_OBJECT(
         NXT_TRACE_EVENT_TIMER_EXPIRE,
@@ -106,8 +107,10 @@ static void nxt_timer_timeout_callback (nxt_timeout_t *timeout ) {
         timer->callback(timer->argument);
     }
 
-    /* Periodic timer reload */
-    if(timer->mode == NXT_TIMER_PERIODIC) {
+    /* Reload unless the callback stopped, deleted, or rearmed the timer. */
+    if (timer->mode == NXT_TIMER_PERIODIC &&
+        timer->state == NXT_TIMER_RUNNING &&
+        timeout->state == NXT_TIMEOUT_EXPIRED) {
 
         nxt_timeout_insert ( &timer->timeout,
                             timer->period_tick);
@@ -147,7 +150,7 @@ nxt_kernel_status_t __nxt_internal_timer_create (
         return NXT_KERNEL_INVALID_PARAM;
     }
 
-    if(period_tick == 0) {
+    if(period_tick == 0U || period_tick > INT32_MAX) {
         return NXT_KERNEL_INVALID_PARAM;
     }
 
@@ -163,6 +166,14 @@ nxt_kernel_status_t __nxt_internal_timer_create (
 
     if(status != NXT_KERNEL_OK) {
         return status;
+    }
+
+    nxt_tcb_t *creator = nxt_scheduler_get_current();
+    if (creator != NULL) {
+        status = nxt_object_set_owner(&timer->obj_header, creator);
+        if (status != NXT_KERNEL_OK) {
+            return status;
+        }
     }
 
     /* Preserve existing timeout state/node/expiry; only bind owner and callback. */
@@ -315,7 +326,7 @@ nxt_kernel_status_t __nxt_internal_timer_change_period(nxt_timer_t *timer, uint3
         return NXT_KERNEL_BAD_OBJECT;
     }
 
-    if (period_tick == 0U) {
+    if (period_tick == 0U || period_tick > INT32_MAX) {
         return NXT_KERNEL_INVALID_PARAM;
     }
 

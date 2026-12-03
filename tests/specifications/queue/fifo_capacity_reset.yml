@@ -1,0 +1,39 @@
+id: queue.fifo_capacity_reset
+
+version: 1
+
+firmware:
+  target: test_queue_fifo_capacity_reset
+
+trace:
+  required: true
+
+scenarios:
+  - check: event_count
+    event: QUEUE_CREATE
+    minimum: 1
+
+  - check: event_count
+    event: QUEUE_SEND
+    minimum: 5
+
+  - check: event_count
+    event: QUEUE_RECEIVE
+    minimum: 4
+
+  - check: event_count
+    event: QUEUE_PEEK
+    minimum: 1
+
+  - check: event_count
+    event: QUEUE_RESET
+    minimum: 1
+
+  - check: event_count
+    event: QUEUE_DESTROY
+    minimum: 1
+
+  - check: event_parameters
+    event: USER
+    param0: 0x1106
+    param1: 0x3F

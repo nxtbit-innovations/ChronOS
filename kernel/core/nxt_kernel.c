@@ -32,6 +32,7 @@
 #include "nxt_api.h"
 #include "stm32f401xe.h"
 #include "nxt_task.h"
+#include "nxt_idle_task.h"
 #include "nxt_cpu_stats.h"
 #include "nxt_api_section.h"
 #include "nxt_mutex.h"
@@ -40,7 +41,6 @@
 #include "nxt_trace.h"
 #include "nxt_event_flags.h"
 #include "nxt_scheduler_policy.h"
-#include "nxt_heap.h"
 
 /* =========================================================
  * INTERNAL KERNEL STATE
@@ -61,18 +61,23 @@ static nxt_kernel_state_t g_nxt_kernel_state = NXT_KERNEL_STOPPED;
 /**
  * @brief Evaluates task-creation privilege against the kernel lifecycle.
  * @param[in] params Task creation parameters to validate.
- * @retval true Creation is permitted during bootstrap, for a user task during
- *              runtime, or for a kernel task created by a kernel task.
+ * @retval true Creation is permitted during bootstrap, for a user task with
+ *              user-only capabilities during runtime, or for a kernel task
+ *              created by a kernel task.
  * @retval false Parameters are NULL, lifecycle is unsuitable, or privilege
  *               rules are not satisfied.
- * @note The task-create handler currently leaves the call to this helper
- *       commented out, so this policy is not enforced there.
  */
 static bool nxt_kernel_validate_task_create(
         const nxt_task_create_params_t *params)
 {
 
     if(params == NULL) {
+        return false;
+    }
+
+    if ((params->privilege != NXT_PRIV_USER &&
+         params->privilege != NXT_PRIV_KERNEL) ||
+        (params->permission & ~NXT_PERM_ALL) != 0U) {
         return false;
     }
 
@@ -84,9 +89,9 @@ static bool nxt_kernel_validate_task_create(
     /* Normal runtime */
     if(g_nxt_kernel_state == NXT_KERNEL_RUNNING)
     {
-        /* Creating user tasks: Allowed according to policy */
+        /* User tasks may grant only capabilities available to user tasks. */
         if(params->privilege == NXT_PRIV_USER){
-            return true;
+            return (params->permission & ~NXT_PERM_USER_TASK) == 0U;
         }
 
         /* Creating kernel tasks: Only kernel task can create them. */
@@ -115,11 +120,7 @@ NXT_SECTION_KERNEL
 /* Initialize kernel subsystems in dependency order, then create the idle task. */
 void nxt_kernel_init(void)
 {
-    
-#if CONFIG_NXT_HEAP_ENABLE
-    // nxt_heap_init();
-#endif
-
+    nxt_object_system_init();
     nxt_scheduler_init();
     nxt_timeout_init();
     nxt_cpu_stats_init();
@@ -194,10 +195,9 @@ nxt_kernel_status_t nxt_kernel_task_create(nxt_syscall_req_t *req)
         params->tcb   == NULL)
         return NXT_KERNEL_INVALID_PARAM;
 
-    /* Security check */
-    // if (nxt_kernel_validate_task_create(params) == false){
-    //     return NXT_KERNEL_PERMISSION_DENIED;
-    // }
+    if (!nxt_kernel_validate_task_create(params)) {
+        return NXT_KERNEL_PERMISSION_DENIED;
+    }
 
     nxt_tcb_t *tcb = (nxt_tcb_t *)params->tcb;
 
@@ -221,7 +221,7 @@ nxt_kernel_status_t nxt_kernel_task_create(nxt_syscall_req_t *req)
  * TASK DELETE
  * ========================================================= */
 NXT_SECTION_KERNEL
-/* Task deletion remains an explicit unsupported-operation stub. */
+/* Remove the validated task from scheduling and destroy its object entry. */
 nxt_kernel_status_t nxt_kernel_task_delete(nxt_syscall_req_t *req){
     nxt_tcb_t *tcb;
     nxt_kernel_status_t status;
@@ -230,11 +230,16 @@ nxt_kernel_status_t nxt_kernel_task_delete(nxt_syscall_req_t *req){
         return NXT_KERNEL_INVALID_PARAM;
 
     tcb = (nxt_tcb_t *)req->args.a;
+    if (tcb == NULL)
+        return NXT_KERNEL_NULL_PTR;
+
     status = nxt_object_is_valid(&tcb->obj_header, NXT_OBJECT_TASK);
     if (status != NXT_KERNEL_OK)
         return status;
 
-    if (tcb->state == NXT_TASK_BLOCKED)
+    if (tcb == nxt_idle_task_get_tcb() ||
+        tcb->state == NXT_TASK_BLOCKED || tcb->state == NXT_TASK_DELETED ||
+        tcb->mutexes_held != 0U)
         return NXT_KERNEL_TASK_INVALID_STATE;
 
     nxt_scheduler_delete_task(tcb);
@@ -254,10 +259,16 @@ nxt_kernel_status_t nxt_kernel_task_suspend(nxt_syscall_req_t *req){
         return NXT_KERNEL_INVALID_PARAM;
 
     nxt_tcb_t *tcb = (nxt_tcb_t *)req->args.a;
+    if (tcb == NULL)
+        return NXT_KERNEL_NULL_PTR;
+
 
     status = nxt_object_is_valid(&tcb->obj_header, NXT_OBJECT_TASK);
     if (status != NXT_KERNEL_OK)
         return status;
+
+    if (tcb == nxt_idle_task_get_tcb())
+        return NXT_KERNEL_TASK_INVALID_STATE;
 
     status = nxt_scheduler_suspend_task(tcb);
     if (status != NXT_KERNEL_OK)
@@ -279,6 +290,9 @@ nxt_kernel_status_t nxt_kernel_task_resume(nxt_syscall_req_t *req){
         return NXT_KERNEL_INVALID_PARAM;
 
     nxt_tcb_t *tcb = (nxt_tcb_t *)req->args.a;
+    if (tcb == NULL)
+        return NXT_KERNEL_NULL_PTR;
+
 
     status = nxt_object_is_valid(&tcb->obj_header, NXT_OBJECT_TASK);
     if (status != NXT_KERNEL_OK)
@@ -323,6 +337,10 @@ nxt_kernel_status_t nxt_kernel_task_delay(nxt_syscall_req_t *req){
 
     if (ticks == 0)
         return NXT_KERNEL_OK;
+
+    if (ticks > INT32_MAX) {
+        return NXT_KERNEL_INVALID_PARAM;
+    }
 
     uint32_t wake_time = nxt_tick + ticks;
 
@@ -399,6 +417,9 @@ nxt_kernel_status_t nxt_kernel_mutex_lock(nxt_syscall_req_t *req) {
     current->pending_syscall = req;
 
     status = __nxt_internal_mutex_lock(mutex, timeout);
+    if (status != NXT_KERNEL_SYSBLOCK) {
+        current->pending_syscall = NULL;
+    }
 
     NXTRACE_OBJECT_SUCCESS(status, NXT_TRACE_EVENT_MUTEX_LOCK, &(mutex->obj_header));
 
@@ -740,10 +761,13 @@ nxt_kernel_status_t nxt_kernel_event_flags_set(nxt_syscall_req_t *req)
                 event,
                 flags);
 
-    NXTRACE_OBJECT_SUCCESS(
-        status,
-        NXT_TRACE_EVENT_EVENT_FLAGS_SET,
-        &(event->obj_header));
+    if (status == NXT_KERNEL_OK) {
+        NXTRACE_EVENT(
+            NXT_TRACE_EVENT_EVENT_FLAGS_SET,
+            &(event->obj_header),
+            flags,
+            event->flags);
+    }
 
     return status;
 }
@@ -776,10 +800,13 @@ nxt_kernel_status_t nxt_kernel_event_flags_clear(nxt_syscall_req_t *req)
                 event,
                 flags);
 
-    NXTRACE_OBJECT_SUCCESS(
-        status,
-        NXT_TRACE_EVENT_EVENT_FLAGS_CLEAR,
-        &(event->obj_header));
+    if (status == NXT_KERNEL_OK) {
+        NXTRACE_EVENT(
+            NXT_TRACE_EVENT_EVENT_FLAGS_CLEAR,
+            &(event->obj_header),
+            flags,
+            event->flags);
+    }
 
     return status;
 }
@@ -825,10 +852,17 @@ nxt_kernel_status_t nxt_kernel_event_flags_wait(nxt_syscall_req_t *req)
                 option,
                 timeout);
 
-    NXTRACE_OBJECT_SUCCESS(
-        status,
-        NXT_TRACE_EVENT_EVENT_FLAGS_WAIT,
-        &(event->obj_header));
+    if (status != NXT_KERNEL_SYSBLOCK) {
+        current->pending_syscall = NULL;
+    }
+
+    if (status == NXT_KERNEL_OK) {
+        NXTRACE_EVENT(
+            NXT_TRACE_EVENT_EVENT_FLAGS_WAIT,
+            &(event->obj_header),
+            flags,
+            current->wait_value);
+    }
 
     return status;
 }
@@ -860,8 +894,14 @@ nxt_kernel_status_t nxt_kernel_event_flags_get(nxt_syscall_req_t *req)
                 event,
                 &flags);
 
-    if (status == NXT_KERNEL_OK)
+    if (status == NXT_KERNEL_OK) {
         req->value = flags;
+        NXTRACE_EVENT(
+            NXT_TRACE_EVENT_EVENT_FLAGS_GET,
+            &(event->obj_header),
+            flags,
+            0U);
+    }
 
     return status;
 }
@@ -946,7 +986,7 @@ uint32_t nxt_kernel_enter_critical(void)
     uint32_t primask;
 
     __asm volatile ("mrs %0, primask" : "=r"(primask));
-    __asm volatile ("cpsid i");
+    __asm volatile ("cpsid i" ::: "memory");
 
     critical_nesting++;
     return primask;
@@ -961,7 +1001,7 @@ void nxt_kernel_exit_critical(uint32_t state)
 {
     if (--critical_nesting == 0)
     {
-        __asm volatile ("msr primask, %0" :: "r"(state));
+        __asm volatile ("msr primask, %0" :: "r"(state) : "memory");
     }
 }
 
@@ -989,6 +1029,13 @@ nxt_kernel_state_t nxt_kernel_get_state(void)
 
 NXT_SECTION_KERNEL
 /* Return the current wrapping tick without entering a critical section. */
+nxt_kernel_status_t nxt_kernel_read_tick(nxt_syscall_req_t *req)
+{
+    req->value = nxt_kernel_get_tick();
+    return NXT_KERNEL_OK;
+}
+
+NXT_SECTION_KERNEL
 uint32_t nxt_kernel_get_tick(void){
     return nxt_tick;
 }

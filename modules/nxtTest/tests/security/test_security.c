@@ -28,6 +28,7 @@
 #include "nxt_test.h"
 #include "nxt_syscall_priv.h"
 #include "nxt_object.h"
+#include "nxt_stack.h"
 #include <string.h>
 
 /** @brief Verifies rejection of a null syscall request pointer. */
@@ -118,9 +119,51 @@ static void security_test_object_owner(void)
                                    NXT_PERM_MUTEX_LOCK,
                                    NXT_OBJECT_FLAG_STATIC) == NXT_KERNEL_OK);
 
+    NXT_TEST_ASSERT(nxt_object_is_owned_by(&obj, &owner_a) == false);
     NXT_TEST_ASSERT(nxt_object_set_owner(&obj, &owner_a) == NXT_KERNEL_OK);
     NXT_TEST_ASSERT(nxt_object_is_owned_by(&obj, &owner_a) == true);
     NXT_TEST_ASSERT(nxt_object_is_owned_by(&obj, &owner_b) == false);
+    NXT_TEST_ASSERT(nxt_object_is_owned_by(&obj, NULL) == false);
+    NXT_TEST_ASSERT(nxt_object_set_shared(&obj) == NXT_KERNEL_OK);
+    NXT_TEST_ASSERT(nxt_object_is_owned_by(&obj, &owner_b) == true);
+}
+
+/** @brief Verifies timer callbacks cannot be registered by user tasks. */
+static void security_test_timer_create_is_kernel_only(void)
+{
+    const nxt_syscall_entry_t *entry =
+        nxt_syscall_get_entry(NXT_SYSCALL_TIMER_CREATE);
+
+    NXT_TEST_ASSERT(entry != NULL);
+    NXT_TEST_ASSERT(entry->privilege == NXT_PRIV_KERNEL);
+}
+
+/** @brief Verifies event-flags deletion has its own capability bit. */
+static void security_test_event_flags_delete_permission(void)
+{
+    const nxt_syscall_entry_t *entry =
+        nxt_syscall_get_entry(NXT_SYSCALL_EVENT_FLAGS_DELETE);
+
+    NXT_TEST_ASSERT(entry != NULL);
+    NXT_TEST_ASSERT(entry->permissions == NXT_PERM_EVENT_FLAGS_DELETE);
+}
+
+/** @brief Verifies stack overflow checks detect a damaged bottom canary. */
+static void security_test_stack_guard(void)
+{
+    uint32_t stack[32];
+    nxt_tcb_t tcb;
+
+    memset(&tcb, 0, sizeof(tcb));
+    tcb.stack_base = stack;
+    tcb.stack_size = sizeof(stack) / sizeof(stack[0]);
+    tcb.sp = &stack[31];
+    nxt_stack_init_pattern(stack, tcb.stack_size);
+
+    NXT_TEST_ASSERT(nxt_stack_check_overflow(&tcb) == NXT_KERNEL_OK);
+    stack[0] = 0U;
+    NXT_TEST_ASSERT(
+        nxt_stack_check_overflow(&tcb) == NXT_KERNEL_TASK_STACK_OVERFLOW);
 }
 
 /** @brief Performs no cleanup because each case uses only local objects. */
@@ -194,6 +237,39 @@ NXT_TEST_DEFINE(test_security_object_owner)
     .teardown = security_teardown,
 };
 
+/** @brief Test descriptor for timer callback privilege policy. */
+NXT_TEST_DEFINE(test_security_timer_create_privilege)
+=
+{
+    .id       = NXT_TEST_SECURITY_TIMER_CREATE_PRIVILEGE,
+    .name     = "security_timer_create_privilege",
+    .setup    = NULL,
+    .run      = security_test_timer_create_is_kernel_only,
+    .teardown = security_teardown,
+};
+
+/** @brief Test descriptor for event-flags delete capability routing. */
+NXT_TEST_DEFINE(test_security_event_flags_delete_permission)
+=
+{
+    .id       = NXT_TEST_SECURITY_EVENT_FLAGS_DELETE_PERMISSION,
+    .name     = "security_event_flags_delete_permission",
+    .setup    = NULL,
+    .run      = security_test_event_flags_delete_permission,
+    .teardown = security_teardown,
+};
+
+/** @brief Test descriptor for stack-canary detection. */
+NXT_TEST_DEFINE(test_security_stack_guard)
+=
+{
+    .id       = NXT_TEST_SECURITY_STACK_GUARD,
+    .name     = "security_stack_guard",
+    .setup    = NULL,
+    .run      = security_test_stack_guard,
+    .teardown = security_teardown,
+};
+
 /** @brief Registers all security test descriptors with the test framework. */
 void nxt_test_security_register(void)
 {
@@ -203,6 +279,9 @@ void nxt_test_security_register(void)
     NXT_REGISTER_TEST(test_security_bad_size);
     NXT_REGISTER_TEST(test_security_invalid_id);
     NXT_REGISTER_TEST(test_security_object_owner);
+    NXT_REGISTER_TEST(test_security_timer_create_privilege);
+    NXT_REGISTER_TEST(test_security_event_flags_delete_permission);
+    NXT_REGISTER_TEST(test_security_stack_guard);
 }
 
 /*==============================================================================

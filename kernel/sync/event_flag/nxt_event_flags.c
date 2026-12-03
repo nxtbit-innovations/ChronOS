@@ -14,10 +14,7 @@
  * Set, clear, wait-list mutation, and timeout processing use kernel critical
  * sections. Reading the current flags does not take that lock.
  *
- * @warning
- * Object deletion reports successful completion to all waiters even though no
- * event condition was met. An unregister failure during deletion leaves the
- * critical section active in the current implementation.
+ * @note Object deletion completes pending waits with NXT_KERNEL_INVALID_OBJECT.
  *
  * @copyright
  * Copyright (c) 2026 NxtCore-SRT.
@@ -180,6 +177,7 @@ static void nxt_event_flags_timeout_cb(
     timeout->callback = NULL;
 
     nxt_scheduler_ready_task(tcb);
+    nxt_scheduler_schedule();
 }
 
 
@@ -213,6 +211,14 @@ nxt_kernel_status_t __nxt_internal_event_flags_init(
         return status;
     }
 
+    nxt_tcb_t *creator = nxt_scheduler_get_current();
+    if (creator != NULL) {
+        status = nxt_object_set_owner(&event->obj_header, creator);
+        if (status != NXT_KERNEL_OK) {
+            return status;
+        }
+    }
+
 
     event->flags = 0U;
     event->options =
@@ -234,7 +240,7 @@ nxt_kernel_status_t __nxt_internal_event_flags_init(
 /* ============================================================================
  * DELETE EVENT FLAGS
  * ==========================================================================*/
-/* Cancel all waits as successful, invalidate magic, and unregister the object. */
+/* Cancel pending waits, invalidate magic, and unregister the object. */
 NXT_SECTION_KERNEL
 nxt_kernel_status_t __nxt_internal_event_flags_delete(
         nxt_event_flags_t *event)
@@ -266,7 +272,7 @@ nxt_kernel_status_t __nxt_internal_event_flags_delete(
                 &task->timeout);
 
         task->wait_result =
-                NXT_KERNEL_OK;
+                NXT_KERNEL_INVALID_OBJECT;
 
         nxt_event_flags_clear_wait_state(task);
 
@@ -277,14 +283,11 @@ nxt_kernel_status_t __nxt_internal_event_flags_delete(
     event->obj_header.magic = 0;
 
     status = nxt_object_unregister(&event->obj_header);
-    if (status != NXT_KERNEL_OK) {
-        return status;
-    }
 
-    nxt_kernel_exit_critical(
-            irq_state);
+    nxt_kernel_exit_critical(irq_state);
+    nxt_scheduler_schedule();
 
-    return NXT_KERNEL_OK;
+    return status;
 }
 
 
@@ -366,7 +369,7 @@ nxt_kernel_status_t __nxt_internal_event_flags_set(
 
 
             NXTRACE_EVENT(
-                NXT_TRACE_EVENT_EVENT_FLAGS_SET,
+                NXT_TRACE_EVENT_EVENT_FLAGS_WAKE,
                 &event->obj_header,
                 tcb->obj_header.id,
                 tcb->wait_value);
@@ -501,6 +504,17 @@ nxt_kernel_status_t __nxt_internal_event_flags_wait(
         return NXT_KERNEL_OK;
     }
 
+    if (timeout != NXT_WAIT_FOREVER && timeout > INT32_MAX) {
+        nxt_kernel_exit_critical(irq_state);
+        return NXT_KERNEL_INVALID_PARAM;
+    }
+
+    /* An unsatisfied poll leaves the task on its ready queue. */
+    if (timeout == NXT_NO_WAIT) {
+        nxt_kernel_exit_critical(irq_state);
+        return NXT_KERNEL_TIMEOUT;
+    }
+
     /*
      * Prepare blocking
      */
@@ -541,10 +555,14 @@ nxt_kernel_status_t __nxt_internal_event_flags_wait(
                 timeout);
     }
 
-
-    nxt_kernel_exit_critical(irq_state);
+    NXTRACE_EVENT(
+        NXT_TRACE_EVENT_EVENT_FLAGS_WAIT,
+        &event->obj_header,
+        requested,
+        current->obj_header.id);
 
     nxt_scheduler_block_current();
+    nxt_kernel_exit_critical(irq_state);
 
     return current->wait_result;
 }

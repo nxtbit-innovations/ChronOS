@@ -15,7 +15,7 @@
  * - Implemented services forward requests to the syscall abstraction layer.
  * - nxt_timer_create() assembles its five arguments into the syscall ABI's
  *   timer-creation parameter block.
- * - nxt_test() and nxt_task_delete() are current no-op stubs.
+ * - nxt_test() is a current no-op stub.
  *
  * @note Status-returning wrappers preserve the status produced by the syscall
  *       layer; they do not translate kernel status values.
@@ -102,7 +102,7 @@ nxt_api_status_t nxt_task_create(
 }
 
 
-/* Reserved task-deletion entry point; the current stub does not alter tcb. */
+/* Request deletion of the supplied task through the syscall layer. */
 NXT_SECTION_USER_API
 nxt_api_status_t nxt_task_delete(void *tcb)
 {
@@ -293,6 +293,18 @@ nxt_api_status_t nxt_event_flags_get(
                 flags);
 }
 
+
+NXT_SECTION_USER_API
+nxt_api_status_t nxt_get_tick(uint32_t *tick)
+{
+    return nxt_syscall_get_tick(tick);
+}
+
+NXT_SECTION_USER_API
+nxt_api_status_t nxt_event_flags_delete(nxt_event_flags_t *event)
+{
+    return nxt_syscall_event_flags_delete(event);
+}
 
 /*==============================================================================
  *                              END OF FILE

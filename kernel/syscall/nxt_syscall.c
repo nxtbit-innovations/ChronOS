@@ -11,8 +11,8 @@
  * scalar results from req.value after the exception returns.
  *
  * @note
- * nxt_syscall_test() and nxt_syscall_task_delete() are declared by the public
- * header but are not implemented here.
+ * nxt_syscall_test() is declared by the public header but is not implemented
+ * here.
  *
  * @warning
  * Pointer-to-uint32_t conversions and inline ARM assembly make this source
@@ -49,7 +49,7 @@
                                     (req_ptr)->magic = NXT_SYSCALL_MAGIC;     \
                                     (req_ptr)->version = NXT_SYSCALL_VERSION; \
                                     (req_ptr)->size = sizeof(*req_ptr);       \
-                                    (req_ptr)->ret = 0;                       \
+                                    (req_ptr)->ret = NXT_KERNEL_INVALID_PTR;  \
                                 } while (0)
  
 /* =========================================================
@@ -476,6 +476,30 @@ void nxt_syscall_invalid_svc(void)
     NXT_KERNEL_PANIC(
         NXT_PANIC_INVALID_SVC,
         "Unsupported SVC operation number");
+}
+
+nxt_syscall_status_t nxt_syscall_get_tick(uint32_t *tick)
+{
+    if (tick == NULL) {
+        return NXT_SYSCALL_ERR_NULL_PTR;
+    }
+
+    nxt_syscall_req_t req;
+    NXT_SYSCALL_REQ_INIT(&req, NXT_SYSCALL_GET_TICK);
+    nxt_syscall_invoke(&req);
+    if (req.ret == NXT_SYSCALL_OK) {
+        *tick = req.value;
+    }
+    return (nxt_syscall_status_t)req.ret;
+}
+
+nxt_syscall_status_t nxt_syscall_event_flags_delete(nxt_event_flags_t *event)
+{
+    nxt_syscall_req_t req;
+    NXT_SYSCALL_REQ_INIT(&req, NXT_SYSCALL_EVENT_FLAGS_DELETE);
+    req.args.a = (uint32_t)event;
+    nxt_syscall_invoke(&req);
+    return (nxt_syscall_status_t)req.ret;
 }
 
 /*==============================================================================

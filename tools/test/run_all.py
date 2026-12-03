@@ -31,6 +31,15 @@ OUTPUT_DIR = WORKSPACE_DIR / "hardware-test-results"
 
 # Explicit firmware-to-specification mapping.
 TESTS = [
+    # Event flags, timers, task lifecycle, and synchronization/IPC components
+    ("test_event_flags_wait_set_timeout.elf", "event_flags/wait_set_timeout.yml"),
+    ("test_timer_one_shot_periodic.elf", "timer/one_shot_periodic.yml"),
+    ("test_task_suspend_resume_delete.elf", "task/suspend_resume_delete.yml"),
+    ("test_semaphore_counting_saturation_timeout.elf", "semaphore/counting_saturation_timeout.yml"),
+    ("test_mailbox_overwrite_peek_clear.elf", "mailbox/overwrite_peek_clear.yml"),
+    ("test_queue_fifo_capacity_reset.elf", "queue/fifo_capacity_reset.yml"),
+    ("test_stream_buffer_partial_wrap_reset.elf", "stream_buffer/partial_wrap_reset.yml"),
+
     # Mutex tests
     ("test_mutex_basic_lock_unlock.elf", "mutex/basic_lock_unlock.yml"),
     ("test_mutex_contention.elf", "mutex/contention.yml"),

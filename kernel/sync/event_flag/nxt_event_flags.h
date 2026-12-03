@@ -167,10 +167,7 @@ nxt_kernel_status_t __nxt_internal_event_flags_init(
  * @retval NXT_KERNEL_BAD_OBJECT Object header fails validation.
  * @return An error from nxt_object_unregister().
  *
- * @note Waiting tasks receive NXT_KERNEL_OK; their requested bits are not
- *       satisfied and pending_syscall pointers are not cleared here.
- * @warning If unregistering fails, the current implementation returns without
- *          leaving its critical section.
+ * @note Pending waits complete with NXT_KERNEL_INVALID_OBJECT.
  */
 nxt_kernel_status_t __nxt_internal_event_flags_delete(
         nxt_event_flags_t *event);
@@ -253,8 +250,7 @@ nxt_kernel_status_t __nxt_internal_event_flags_get(
  *
  * @note WAIT_ALL takes precedence when conflicting wait bits are supplied;
  *       otherwise WAIT_ANY semantics are used. Unknown option bits are ignored.
- * @warning A timeout of NXT_NO_WAIT still queues and blocks the task until the
- *          timeout manager processes the zero-tick entry.
+ * @note An unsatisfied NXT_NO_WAIT poll returns NXT_KERNEL_TIMEOUT immediately.
  */
 nxt_kernel_status_t __nxt_internal_event_flags_wait(
         nxt_event_flags_t *event,

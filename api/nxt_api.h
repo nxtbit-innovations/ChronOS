@@ -6,11 +6,11 @@
  * @brief   Public user-space API for the NxtCore-SRT kernel.
  *
  * @details
- * This header exposes operating-system lifecycle, scheduler, task, mutex,
- * software-timer, and event-flags services. Except for the lifecycle entry
- * points and the explicitly documented stubs, API calls package their
- * arguments into a synchronous SVC request and return the status written by
- * the kernel service.
+ * This header exposes SVC-backed operating-system lifecycle, scheduler, task,
+ * mutex, software-timer, and event-flags services. The included semaphore,
+ * queue, mailbox, stream-buffer, and memory-pool headers also expose
+ * direct services for trusted firmware; those functions do not use the syscall
+ * layer.
  *
  * Objects and task stacks supplied through this API use caller-owned storage.
  * That storage must remain valid for the complete lifetime of the associated
@@ -52,6 +52,13 @@ extern "C" {
 #include <stdint.h>
 #include "nxt_syscall.h"
 
+/* Direct services for trusted firmware. */
+#include "nxt_semaphore.h"
+#include "nxt_queue.h"
+#include "nxt_mailbox.h"
+#include "nxt_stream_buffer.h"
+#include "nxt_mempool.h"
+
 
 /*==============================================================================
  *                         PUBLIC TYPE DEFINITIONS
@@ -71,6 +78,12 @@ extern "C" {
  *          numeric result identifies the same-named syscall enumerator.
  */
 typedef nxt_syscall_status_t nxt_api_status_t;
+
+/** @brief Read the current kernel tick. */
+nxt_api_status_t nxt_get_tick(uint32_t *tick);
+
+/** @brief Delete an event group and cancel its pending waits. */
+nxt_api_status_t nxt_event_flags_delete(nxt_event_flags_t *event);
 
 
 /*==============================================================================
@@ -226,13 +239,12 @@ nxt_api_status_t nxt_task_create(
 /**
  * @brief Request deletion of a task.
  *
- * @param[in] tcb Pointer to the task control block that would be deleted;
- *                currently ignored.
+ * @param[in] tcb Pointer to the task control block to delete.
  *
- * @retval NXT_SYSCALL_OK Always in the current implementation.
- *
- * @warning This function is currently a stub. It does not issue the task
- *          deletion syscall or change the target task state.
+ * @retval NXT_SYSCALL_OK The task was removed from scheduling and its object
+ *                        registration was destroyed.
+ * @return A nonzero status if the task is invalid, in an unsupported state,
+ *         owns mutexes, or is the idle task.
  */
 nxt_api_status_t nxt_task_delete(void *tcb);
 
@@ -363,6 +375,8 @@ nxt_api_status_t nxt_mutex_unlock(void *mutex);
  * @return A nonzero status if an argument, permission, or registration check
  *         fails.
  *
+ * @note Timer creation is restricted to bootstrap or kernel tasks. User tasks
+ *       cannot register callbacks that would execute in privileged tick context.
  * @warning The timer and callback argument storage must remain valid until the
  *          timer is deleted.
  * @warning Timer callbacks execute from kernel tick timeout processing while a

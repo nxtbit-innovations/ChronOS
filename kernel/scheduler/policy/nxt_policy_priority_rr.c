@@ -10,15 +10,11 @@
  * the same priority level using round-robin time slicing.
  *
  * READY queues and task states remain owned by the scheduler core. Selection
- * scans from the highest numeric priority and chooses the current task's next
- * list node at the active priority. Time-slice expiry moves the current node to
- * its queue tail before requesting a new scheduling decision.
+ * chooses the head of the highest-priority ready queue. A yield or time-slice
+ * expiry moves the current node to the tail before requesting a switch.
  *
  * @note This file emits code only when CONFIG_NXT_SCHEDULER_POLICY selects
  * NXT_SCHED_POLICY_PRIORITY_RR.
- *
- * @warning Because selection itself chooses the current task's successor, any
- * scheduling request can switch equal-priority tasks even before slice expiry.
  *
  * @copyright
  * Copyright (c) 2026 NxtCore-SRT.

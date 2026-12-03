@@ -20,8 +20,9 @@
  *
  * @warning
  * Wrapper return values are raw nxt_kernel_status_t numbers cast to
- * nxt_syscall_status_t; the two enumerations are not fully mapped. The test and
- * task-delete wrappers are declared but have no definition in this component.
+ * nxt_syscall_status_t; the two enumerations are not fully mapped.
+ * nxt_syscall_test() is declared but has no implementation; task deletion is
+ * implemented by nxt_syscall_task_delete().
  *
  * @copyright
  * Copyright (c) 2026 NxtCore-SRT.
@@ -124,6 +125,8 @@ extern "C" {
 #define NXT_PERM_EVENT_FLAGS_QUERY     (1U << 20)
 /** @brief Capability to wait for event flags. */
 #define NXT_PERM_EVENT_FLAGS_WAIT      (1U << 21)
+/** @brief Capability to delete event-flags objects. */
+#define NXT_PERM_EVENT_FLAGS_DELETE    (1U << 22)
 
 
 /** @brief Union of every permission bit defined by this component. */
@@ -149,7 +152,8 @@ extern "C" {
      NXT_PERM_EVENT_FLAGS_SET       |   \
      NXT_PERM_EVENT_FLAGS_CLEAR     |   \
      NXT_PERM_EVENT_FLAGS_QUERY     |   \
-     NXT_PERM_EVENT_FLAGS_WAIT)         
+     NXT_PERM_EVENT_FLAGS_WAIT      |   \
+     NXT_PERM_EVENT_FLAGS_DELETE)
 
 /**
  * @brief Default permission bitmap assigned by the task-create wrapper.
@@ -163,7 +167,6 @@ extern "C" {
      NXT_PERM_MUTEX_CREATE          |   \
      NXT_PERM_MUTEX_LOCK            |   \
      NXT_PERM_MUTEX_UNLOCK          |   \
-     NXT_PERM_TIMER_CREATE          |   \
      NXT_PERM_TIMER_START           |   \
      NXT_PERM_TIMER_RESTART         |   \
      NXT_PERM_TIMER_STOP            |   \
@@ -174,7 +177,8 @@ extern "C" {
      NXT_PERM_EVENT_FLAGS_SET       |   \
      NXT_PERM_EVENT_FLAGS_CLEAR     |   \
      NXT_PERM_EVENT_FLAGS_QUERY     |   \
-     NXT_PERM_EVENT_FLAGS_WAIT)     
+     NXT_PERM_EVENT_FLAGS_WAIT      |   \
+     NXT_PERM_EVENT_FLAGS_DELETE)
 
 /* =========================================================
  * SVC NUMBERS (HARDWARE EXCEPTION LEVEL)
@@ -214,14 +218,14 @@ typedef enum
      * ------------------------- */
     NXT_SYSCALL_DELAY, /**< Delay the current task. */
     NXT_SYSCALL_YIELD, /**< Request scheduler yield behavior. */
-    NXT_SYSCALL_GET_TICK, /**< Default handler; no public wrapper exists. */
+    NXT_SYSCALL_GET_TICK, /**< Read the current kernel tick. */
 
 
     /* -------------------------
      * Task Management
      * ------------------------- */
     NXT_SYSCALL_TASK_CREATE, /**< Create a task from packed parameters. */
-    NXT_SYSCALL_TASK_DELETE, /**< Invoke the unsupported delete stub. */
+    NXT_SYSCALL_TASK_DELETE, /**< Terminate a task. */
     NXT_SYSCALL_TASK_SUSPEND, /**< Suspend a task. */
     NXT_SYSCALL_TASK_RESUME, /**< Resume a task. */
 
@@ -252,6 +256,8 @@ typedef enum
     NXT_SYSCALL_EVENT_FLAGS_CLEAR, /**< Clear event bits. */
     NXT_SYSCALL_EVENT_FLAGS_WAIT, /**< Wait for an event condition. */
     NXT_SYSCALL_EVENT_FLAGS_GET, /**< Read current event bits. */
+
+    NXT_SYSCALL_EVENT_FLAGS_DELETE, /**< Delete an event-flags object. */
 
     NXT_SYSCALL_MAX, /**< Number of table slots; not a service identifier. */
 
@@ -430,8 +436,8 @@ nxt_syscall_status_t nxt_syscall_task_create(
  *
  * @param[in,out] tcb Task control block to delete.
  * @return Raw kernel result cast to nxt_syscall_status_t.
- * @warning This wrapper has no definition, and its kernel handler is an
- * unsupported-operation stub.
+ * @warning The idle task, blocked tasks, already-deleted tasks, and tasks
+ *          holding mutexes cannot be deleted.
  */
 nxt_syscall_status_t nxt_syscall_task_delete(void *tcb);
 
@@ -700,6 +706,12 @@ void nxt_syscall_invalid_svc(void);
 #ifdef __cplusplus
 }
 #endif
+
+/** @brief Read the kernel tick through SVC. */
+nxt_syscall_status_t nxt_syscall_get_tick(uint32_t *tick);
+
+/** @brief Delete an event group through SVC. */
+nxt_syscall_status_t nxt_syscall_event_flags_delete(nxt_event_flags_t *event);
 
 #endif /* NXT_SYSCALL_H */
 
