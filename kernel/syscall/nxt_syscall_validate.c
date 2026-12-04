@@ -7,8 +7,10 @@
  *
  * @details
  * Validates request framing, service identity, process-stack origin while the
- * kernel is running, privilege, permission bits, object type, deletion state,
- * and selected ownership rules before dispatch.
+ * kernel is running, privilege metadata, permission bits, object type,
+ * deletion state, and selected ownership rules before dispatch. These checks
+ * protect syscall dispatch only; they do not enforce hardware memory
+ * isolation between tasks.
  *
  * @note
  * Bootstrap permission is granted only to entries carrying BOOTSTRAP when no
@@ -16,9 +18,9 @@
  * task capability bits are the main per-service runtime gate.
  *
  * @warning
- * Pointer validation checks only NULL and four-byte alignment. The USER_RAM
- * bounds below are unused, so aligned inaccessible addresses can still fault
- * when object headers or packed parameter blocks are dereferenced.
+ * Task privilege is not currently applied to Cortex-M CONTROL state, and the
+ * MPU is not configured. Do not treat syscall validation as a hardware
+ * privilege or memory-isolation boundary.
  *
  * @copyright
  * Copyright (c) 2026 NxtCore-SRT.

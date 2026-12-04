@@ -35,10 +35,10 @@ static void timer_test_task(void *arg)
     (void)arg;
     NXT_TEST_ASSERT(
         nxt_timer_create(
-            &one_shot, NXT_TIMER_ONE_SHOT, 4U,
+            &one_shot, NXT_TIMER_ONE_SHOT, 4000U,
             one_shot_callback, NULL) == NXT_TEST_API_OK &&
             nxt_timer_create(
-                &periodic, NXT_TIMER_PERIODIC, 2U,
+                &periodic, NXT_TIMER_PERIODIC, 2000U,
                 periodic_callback, NULL) == NXT_TEST_API_OK,
         TEST_SUITE_ID, 1U << 0, results);
 

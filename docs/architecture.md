@@ -275,6 +275,10 @@ Security is a primary design goal.
   and is not translated into hardware privilege state.
 * The Cortex-M4 MPU is not configured. Kernel data, task stacks, and application
   data do not have isolated access regions.
+* The STM32 linker layout uses a shared RAM region, and some component APIs are
+  direct calls rather than SVC services. Setting `CONTROL.nPRIV` alone would
+  neither protect kernel RAM without MPU regions nor preserve those direct
+  APIs' privileged operations.
 * The software stack canary detects some overflows after they occur; it cannot
   prevent writes into adjacent memory.
 * Timer callbacks are restricted to bootstrap/kernel-task creation, but still

@@ -8,7 +8,29 @@ firmware:
 trace:
   required: true
 
+scheduler:
+  policy: fixed_priority
+  preemptive: true
+
+tasks:
+  - name: StreamTest
+    priority: 2
+
+invariants:
+  - valid_task_states
+  - single_running_task
+  - valid_task_switches
+  - blocked_task_never_runs
+
 scenarios:
+  - check: all_tasks_created
+
+  - check: task_runs
+    task: StreamTest
+
+  - check: task_delays
+    task: StreamTest
+
   - check: event_count
     event: STREAM_BUFFER_INIT
     minimum: 1
@@ -29,3 +51,10 @@ scenarios:
     event: USER
     param0: 0x1107
     param1: 0x1F
+
+metrics:
+  context_switch:
+    required: true
+
+  tick:
+    required: true
