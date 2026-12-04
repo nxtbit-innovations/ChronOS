@@ -607,9 +607,8 @@ nxt_trace_command_handle_set_event_mask(
  * @param[in] payload_length Number of payload bytes.
  * @retval true Always in the current implementation.
  *
- * @warning Header and payload are separate writes. Returned byte counts are
- *          ignored, so partial writes and invalid payload combinations are not
- *          reported to the caller.
+ * @warning The message is rejected when it exceeds the fixed payload limit or
+ *          the control ring cannot accept the complete frame.
  */
 static bool nxt_trace_write_message(
     uint16_t type,
@@ -619,7 +618,17 @@ static bool nxt_trace_write_message(
     uint32_t payload_length)
 {
     nxt_trace_message_header_t header;
-    uint32_t  written;
+    uint8_t message[
+        sizeof(nxt_trace_message_header_t) +
+        NXT_TRACE_MESSAGE_MAX_PAYLOAD
+    ];
+    uint32_t message_length;
+    uint32_t written;
+
+    if (payload_length > NXT_TRACE_MESSAGE_MAX_PAYLOAD ||
+        (payload_length != 0U && payload == NULL)) {
+        return false;
+    }
 
     memset(&header, 0, sizeof(header));
 
@@ -630,31 +639,18 @@ static bool nxt_trace_write_message(
     header.sequence = sequence;
     header.payload_length = payload_length;
 
-    /*
-     * Important:
-     *
-     * Ideally reserve the complete message in the circular buffer before
-     * publishing anything. Do not publish the header separately from the
-     * payload.
-     */
-
+    message_length = sizeof(header) + payload_length;
+    memcpy(message, &header, sizeof(header));
+    if (payload_length != 0U) {
+        memcpy(&message[sizeof(header)], payload, payload_length);
+    }
     written = nxt_channel_write(
         NXT_CHANNEL_ID_CONTROL,
-        (const uint8_t *)&header,
-        sizeof(header)
+        message,
+        message_length
     );
 
-    printf("Written 1: %d \r\n", written);
-    printf("Written payload: %d \r\n", payload_length);
-    if ((payload != NULL) && (payload_length != 0U)) {
-        written = nxt_channel_write(
-            NXT_CHANNEL_ID_CONTROL,
-            (const uint8_t *)payload,
-            payload_length
-        );
-        printf("Written 2: %d \r\n", written);
-    }
-    return true;
+    return written == message_length;
 }
 
 /*
@@ -682,9 +678,6 @@ static bool nxt_trace_write_message(
  * @retval true All message helper calls returned true.
  * @retval false A message helper call reported failure.
  *
- * @warning After normal enumeration, @c object is NULL but is dereferenced to
- *          populate the completion response. This also occurs for an empty
- *          registry, so current object-list commands have undefined behavior.
  */
 static bool
 nxt_trace_command_send_object_list(
@@ -699,7 +692,6 @@ nxt_trace_command_send_object_list(
     /* Send every matching object. */
     while (object != NULL)
     {
-        printf("sending object: %d \r\n", object->id);
         message_result = nxt_trace_write_message(
             NXT_TRACE_MESSAGE_OBJECT_INFO,
             NXT_TRACE_MESSAGE_FLAG_NONE,
@@ -727,8 +719,8 @@ nxt_trace_command_send_object_list(
     nxt_trace_command_complete(
         command->sequence,
         NXT_TRACE_RESULT_OK,
-        object->id,
-        object->type);
+        0U,
+        0U);
 
     return true;
 }

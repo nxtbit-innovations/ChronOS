@@ -13,6 +13,8 @@
 #include <stdio.h>
 
 #define STACK_SIZE_WORDS 512U
+#define TEST_CYCLES 100U
+#define TRACE_CAPTURE_SETTLE_TICKS 10000U
 
 static uint32_t stack1[STACK_SIZE_WORDS];
 static uint32_t stack2[STACK_SIZE_WORDS];
@@ -25,6 +27,15 @@ static nxt_tcb_t tcb3;
 static volatile uint32_t count1;
 static volatile uint32_t count2;
 static volatile uint32_t count3;
+
+static void finish_task(nxt_tcb_t *tcb, const char *name)
+{
+    if (nxt_task_suspend(tcb) != NXT_KERNEL_OK) {
+        printf("[ERROR] %s could not suspend\r\n", name);
+    }
+
+    for (;;) {}
+}
 
 int __io_putchar(int ch)
 {
@@ -59,39 +70,45 @@ static void task_p1(void *arg)
 {
     (void)arg;
 
+    nxt_delay(TRACE_CAPTURE_SETTLE_TICKS);
     printf("[TASK] P1 started\r\n");
 
-    while (1) {
+    for (uint32_t cycle = 0U; cycle < TEST_CYCLES; ++cycle) {
         count1++;
-        printf("[P1] iteration=%lu\r\n", count1);
         nxt_delay(100U);
     }
+
+    finish_task(&tcb1, "Priority 1");
 }
 
 static void task_p2(void *arg)
 {
     (void)arg;
 
+    nxt_delay(TRACE_CAPTURE_SETTLE_TICKS);
     printf("[TASK] P2 started\r\n");
 
-    while (1) {
+    for (uint32_t cycle = 0U; cycle < TEST_CYCLES; ++cycle) {
         count2++;
-        printf("[P2] iteration=%lu\r\n", count2);
         nxt_delay(150U);
     }
+
+    finish_task(&tcb2, "Priority 2");
 }
 
 static void task_p3(void *arg)
 {
     (void)arg;
 
+    nxt_delay(TRACE_CAPTURE_SETTLE_TICKS);
     printf("[TASK] P3 started\r\n");
 
-    while (1) {
+    for (uint32_t cycle = 0U; cycle < TEST_CYCLES; ++cycle) {
         count3++;
-        printf("[P3] iteration=%lu\r\n", count3);
         nxt_delay(200U);
     }
+
+    finish_task(&tcb3, "Priority 3");
 }
 
 void SysTick_Handler(void)

@@ -18,6 +18,8 @@
 #include <stdio.h>
 
 #define STACK_SIZE_WORDS  512U
+#define TEST_PREEMPTIONS  101U
+#define TRACE_CAPTURE_SETTLE_TICKS 10000U
 
 #define HIGH_PRIORITY     3U
 #define LOW_PRIORITY      1U
@@ -30,6 +32,15 @@ static nxt_tcb_t low_tcb;
 
 static volatile uint32_t high_count;
 static volatile uint32_t low_count;
+
+static void finish_task(nxt_tcb_t *tcb, const char *name)
+{
+    if (nxt_task_suspend(tcb) != NXT_KERNEL_OK) {
+        printf("[ERROR] %s could not suspend\r\n", name);
+    }
+
+    for (;;) {}
+}
 
 int __io_putchar(int ch)
 {
@@ -64,30 +75,30 @@ static void high_task(void *arg)
 {
     (void)arg;
 
+    nxt_delay(TRACE_CAPTURE_SETTLE_TICKS);
     printf("[TASK] HIGH started\r\n");
 
-    while (1) {
+    while (high_count < TEST_PREEMPTIONS) {
         high_count++;
-
-        printf("[HIGH] Wake count=%lu\r\n", high_count);
 
         nxt_delay(100U);
     }
+
+    finish_task(&high_tcb, "High");
 }
 
 static void low_task(void *arg)
 {
     (void)arg;
 
+    nxt_delay(TRACE_CAPTURE_SETTLE_TICKS);
     printf("[TASK] LOW started\r\n");
 
-    while (1) {
+    while (high_count < TEST_PREEMPTIONS) {
         low_count++;
-
-        if ((low_count % 20U) == 0U) {
-            printf("[LOW] count=%lu\r\n", low_count);
-        }
     }
+
+    finish_task(&low_tcb, "Low");
 }
 
 void SysTick_Handler(void)

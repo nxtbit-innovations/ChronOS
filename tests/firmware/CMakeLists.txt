@@ -227,7 +227,7 @@ if(NXT_SCHEDULER_TEST STREQUAL "all")
 
     nxt_add_firmware_test(
         test_scheduler_mixed_work_load
-        "scheduler.mixed_work_load"
+        "scheduler.mixed_workload"
         ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_mixed_work_load_main.c
     )
 

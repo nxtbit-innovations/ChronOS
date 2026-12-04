@@ -59,7 +59,7 @@ static void nxt_test_init(void)
     do { \
         if (!(condition)) { \
             printf("[FAIL] %s\r\n", #condition); \
-            NXTRACE_EVENT_PARAM(NXT_TRACE_EVENT_USER, suite_id, 0U); \
+            NXTRACE_EVENT_PARAM(NXT_TRACE_EVENT_USER, suite_id, bit); \
             for (;;) { \
                 (void)nxt_delay(100U); \
             } \

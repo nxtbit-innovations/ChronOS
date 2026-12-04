@@ -213,7 +213,6 @@ nxt_kernel_status_t nxt_kernel_task_create(nxt_syscall_req_t *req)
         params->permission
     );
 
-    NXTRACE_OBJECT_SUCCESS(status, NXT_TRACE_EVENT_TASK_CREATE, &(tcb->obj_header));
     return status;
 }
 
@@ -274,8 +273,6 @@ nxt_kernel_status_t nxt_kernel_task_suspend(nxt_syscall_req_t *req){
     if (status != NXT_KERNEL_OK)
         return status;
 
-    NXTRACE_EVENT_OBJECT(NXT_TRACE_EVENT_TASK_SUSPEND, &(tcb->obj_header));
-
     return NXT_KERNEL_OK;
 }
 
@@ -301,8 +298,6 @@ nxt_kernel_status_t nxt_kernel_task_resume(nxt_syscall_req_t *req){
     status = nxt_scheduler_resume_task(tcb);
     if (status != NXT_KERNEL_OK)
         return status;
-
-    NXTRACE_EVENT_OBJECT(NXT_TRACE_EVENT_TASK_RESUME, &(tcb->obj_header));
 
     return NXT_KERNEL_OK;
 }
@@ -344,10 +339,7 @@ nxt_kernel_status_t nxt_kernel_task_delay(nxt_syscall_req_t *req){
 
     uint32_t wake_time = nxt_tick + ticks;
 
-    nxt_tcb_t *tcb = nxt_scheduler_get_current();
-
     nxt_scheduler_delay_current_task(wake_time);
-    NXTRACE_EVENT(NXT_TRACE_EVENT_TASK_BLOCK, &(tcb->obj_header), wake_time, 0);
 
     return NXT_KERNEL_OK;
 }
@@ -359,6 +351,7 @@ NXT_SECTION_KERNEL
 /* Decode a mutex pointer and delegate object initialization. */
 nxt_kernel_status_t nxt_kernel_mutex_create(nxt_syscall_req_t *req) {
     nxt_mutex_t *mutex;
+    nxt_kernel_status_t status;
 
     if (req == NULL) {
         return NXT_KERNEL_NULL_PTR;
@@ -374,9 +367,13 @@ nxt_kernel_status_t nxt_kernel_mutex_create(nxt_syscall_req_t *req) {
         return NXT_KERNEL_INVALID_PARAM;
     }
 
-    NXTRACE_EVENT_OBJECT(NXT_TRACE_EVENT_MUTEX_CREATE, &(mutex->obj_header));
+    status = __nxt_internal_mutex_init(mutex);
+    NXTRACE_OBJECT_SUCCESS(
+        status,
+        NXT_TRACE_EVENT_MUTEX_CREATE,
+        &mutex->obj_header);
 
-    return __nxt_internal_mutex_init(mutex);
+    return status;
 }
 
 /* =========================================================
@@ -421,8 +418,6 @@ nxt_kernel_status_t nxt_kernel_mutex_lock(nxt_syscall_req_t *req) {
         current->pending_syscall = NULL;
     }
 
-    NXTRACE_OBJECT_SUCCESS(status, NXT_TRACE_EVENT_MUTEX_LOCK, &(mutex->obj_header));
-
     return status;
 }
 
@@ -430,7 +425,7 @@ nxt_kernel_status_t nxt_kernel_mutex_lock(nxt_syscall_req_t *req) {
  * MUTEX UNLOCK
  * ========================================================= */
 NXT_SECTION_KERNEL
-/* Delegate ownership release and trace only a successful unlock. */
+/* Delegate ownership release to the mutex subsystem. */
 nxt_kernel_status_t nxt_kernel_mutex_unlock(nxt_syscall_req_t *req) {
     nxt_mutex_t *mutex;
     nxt_kernel_status_t status;
@@ -450,7 +445,6 @@ nxt_kernel_status_t nxt_kernel_mutex_unlock(nxt_syscall_req_t *req) {
     }
 
     status = __nxt_internal_mutex_unlock(mutex);
-    NXTRACE_OBJECT_SUCCESS(status, NXT_TRACE_EVENT_MUTEX_UNLOCK, &(mutex->obj_header));
 
     return status;
 }

@@ -41,6 +41,7 @@ invariants:
 
 scenarios:
   - check: all_tasks_created
+  - check: all_tasks_suspended
   - check: all_tasks_run
   - check: all_delayed_tasks_delay
   - check: all_delayed_tasks_wake
@@ -48,7 +49,7 @@ scenarios:
     priority: 3
   - check: equal_priority_tasks_make_progress
   - check: delay_wakeup_cycles
-    minimum_cycles: 1
+    minimum_cycles: 100
 
 metrics:
   tick:

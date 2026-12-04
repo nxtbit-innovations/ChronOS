@@ -18,6 +18,8 @@
 #include <stdio.h>
 
 #define STACK_SIZE_WORDS 512U
+#define TEST_CYCLES      100U
+#define TRACE_CAPTURE_SETTLE_TICKS 10000U
 
 static uint32_t stack1[STACK_SIZE_WORDS];
 static uint32_t stack2[STACK_SIZE_WORDS];
@@ -37,22 +39,27 @@ static volatile uint32_t count3;
 static volatile uint32_t count4;
 static volatile uint32_t count5;
 
-#define DEFINE_RAPID_TASK(NAME, COUNT, DELAY)                     \
+#define DEFINE_RAPID_TASK(NAME, TCB, COUNT, DELAY)                \
 static void NAME(void *arg)                                      \
 {                                                                 \
     (void)arg;                                                    \
+    nxt_delay(TRACE_CAPTURE_SETTLE_TICKS);                        \
     printf("[TASK] " #NAME " started\r\n");                      \
-    while (1) {                                                   \
+    for (uint32_t cycle = 0U; cycle < TEST_CYCLES; ++cycle) {     \
         COUNT++;                                                  \
         nxt_delay(DELAY);                                         \
     }                                                             \
+    if (nxt_task_suspend(&(TCB)) != NXT_KERNEL_OK) {              \
+        printf("[ERROR] " #NAME " could not suspend\r\n");       \
+    }                                                             \
+    for (;;) {}                                                   \
 }
 
-DEFINE_RAPID_TASK(task1, count1, 1U)
-DEFINE_RAPID_TASK(task2, count2, 2U)
-DEFINE_RAPID_TASK(task3, count3, 3U)
-DEFINE_RAPID_TASK(task4, count4, 4U)
-DEFINE_RAPID_TASK(task5, count5, 5U)
+DEFINE_RAPID_TASK(task1, tcb1, count1, 5U)
+DEFINE_RAPID_TASK(task2, tcb2, count2, 10U)
+DEFINE_RAPID_TASK(task3, tcb3, count3, 15U)
+DEFINE_RAPID_TASK(task4, tcb4, count4, 20U)
+DEFINE_RAPID_TASK(task5, tcb5, count5, 25U)
 
 int __io_putchar(int ch)
 {
@@ -97,7 +104,7 @@ int main(void)
     printf("Rapid Wake/Sleep Stress\r\n");
     printf("========================================\r\n");
 
-    printf("[TEST] 1/2/3/4/5 ms delays\r\n");
+    printf("[TEST] 5/10/15/20/25 ms delays\r\n");
 
     if (SysTick_Config(SystemCoreClock / 1000U) != 0U) {
         printf("[ERROR] SysTick configuration failed\r\n");

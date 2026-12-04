@@ -13,6 +13,8 @@
 #include <stdio.h>
 
 #define STACK_SIZE_WORDS  512U
+#define TEST_CYCLES       100U
+#define TRACE_CAPTURE_SETTLE_TICKS 10000U
 
 static uint32_t stack1[STACK_SIZE_WORDS];
 static uint32_t stack2[STACK_SIZE_WORDS];
@@ -58,24 +60,26 @@ static void uart2_init(void)
     USART2->CR1 |= USART_CR1_UE;
 }
 
-#define DEFINE_DELAY_TASK(NAME, COUNT, DELAY) \
+#define DEFINE_DELAY_TASK(NAME, TCB, COUNT, DELAY) \
 static void NAME(void *arg) \
 { \
     (void)arg; \
+    nxt_delay(TRACE_CAPTURE_SETTLE_TICKS); \
     printf("[TASK] " #NAME " started\r\n"); \
-    while (1) { \
+    for (uint32_t cycle = 0U; cycle < TEST_CYCLES; ++cycle) { \
         COUNT++; \
-        if ((COUNT % 10U) == 0U) { \
-            printf("[" #NAME "] wake=%lu\r\n", COUNT); \
-        } \
         nxt_delay(DELAY); \
     } \
+    if (nxt_task_suspend(&(TCB)) != NXT_KERNEL_OK) { \
+        printf("[ERROR] " #NAME " could not suspend\r\n"); \
+    } \
+    for (;;) {} \
 }
 
-DEFINE_DELAY_TASK(task1, count1, 10U)
-DEFINE_DELAY_TASK(task2, count2, 20U)
-DEFINE_DELAY_TASK(task3, count3, 30U)
-DEFINE_DELAY_TASK(task4, count4, 40U)
+DEFINE_DELAY_TASK(task1, tcb1, count1, 10U)
+DEFINE_DELAY_TASK(task2, tcb2, count2, 20U)
+DEFINE_DELAY_TASK(task3, tcb3, count3, 30U)
+DEFINE_DELAY_TASK(task4, tcb4, count4, 40U)
 
 void SysTick_Handler(void)
 {

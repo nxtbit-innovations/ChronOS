@@ -64,10 +64,10 @@ config NXT_TRACE_COMMANDS
 config NXT_TRACE_EVENT_BUFFER_SIZE
     int "Trace event buffer size"
     range 64 65536
-    default 2048
+    default 24576
     depends on NXT_TRACE_ENABLE
     help
-      Size of the internal NxtTrace event buffer in bytes.
+      Size of the target-to-host trace event ring in bytes.
 
       Increase this value when applications generate a large number
       of trace events before they can be transported.

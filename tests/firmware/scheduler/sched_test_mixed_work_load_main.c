@@ -28,6 +28,8 @@
 #include <stdio.h>
 
 #define STACK_SIZE_WORDS 512U
+#define TEST_CYCLES      100U
+#define TRACE_CAPTURE_SETTLE_TICKS 10000U
 
 static uint32_t sensor_stack[STACK_SIZE_WORDS];
 static uint32_t comm_stack[STACK_SIZE_WORDS];
@@ -46,6 +48,15 @@ static volatile uint32_t comm_count;
 static volatile uint32_t control_count;
 static volatile uint32_t logger_count;
 static volatile uint32_t background_count;
+
+static void finish_workload_task(nxt_tcb_t *tcb, const char *name)
+{
+    if (nxt_task_suspend(tcb) != NXT_KERNEL_OK) {
+        printf("[ERROR] %s could not suspend\r\n", name);
+    }
+
+    for (;;) {}
+}
 
 int __io_putchar(int ch)
 {
@@ -80,84 +91,75 @@ static void sensor_task(void *arg)
 {
     (void)arg;
 
+    nxt_delay(TRACE_CAPTURE_SETTLE_TICKS);
     printf("[TASK] SENSOR started P3\r\n");
 
-    while (1) {
+    while (sensor_count < TEST_CYCLES) {
         sensor_count++;
-
-        printf("[SENSOR] sample=%lu\r\n", sensor_count);
-
         nxt_delay(10U);
     }
+
+    finish_workload_task(&sensor_tcb, "Sensor");
 }
 
 static void communication_task(void *arg)
 {
     (void)arg;
 
+    nxt_delay(TRACE_CAPTURE_SETTLE_TICKS);
     printf("[TASK] COMM started P3\r\n");
 
-    while (1) {
+    while (comm_count < TEST_CYCLES) {
         comm_count++;
-
-        if ((comm_count % 10U) == 0U) {
-            printf("[COMM] packets=%lu\r\n", comm_count);
-        }
-
         nxt_delay(25U);
     }
+
+    finish_workload_task(&comm_tcb, "Communication");
 }
 
 static void control_task(void *arg)
 {
     (void)arg;
 
+    nxt_delay(TRACE_CAPTURE_SETTLE_TICKS);
     printf("[TASK] CONTROL started P2\r\n");
 
-    while (1) {
+    while (control_count < TEST_CYCLES) {
         control_count++;
-
-        if ((control_count % 10U) == 0U) {
-            printf("[CONTROL] cycles=%lu\r\n", control_count);
-        }
-
         nxt_delay(5U);
     }
+
+    finish_workload_task(&control_tcb, "Control");
 }
 
 static void logger_task(void *arg)
 {
     (void)arg;
 
+    nxt_delay(TRACE_CAPTURE_SETTLE_TICKS);
     printf("[TASK] LOGGER started P1\r\n");
 
-    while (1) {
+    while (logger_count < TEST_CYCLES) {
         logger_count++;
-
-        if ((logger_count % 10U) == 0U) {
-            printf("[LOGGER] records=%lu\r\n", logger_count);
-        }
-
         nxt_delay(50U);
     }
+
+    finish_workload_task(&logger_tcb, "Logger");
 }
 
 static void background_task(void *arg)
 {
     (void)arg;
 
+    nxt_delay(TRACE_CAPTURE_SETTLE_TICKS);
     printf("[TASK] BACKGROUND started P1\r\n");
 
-    while (1) {
+    while (background_count < TEST_CYCLES) {
         background_count++;
-
-        if ((background_count % 10U) == 0U) {
-            printf("[BACKGROUND] iterations=%lu\r\n",
-                   background_count);
-        }
-
         nxt_delay(100U);
     }
+
+    finish_workload_task(&background_tcb, "Background");
 }
 
 void SysTick_Handler(void)

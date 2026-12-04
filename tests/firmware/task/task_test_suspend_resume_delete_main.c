@@ -1,9 +1,11 @@
 #include "../test_common.h"
 
 #include "nxt_task.h"
+#include "nxt_object.h"
 
 #define STACK_SIZE_WORDS 512U
 #define TEST_SUITE_ID 0x1103U
+#define TRACE_CAPTURE_SETTLE_TICKS 10000U
 
 static nxt_tcb_t worker_tcb;
 static nxt_tcb_t controller_tcb;
@@ -16,7 +18,7 @@ static void worker_task(void *arg)
     (void)arg;
     for (;;) {
         worker_count++;
-        (void)nxt_delay(1U);
+        (void)nxt_delay(50U);
     }
 }
 
@@ -26,6 +28,7 @@ static void controller_task(void *arg)
     uint32_t stopped_count;
 
     (void)arg;
+    (void)nxt_delay(TRACE_CAPTURE_SETTLE_TICKS);
     (void)nxt_delay(5U);
     NXT_TEST_ASSERT(
         worker_count > 0U &&
@@ -70,7 +73,8 @@ int main(void)
         nxt_task_create(
             &controller_tcb, controller_task, NULL,
             (uint8_t *)"LifecycleCtrl", controller_stack,
-            STACK_SIZE_WORDS, 3U) != NXT_TEST_API_OK) {
+            STACK_SIZE_WORDS, 3U) != NXT_TEST_API_OK ||
+        nxt_object_set_shared(&worker_tcb.obj_header) != NXT_KERNEL_OK) {
         for (;;) {
         }
     }

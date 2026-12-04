@@ -346,7 +346,7 @@ def parse_args():
     parser.add_argument("--output-dir", type=Path, required=True)
 
     parser.add_argument("--target", default="stm32f401re")
-    parser.add_argument("--frequency", type=int, default=1_000_000)
+    parser.add_argument("--frequency", type=int, default=4_000_000)
     parser.add_argument("--timeout-minutes", type=int, default=1)
     parser.add_argument("--cpu-frequency", type=int, default=84_000_000)
     parser.add_argument("--timestamp-frequency", type=int, default=84_000_000)

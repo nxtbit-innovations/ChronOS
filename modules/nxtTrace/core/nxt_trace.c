@@ -16,8 +16,8 @@
  * a trace ring buffer. nxt_trace_flush() is called from the kernel idle task.
  *
  * @warning
- * State access and event writes are not synchronized. Partial channel writes
- * are ignored, and initialization reports no channel failure to its caller.
+ * Trace-state changes are not synchronized. Event writes are serialized with
+ * the kernel critical section; the RTT backend tracks complete-record drops.
  *
  * @copyright
  * Copyright (c) 2026 NxtCore-SRT.
@@ -180,6 +180,7 @@ nxt_trace_event(
 {
     nxt_trace_event_t packet;
     uint32_t written;
+    uint32_t irq_state;
 
 
     /*
@@ -189,7 +190,11 @@ nxt_trace_event(
         return;
     }
 
-
+     /*
+      * Trace events can originate from both tasks and interrupts. Serialize
+      * publication so the RTT ring's single-producer indices remain coherent.
+      */
+     irq_state = nxt_kernel_enter_critical();
 
     /*
      * Clear event structure.
@@ -252,18 +257,11 @@ nxt_trace_event(
 
 
     /*
-     * Currently there is no trace-level error handling.
-     *
-     * If the channel cannot accept the complete event, the event is
-     * simply considered dropped.
-     *
-     * A future implementation may maintain:
-     *
-     *      - dropped event counter
-     *      - overflow counter
-     *      - channel error counter
+     * The RTT backend accounts for rejected records in its dropped-byte
+     * counter, which the host checks after capture.
      */
     (void)written;
+    nxt_kernel_exit_critical(irq_state);
 }
 
 

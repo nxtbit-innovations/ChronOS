@@ -20,6 +20,8 @@
 
 #define STACK_SIZE_WORDS  512U
 #define TEST_PRIORITY     1U
+#define TEST_DURATION_TICKS 100U
+#define TRACE_CAPTURE_SETTLE_TICKS 10000U
 
 static uint32_t task_a_stack[STACK_SIZE_WORDS];
 static uint32_t task_b_stack[STACK_SIZE_WORDS];
@@ -32,6 +34,15 @@ static nxt_tcb_t task_c_tcb;
 static volatile uint32_t task_a_count;
 static volatile uint32_t task_b_count;
 static volatile uint32_t task_c_count;
+
+static void finish_task(nxt_tcb_t *tcb, const char *name)
+{
+    if (nxt_task_suspend(tcb) != NXT_KERNEL_OK) {
+        printf("[ERROR] %s could not suspend\r\n", name);
+    }
+
+    for (;;) {}
+}
 
 int __io_putchar(int ch)
 {
@@ -66,47 +77,53 @@ static void uart2_init(void)
 
 static void task_a(void *arg)
 {
+    uint32_t start_tick;
+
     (void)arg;
 
+    nxt_delay(TRACE_CAPTURE_SETTLE_TICKS);
     printf("[TASK] A started\r\n");
 
-    while (1) {
+    start_tick = nxt_kernel_get_tick();
+    while ((uint32_t)(nxt_kernel_get_tick() - start_tick) < TEST_DURATION_TICKS) {
         task_a_count++;
-
-        if ((task_a_count % 1000000U) == 0U) {
-            printf("[A] count=%lu\r\n", task_a_count);
-        }
     }
+
+    finish_task(&task_a_tcb, "Task A");
 }
 
 static void task_b(void *arg)
 {
+    uint32_t start_tick;
+
     (void)arg;
 
+    nxt_delay(TRACE_CAPTURE_SETTLE_TICKS);
     printf("[TASK] B started\r\n");
 
-    while (1) {
+    start_tick = nxt_kernel_get_tick();
+    while ((uint32_t)(nxt_kernel_get_tick() - start_tick) < TEST_DURATION_TICKS) {
         task_b_count++;
-
-        if ((task_b_count % 1000000U) == 0U) {
-            printf("[B] count=%lu\r\n", task_b_count);
-        }
     }
+
+    finish_task(&task_b_tcb, "Task B");
 }
 
 static void task_c(void *arg)
 {
+    uint32_t start_tick;
+
     (void)arg;
 
+    nxt_delay(TRACE_CAPTURE_SETTLE_TICKS);
     printf("[TASK] C started\r\n");
 
-    while (1) {
+    start_tick = nxt_kernel_get_tick();
+    while ((uint32_t)(nxt_kernel_get_tick() - start_tick) < TEST_DURATION_TICKS) {
         task_c_count++;
-
-        if ((task_c_count % 1000000U) == 0U) {
-            printf("[C] count=%lu\r\n", task_c_count);
-        }
     }
+
+    finish_task(&task_c_tcb, "Task C");
 }
 
 void SysTick_Handler(void)

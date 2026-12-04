@@ -31,6 +31,7 @@ invariants:
 
 scenarios:
   - check: all_tasks_created
+  - check: all_tasks_suspended
   - check: task_runs
     task: High
   - check: task_delays
@@ -45,7 +46,7 @@ scenarios:
   - check: task_runs_after_delay
     task: High
   - check: preemption_cycles
-    minimum: 2
+    minimum: 100
 
 metrics:
   tick:

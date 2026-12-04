@@ -248,7 +248,12 @@ static bool nxt_syscall_security_check_object_access(const nxt_syscall_req_t *re
             if ((current_tcb != NULL) &&
                 (current_tcb->obj_header.privilege != NXT_PRIV_KERNEL))
             {
-                if (!nxt_object_is_owned_by(&task->obj_header, current_tcb)) {
+                bool is_self_suspend =
+                    req->id == NXT_SYSCALL_TASK_SUSPEND &&
+                    task == current_tcb;
+
+                if (!is_self_suspend &&
+                    !nxt_object_is_owned_by(&task->obj_header, current_tcb)) {
                     return false;
                 }
             }

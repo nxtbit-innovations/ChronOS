@@ -35,6 +35,7 @@
 #include "nxt_kernel.h"
 #include "nxt_task.h"
 #include "nxt_mutex.h"
+#include "nxt_object.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -258,6 +259,11 @@ int main(void)
         printf("[ERROR] Mutex creation failed: %lu\r\n",
                (unsigned long)status);
 
+        while (1) {
+        }
+    }
+
+    if (nxt_object_set_shared(&test_mutex.obj_header) != NXT_KERNEL_OK) {
         while (1) {
         }
     }

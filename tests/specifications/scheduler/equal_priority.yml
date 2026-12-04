@@ -33,6 +33,7 @@ invariants:
 
 scenarios:
   - check: all_tasks_created
+  - check: all_tasks_suspended
   - check: tasks_at_priority_run
     priority: 1
   - check: equal_priority_tasks_rotate

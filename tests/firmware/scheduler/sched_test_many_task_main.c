@@ -14,6 +14,8 @@
 
 #define STACK_SIZE_WORDS 512U
 #define TASK_COUNT       12U
+#define TEST_CYCLES      100U
+#define TRACE_CAPTURE_SETTLE_TICKS 10000U
 
 #define DEFINE_TASK(N, P, D)                                      \
 static uint32_t stack_##N[STACK_SIZE_WORDS];                     \
@@ -22,11 +24,16 @@ static volatile uint32_t count_##N;                              \
 static void task_##N(void *arg)                                  \
 {                                                                 \
     (void)arg;                                                    \
+    nxt_delay(TRACE_CAPTURE_SETTLE_TICKS);                        \
     printf("[TASK] T" #N " started P=%u\r\n", (unsigned)(P));    \
-    while (1) {                                                   \
+    while (count_##N < TEST_CYCLES) {                             \
         count_##N++;                                              \
         nxt_delay(D);                                             \
     }                                                             \
+    if (nxt_task_suspend(&tcb_##N) != NXT_KERNEL_OK) {            \
+        printf("[ERROR] T" #N " could not suspend\r\n");         \
+    }                                                             \
+    for (;;) {}                                                   \
 }
 
 DEFINE_TASK(1,  1U, 10U)

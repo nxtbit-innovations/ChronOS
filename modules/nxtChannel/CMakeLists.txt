@@ -96,6 +96,15 @@ if(CONFIG_NXT_CHANNEL_RTT)
         PRIVATE
             NXT_CHANNEL_HAS_RTT=1
     )
+
+    if(CONFIG_NXT_TRACE_ENABLE)
+        target_compile_definitions(
+            nxtCore
+
+            PRIVATE
+                NXT_CHANNEL_RTT_EVENT_BUFFER_SIZE=${CONFIG_NXT_TRACE_EVENT_BUFFER_SIZE}
+        )
+    endif()
 endif()
 
 # ------------------------------------------------------------------------

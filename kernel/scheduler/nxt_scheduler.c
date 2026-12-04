@@ -141,13 +141,17 @@ nxt_scheduler_highest_ready_priority(void);
 
 
 /*
- * @brief Insert a task into its READY queue.
+ * @brief Insert a task into its READY queue and trace the transition.
  *
  * @param[in] tcb
  *     Task to insert.
+ * @param[in] event
+ *     Trace event describing the transition.
  */
 static void
-nxt_scheduler_ready_insert(nxt_tcb_t *tcb);
+nxt_scheduler_ready_insert(
+    nxt_tcb_t *tcb,
+    nxt_trace_event_id_t event);
 
 
 /*
@@ -644,7 +648,9 @@ nxt_scheduler_pick_highest_ready(void)
  * @pre @p tcb is non-NULL, has a valid priority, and is not already linked.
  */
 static void
-nxt_scheduler_ready_insert(nxt_tcb_t *tcb)
+nxt_scheduler_ready_insert(
+    nxt_tcb_t *tcb,
+    nxt_trace_event_id_t event)
 {
 
     if (tcb == NULL)
@@ -659,7 +665,7 @@ nxt_scheduler_ready_insert(nxt_tcb_t *tcb)
     tcb->state = NXT_TASK_READY;
 
     NXTRACE_EVENT(
-        NXT_TRACE_EVENT_TASK_READY,
+        event,
         &tcb->obj_header,
         tcb->priority,
         0
@@ -810,16 +816,16 @@ nxt_scheduler_add_task(nxt_tcb_t *tcb)
     /* Initialize the task's time slice before exposing it to the scheduler. */
     tcb->time_slice = tcb->time_quota;  
 
-    nxt_scheduler_ready_insert(tcb);
-
-    nxt_scheduler_policy_task_ready(tcb);
-
     NXTRACE_EVENT(
         NXT_TRACE_EVENT_TASK_CREATE,
         &tcb->obj_header,
         tcb->priority,
         tcb->state
     );
+
+    nxt_scheduler_ready_insert(tcb, NXT_TRACE_EVENT_TASK_READY);
+
+    nxt_scheduler_policy_task_ready(tcb);
 
     return NXT_KERNEL_OK;
 }
@@ -990,7 +996,7 @@ nxt_scheduler_ready_task(nxt_tcb_t *task)
         task->pending_syscall = NULL;
     }
 
-    nxt_scheduler_ready_insert(task);
+    nxt_scheduler_ready_insert(task, NXT_TRACE_EVENT_TASK_READY);
     nxt_scheduler_policy_task_ready(task);
 }
 
@@ -1041,7 +1047,7 @@ nxt_scheduler_unblock_delay_task(nxt_tcb_t *tcb)
 
     tcb->wake_tick = 0;
 
-    nxt_scheduler_ready_insert(tcb);
+    nxt_scheduler_ready_insert(tcb, NXT_TRACE_EVENT_TASK_READY);
 
     nxt_scheduler_policy_task_ready(tcb);
 
@@ -1100,16 +1106,15 @@ nxt_scheduler_update_delays(uint32_t cur_tick)
 /*
  * @brief Suspend a task.
  *
- * READY and RUNNING tasks are removed from the READY queue and placed in the
- * suspended list.
+ * READY and RUNNING tasks are removed from the READY queue, while DELAYED
+ * tasks are removed from the delayed list, before entering the suspended list.
  *
- * BLOCKED tasks are removed through their delay_node before suspension.
+ * BLOCKED tasks are rejected because their wait queues are owned by the
+ * synchronization object.
  *
  * @param[in] tcb
  *     Task to suspend.
  *
- * @warning A BLOCKED task must actually be linked through delay_node; otherwise
- * the unconditional list removal can corrupt the delayed list.
  */
 nxt_kernel_status_t
 nxt_scheduler_suspend_task(nxt_tcb_t *tcb)
@@ -1129,7 +1134,7 @@ nxt_scheduler_suspend_task(nxt_tcb_t *tcb)
 
             nxt_scheduler_ready_remove(tcb);
             break;
-        case NXT_TASK_BLOCKED:
+        case NXT_TASK_DELAYED:
 
             nxt_scheduler_delay_remove(tcb);
             break;
@@ -1164,16 +1169,9 @@ nxt_scheduler_resume_task(nxt_tcb_t *tcb)
 
     nxt_scheduler_suspend_remove(tcb);
 
-    nxt_scheduler_ready_insert(tcb);
+    nxt_scheduler_ready_insert(tcb, NXT_TRACE_EVENT_TASK_RESUME);
 
     nxt_scheduler_policy_task_ready(tcb);
-
-    NXTRACE_EVENT(
-        NXT_TRACE_EVENT_TASK_RESUME,
-        &tcb->obj_header,
-        tcb->priority,
-        0
-    );
 
     /*
      * Immediately preempt lower priority tasks.
@@ -1284,15 +1282,15 @@ nxt_scheduler_rotate_current_priority(void)
 
     nxt_list_t *queue = &g_scheduler.ready_list[g_scheduler.current_tcb->priority];
 
+    if (queue->size <= 1)
+        return;
+
     NXTRACE_EVENT(
         NXT_TRACE_EVENT_TASK_ROTATE,
         &g_scheduler.current_tcb->obj_header,
         g_scheduler.current_tcb->priority,
         queue->size
     );
-
-    if (queue->size <= 1)
-        return;
         
     nxt_list_remove(queue, &g_scheduler.current_tcb->ready_node);
 

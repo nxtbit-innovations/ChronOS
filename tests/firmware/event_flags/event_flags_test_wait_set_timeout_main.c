@@ -1,6 +1,7 @@
 #include "../test_common.h"
 
 #include "nxt_event_flags.h"
+#include "nxt_object.h"
 #include "nxt_task.h"
 
 #define STACK_SIZE_WORDS 512U
@@ -81,7 +82,8 @@ int main(void)
 {
     nxt_test_init();
 
-    if (nxt_event_flags_create(&test_flags) != NXT_TEST_API_OK) {
+    if (nxt_event_flags_create(&test_flags) != NXT_TEST_API_OK ||
+        nxt_object_set_shared(&test_flags.obj_header) != NXT_KERNEL_OK) {
         for (;;) {
         }
     }
