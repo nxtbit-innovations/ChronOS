@@ -37,8 +37,13 @@ def run_command(name, command, cwd, log_path):
             assert process.stdout is not None
 
             for line in process.stdout:
-                print(line, end="", flush=True)
                 log.write(line)
+                console_encoding = sys.stdout.encoding or "utf-8"
+                console_line = line.encode(
+                    console_encoding,
+                    errors="replace",
+                ).decode(console_encoding)
+                print(console_line, end="", flush=True)
 
             return_code = process.wait()
 

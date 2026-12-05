@@ -26,6 +26,7 @@
 
 #include "nxt_mempool.h"
 #include "nxt_kernel.h"
+#include "nxt_trace.h"
 
 #include <string.h>
 
@@ -183,6 +184,9 @@ nxt_mempool_create(
     }
 
     nxt_kernel_exit_critical(irq_state);
+    NXTRACE_EVENT_OBJECT(
+        NXT_TRACE_EVENT_MEMPOOL_CREATE,
+        &pool->obj_header);
     return NXT_KERNEL_OK;
 }
 
@@ -196,6 +200,9 @@ nxt_mempool_destroy(
     nxt_mempool_t *pool)
 {
     uint32_t irq_state = nxt_kernel_enter_critical();
+    nxt_object_header_t trace_object;
+    nxt_kernel_status_t status;
+
     if (pool == NULL)
     {
         nxt_kernel_exit_critical(irq_state);
@@ -212,8 +219,13 @@ nxt_mempool_destroy(
         return NXT_KERNEL_BUSY;
     }
 
-    nxt_kernel_status_t status = nxt_object_destroy(&pool->obj_header);
+    trace_object = pool->obj_header;
+    status = nxt_object_destroy(&pool->obj_header);
     nxt_kernel_exit_critical(irq_state);
+    NXTRACE_OBJECT_SUCCESS(
+        status,
+        NXT_TRACE_EVENT_MEMPOOL_DESTROY,
+        &trace_object);
     return status;
 }
 
@@ -271,6 +283,9 @@ nxt_mempool_alloc(
     }
 
     nxt_kernel_exit_critical(irq_state);
+    NXTRACE_EVENT_OBJECT(
+        NXT_TRACE_EVENT_MEMPOOL_ALLOC,
+        &pool->obj_header);
     return NXT_KERNEL_OK;
 }
 
@@ -329,6 +344,9 @@ nxt_mempool_free(
     pool->stats.free_count++;
 
     nxt_kernel_exit_critical(irq_state);
+    NXTRACE_EVENT_OBJECT(
+        NXT_TRACE_EVENT_MEMPOOL_FREE,
+        &pool->obj_header);
     return NXT_KERNEL_OK;
 }
 

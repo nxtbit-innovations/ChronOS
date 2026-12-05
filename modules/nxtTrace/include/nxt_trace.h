@@ -146,6 +146,11 @@ typedef enum
     NXT_TRACE_EVENT_STREAM_BUFFER_SEND, /**< Stream-buffer send operation. */
     NXT_TRACE_EVENT_STREAM_BUFFER_RECEIVE, /**< Stream-buffer receive operation. */
 
+    NXT_TRACE_EVENT_MEMPOOL_CREATE = 0x0250, /**< Memory-pool creation event. */
+    NXT_TRACE_EVENT_MEMPOOL_DESTROY, /**< Memory-pool destruction event. */
+    NXT_TRACE_EVENT_MEMPOOL_ALLOC, /**< Successful memory-pool allocation. */
+    NXT_TRACE_EVENT_MEMPOOL_FREE, /**< Successful memory-pool free. */
+
     /* ------------------------------------------------------------------------
      * Timer Events
      * ------------------------------------------------------------------------

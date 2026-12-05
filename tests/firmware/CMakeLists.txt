@@ -155,6 +155,7 @@ set(NXT_SCHEDULER_TEST
 
 set_property(CACHE NXT_SCHEDULER_TEST PROPERTY STRINGS
     all
+    none
     basic_priority
     delay_wakeup
     equal_priority
@@ -175,13 +176,18 @@ set(NXT_MUTEX_TEST
 
 set_property(CACHE NXT_MUTEX_TEST PROPERTY STRINGS
     all
+    none
     basic_lock_unlock
     contention
     recursive_lock
     timeout
 )
 
-if(NXT_SCHEDULER_TEST STREQUAL "all")
+if(NXT_SCHEDULER_TEST STREQUAL "none")
+
+    message(STATUS "No scheduler firmware test selected")
+
+elseif(NXT_SCHEDULER_TEST STREQUAL "all")
 
     nxt_add_firmware_test(
         test_scheduler_basic_priority
@@ -333,14 +339,18 @@ else()
 
     message(FATAL_ERROR
         "Unknown NXT_SCHEDULER_TEST='${NXT_SCHEDULER_TEST}'. "
-        "Use one of: all, basic_priority, delay_wakeup, equal_priority, "
+        "Use one of: all, none, basic_priority, delay_wakeup, equal_priority, "
         "idle, long_stress, many_task, mixed_work_load, preemption, "
         "priority_chain, rapid_switch"
     )
 
 endif()
 
-if(NXT_MUTEX_TEST STREQUAL "all")
+if(NXT_MUTEX_TEST STREQUAL "none")
+
+    message(STATUS "No mutex firmware test selected")
+
+elseif(NXT_MUTEX_TEST STREQUAL "all")
 
     nxt_add_firmware_test(
         test_mutex_basic_lock_unlock
@@ -415,6 +425,8 @@ set(NXT_COMPONENT_TEST
 
 set_property(CACHE NXT_COMPONENT_TEST PROPERTY STRINGS
     all
+    system_soak
+    system_soak_idle
     event_flags
     timer
     task
@@ -480,6 +492,23 @@ if(NXT_COMPONENT_TEST STREQUAL "all" OR NXT_COMPONENT_TEST STREQUAL "stream_buff
     )
 endif()
 
-if(NOT NXT_COMPONENT_TEST MATCHES "^(all|event_flags|timer|task|semaphore|mailbox|queue|stream_buffer)$")
+if(NXT_COMPONENT_TEST STREQUAL "system_soak")
+    nxt_add_firmware_test(
+        test_system_soak
+        "integration.system_soak"
+        ${NXT_FIRMWARE_TEST_DIR}/integration/system_soak_main.c
+    )
+endif()
+
+if(NXT_COMPONENT_TEST STREQUAL "system_soak" OR
+   NXT_COMPONENT_TEST STREQUAL "system_soak_idle")
+    nxt_add_firmware_test(
+        test_system_soak_idle
+        "integration.system_soak_idle"
+        ${NXT_FIRMWARE_TEST_DIR}/integration/system_soak_idle_main.c
+    )
+endif()
+
+if(NOT NXT_COMPONENT_TEST MATCHES "^(all|event_flags|timer|task|semaphore|mailbox|queue|stream_buffer|system_soak|system_soak_idle)$")
     message(FATAL_ERROR "Unknown NXT_COMPONENT_TEST='${NXT_COMPONENT_TEST}'")
 endif()
