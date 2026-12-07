@@ -28,6 +28,7 @@
 #include "nxt_api_section.h"
 #include "nxt_kernel.h"
 #include "nxt_trace.h"
+#include "nxt_config.h"
 
 /* =========================================================
  * INTERNAL MUTEX VALIDATION
@@ -41,7 +42,7 @@
  * @note Deleted flags and registry membership are not checked.
  */
 static bool nxt_mutex_validate( nxt_mutex_t *mutex) {
-    
+
     if(mutex == NULL) {
         return false;
     }
@@ -155,6 +156,7 @@ static void nxt_mutex_timeout_cb(nxt_timeout_t *timeout)
     tcb->wait_result = NXT_KERNEL_TIMEOUT;
     if (tcb->pending_syscall) {
         tcb->pending_syscall->ret = NXT_KERNEL_TIMEOUT;
+        tcb->pending_syscall->state = NXT_SYSCALL_STATE_DONE;
         tcb->pending_syscall = NULL;
     }
 
@@ -191,8 +193,8 @@ nxt_kernel_status_t __nxt_internal_mutex_init(nxt_mutex_t *mutex)
 
     /* Initialize kernel object header */
     status = nxt_object_init(
-        (nxt_object_header_t*)&mutex->obj_header, 
-        NXT_OBJECT_MUTEX, 
+        (nxt_object_header_t*)&mutex->obj_header,
+        NXT_OBJECT_MUTEX,
         NXT_PRIV_KERNEL,
         NXT_PERM_NONE,
         NXT_OBJECT_FLAG_KERNEL | NXT_OBJECT_FLAG_STATIC );
@@ -232,7 +234,7 @@ nxt_kernel_status_t __nxt_internal_mutex_init(nxt_mutex_t *mutex)
         0U,
         0U
     );
-    
+
     return NXT_KERNEL_OK;
 }
 
@@ -248,6 +250,12 @@ nxt_kernel_status_t __nxt_internal_mutex_lock(nxt_mutex_t *mutex, uint32_t timeo
     if(!nxt_mutex_validate(mutex)) {
         return NXT_KERNEL_BAD_OBJECT;
     }
+
+#if !CONFIG_NXT_MUTEX_TIMEOUT
+    if (timeout != NXT_NO_WAIT && timeout != NXT_WAIT_FOREVER) {
+        return NXT_KERNEL_UNSUPPORTED_OP;
+    }
+#endif
 
     current = nxt_scheduler_get_current();
     if (current == NULL) {
@@ -277,6 +285,10 @@ nxt_kernel_status_t __nxt_internal_mutex_lock(nxt_mutex_t *mutex, uint32_t timeo
 
     /* Recursive locking */
     if (mutex->owner == current) {
+#if !CONFIG_NXT_MUTEX_RECURSIVE
+        nxt_kernel_exit_critical(status);
+        return NXT_KERNEL_UNSUPPORTED_OP;
+#endif
         if (mutex->lock_count == UINT32_MAX) {
             nxt_kernel_exit_critical(status);
             return NXT_KERNEL_ERR;
@@ -336,7 +348,7 @@ nxt_kernel_status_t __nxt_internal_mutex_lock(nxt_mutex_t *mutex, uint32_t timeo
             timeout
         );
     }
-    
+
     /* Move to BLOCKED before releasing the wait-list protection. */
     nxt_scheduler_block_current();
     nxt_kernel_exit_critical(status);
@@ -451,7 +463,6 @@ nxt_kernel_status_t __nxt_internal_mutex_unlock(nxt_mutex_t *mutex) {
     );
 
     nxt_kernel_exit_critical(irq_state);
-
     return NXT_KERNEL_OK;
 }
 

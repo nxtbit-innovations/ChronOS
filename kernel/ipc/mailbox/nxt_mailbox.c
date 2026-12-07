@@ -41,7 +41,7 @@
 
 /* Bind caller storage, reset state/statistics, and register object metadata. */
 nxt_kernel_status_t
-nxt_mailbox_create(
+__nxt_internal_mailbox_create(
         nxt_mailbox_t *mailbox,
         void *buffer,
         uint32_t size)
@@ -106,16 +106,19 @@ nxt_mailbox_create(
  * Send Message
  * ==========================================================================
  */
-/* Ignore timeout and overwrite the single stored message when already full. */
+/* Require an immediate request; overwrite the stored message when already full. */
 nxt_kernel_status_t
-nxt_mailbox_send(
+__nxt_internal_mailbox_send(
         nxt_mailbox_t *mailbox,
         const void *message,
         uint32_t timeout)
 {
     uint32_t irq_state = nxt_kernel_enter_critical();
 
-    (void)timeout;
+    if (timeout != NXT_NO_WAIT) {
+        nxt_kernel_exit_critical(irq_state);
+        return NXT_KERNEL_UNSUPPORTED_OP;
+    }
 
     if ((mailbox == NULL) ||
         (message == NULL)) {
@@ -157,21 +160,23 @@ nxt_mailbox_send(
 }
 
 
-
 /* ============================================================================
  * Receive Message
  * ==========================================================================
  */
-/* Ignore timeout, fail immediately when empty, or copy and consume the slot. */
+/* Require an immediate request; fail when empty or copy and consume the slot. */
 nxt_kernel_status_t
-nxt_mailbox_receive(
+__nxt_internal_mailbox_receive(
         nxt_mailbox_t *mailbox,
         void *message,
         uint32_t timeout)
 {
     uint32_t irq_state = nxt_kernel_enter_critical();
 
-    (void)timeout;
+    if (timeout != NXT_NO_WAIT) {
+        nxt_kernel_exit_critical(irq_state);
+        return NXT_KERNEL_UNSUPPORTED_OP;
+    }
 
     if ((mailbox == NULL) ||
         (message == NULL)) {
@@ -225,7 +230,7 @@ nxt_mailbox_receive(
  */
 /* Copy the slot without validation, consumption, or statistics updates. */
 nxt_kernel_status_t
-nxt_mailbox_peek(
+__nxt_internal_mailbox_peek(
         nxt_mailbox_t *mailbox,
         void *message)
 {
@@ -260,7 +265,7 @@ nxt_mailbox_peek(
  */
 /* Empty the slot and erase exactly the configured storage size. */
 nxt_kernel_status_t
-nxt_mailbox_clear(
+__nxt_internal_mailbox_clear(
         nxt_mailbox_t *mailbox)
 {
     uint32_t irq_state = nxt_kernel_enter_critical();
@@ -291,7 +296,7 @@ nxt_mailbox_clear(
 
 /* Return EMPTY for NULL; otherwise expose state without object validation. */
 nxt_mailbox_state_t
-nxt_mailbox_get_state(
+__nxt_internal_mailbox_get_state(
         const nxt_mailbox_t *mailbox)
 {
     uint32_t irq_state = nxt_kernel_enter_critical();
@@ -301,8 +306,9 @@ nxt_mailbox_get_state(
         return NXT_MAILBOX_EMPTY;
     }
 
+    nxt_mailbox_state_t snapshot = mailbox->state;
     nxt_kernel_exit_critical(irq_state);
-    return mailbox->state;
+    return snapshot;
 }
 
 
@@ -313,7 +319,7 @@ nxt_mailbox_get_state(
 
 /* Expose internal counters directly for the lifetime of the mailbox object. */
 const nxt_mailbox_stats_t *
-nxt_mailbox_get_stats(
+__nxt_internal_mailbox_get_stats(
         const nxt_mailbox_t *mailbox)
 {
 

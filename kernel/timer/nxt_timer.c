@@ -32,6 +32,7 @@
 #include "nxt_timeout.h"
 #include "nxt_api_section.h"
 #include "nxt_trace.h"
+#include <string.h>
 
 
 /**
@@ -62,10 +63,8 @@ static bool nxt_timer_validate (nxt_timer_t *timer ) {
 /**
  * @brief Complete timer expiry and optionally schedule the next period.
  * @param[in,out] timeout Expired embedded timeout whose owner should be a timer.
- * @note The timer becomes STOPPED before user code runs. Periodic reload is
- * relative to the tick after callback completion, not the prior expiry.
- * @warning Callback-side stop, delete, or mode changes are not protected from
- * the unconditional periodic-mode check and possible reinsertion afterward.
+ * @note One-shot timers stop before callback dispatch. Periodic reload occurs
+ * only when the callback has not stopped, deleted or explicitly rearmed the timer.
  */
 NXT_SECTION_KERNEL
 static void nxt_timer_timeout_callback (nxt_timeout_t *timeout ) {
@@ -98,7 +97,7 @@ static void nxt_timer_timeout_callback (nxt_timeout_t *timeout ) {
 
     /* Execute user callback */
     if(timer->callback != NULL) {
-    
+
         NXTRACE_EVENT_OBJECT(
             NXT_TRACE_EVENT_TIMER_CALLBACK,
             &(timer->obj_header)
@@ -139,18 +138,27 @@ nxt_kernel_status_t __nxt_internal_timer_create (
     uint32_t                 period_tick,
     nxt_timer_callback_t     callback,
     void                    *argument ) {
+    uint32_t irq_state = nxt_kernel_enter_critical();
 
     nxt_kernel_status_t status;
 
     if(timer == NULL) {
+        nxt_kernel_exit_critical(irq_state);
         return NXT_KERNEL_NULL_PTR;
     }
 
     if(callback == NULL) {
+        nxt_kernel_exit_critical(irq_state);
         return NXT_KERNEL_INVALID_PARAM;
     }
 
     if(period_tick == 0U || period_tick > INT32_MAX) {
+        nxt_kernel_exit_critical(irq_state);
+        return NXT_KERNEL_INVALID_PARAM;
+    }
+
+    if (mode != NXT_TIMER_ONE_SHOT && mode != NXT_TIMER_PERIODIC) {
+        nxt_kernel_exit_critical(irq_state);
         return NXT_KERNEL_INVALID_PARAM;
     }
 
@@ -165,6 +173,7 @@ nxt_kernel_status_t __nxt_internal_timer_create (
     );
 
     if(status != NXT_KERNEL_OK) {
+        nxt_kernel_exit_critical(irq_state);
         return status;
     }
 
@@ -172,11 +181,14 @@ nxt_kernel_status_t __nxt_internal_timer_create (
     if (creator != NULL) {
         status = nxt_object_set_owner(&timer->obj_header, creator);
         if (status != NXT_KERNEL_OK) {
+            nxt_kernel_exit_critical(irq_state);
             return status;
         }
     }
 
-    /* Preserve existing timeout state/node/expiry; only bind owner and callback. */
+    /* Start from a detached timeout, including caller storage that was not zeroed. */
+    memset(&timer->timeout, 0, sizeof(timer->timeout));
+    nxt_timeout_object_init(&timer->timeout);
     timer->timeout.owner    = timer;
     timer->timeout.callback =  nxt_timer_timeout_callback;
 
@@ -188,9 +200,11 @@ nxt_kernel_status_t __nxt_internal_timer_create (
 
     status = nxt_object_register(&timer->obj_header);
     if (status != NXT_KERNEL_OK) {
+        nxt_kernel_exit_critical(irq_state);
         return status;
     }
 
+    nxt_kernel_exit_critical(irq_state);
     return NXT_KERNEL_OK;
 }
 
@@ -203,20 +217,25 @@ nxt_kernel_status_t __nxt_internal_timer_create (
 NXT_SECTION_KERNEL
 nxt_kernel_status_t __nxt_internal_timer_delete(nxt_timer_t *timer)
 {
+    uint32_t irq_state = nxt_kernel_enter_critical();
     nxt_kernel_status_t status;
 
     if (!nxt_timer_validate(timer)) {
+        nxt_kernel_exit_critical(irq_state);
         return NXT_KERNEL_BAD_OBJECT;
     }
 
     status = __nxt_internal_timer_stop(timer);
     if (status != NXT_KERNEL_OK) {
+        nxt_kernel_exit_critical(irq_state);
         return status;
     }
 
     timer->state = NXT_TIMER_STOPPED;
 
-    return nxt_object_destroy(&timer->obj_header);
+    status = nxt_object_destroy(&timer->obj_header);
+    nxt_kernel_exit_critical(irq_state);
+    return status;
 }
 
 /*
@@ -239,7 +258,6 @@ nxt_kernel_status_t __nxt_internal_timer_start (nxt_timer_t *timer) {
     /* Already running */
     if(timer->state == NXT_TIMER_RUNNING) {
         nxt_kernel_exit_critical(irq_state);
-
         return NXT_KERNEL_OK;
     }
 
@@ -252,7 +270,6 @@ nxt_kernel_status_t __nxt_internal_timer_start (nxt_timer_t *timer) {
     timer->state = NXT_TIMER_RUNNING;
 
     nxt_kernel_exit_critical(irq_state);
-
     return NXT_KERNEL_OK;
 }
 
@@ -282,10 +299,8 @@ nxt_kernel_status_t __nxt_internal_timer_stop (nxt_timer_t *timer) {
     }
 
     nxt_kernel_exit_critical(irq_state);
-
     return NXT_KERNEL_OK;
 }
-
 
 
 /*
@@ -296,19 +311,24 @@ nxt_kernel_status_t __nxt_internal_timer_stop (nxt_timer_t *timer) {
 /* Stop and then start so expiry is recalculated from the current tick. */
 NXT_SECTION_KERNEL
 nxt_kernel_status_t __nxt_internal_timer_restart (nxt_timer_t *timer) {
+    uint32_t irq_state = nxt_kernel_enter_critical();
 
     nxt_kernel_status_t status;
 
     if(!nxt_timer_validate(timer)) {
+        nxt_kernel_exit_critical(irq_state);
         return NXT_KERNEL_BAD_OBJECT;
     }
 
     status = __nxt_internal_timer_stop(timer);
     if(status != NXT_KERNEL_OK) {
+        nxt_kernel_exit_critical(irq_state);
         return status;
     }
 
-    return __nxt_internal_timer_start(timer);
+    status = __nxt_internal_timer_start(timer);
+    nxt_kernel_exit_critical(irq_state);
+    return status;
 }
 
 /*
@@ -320,13 +340,16 @@ nxt_kernel_status_t __nxt_internal_timer_restart (nxt_timer_t *timer) {
 NXT_SECTION_KERNEL
 nxt_kernel_status_t __nxt_internal_timer_change_period(nxt_timer_t *timer, uint32_t period_tick)
 {
+    uint32_t irq_state = nxt_kernel_enter_critical();
     nxt_kernel_status_t status;
 
     if (!nxt_timer_validate(timer)) {
+        nxt_kernel_exit_critical(irq_state);
         return NXT_KERNEL_BAD_OBJECT;
     }
 
     if (period_tick == 0U || period_tick > INT32_MAX) {
+        nxt_kernel_exit_critical(irq_state);
         return NXT_KERNEL_INVALID_PARAM;
     }
 
@@ -337,10 +360,12 @@ nxt_kernel_status_t __nxt_internal_timer_change_period(nxt_timer_t *timer, uint3
         status = __nxt_internal_timer_restart(timer);
         if (status != NXT_KERNEL_OK)
         {
+            nxt_kernel_exit_critical(irq_state);
             return status;
         }
     }
 
+    nxt_kernel_exit_critical(irq_state);
     return NXT_KERNEL_OK;
 }
 

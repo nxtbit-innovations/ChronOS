@@ -21,14 +21,14 @@ project(
     LANGUAGES C
 )
 
-# ============================================================================ 
-# NxtCore Source Root 
-# ============================================================================ 
+# ============================================================================
+# NxtCore Source Root
+# ============================================================================
 
-get_filename_component( 
-    NXTCORE_ROOT 
-    ${CMAKE_CURRENT_SOURCE_DIR}/../.. 
-    ABSOLUTE 
+get_filename_component(
+    NXTCORE_ROOT
+    ${CMAKE_CURRENT_SOURCE_DIR}/../..
+    ABSOLUTE
 )
 
 # ============================================================================
@@ -66,5 +66,8 @@ if(BUILD_TESTING)
         common
     )
 
-endif()
+    add_subdirectory(
+        regression
+    )
 
+endif()

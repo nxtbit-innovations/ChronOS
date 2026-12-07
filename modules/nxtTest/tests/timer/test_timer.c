@@ -140,7 +140,7 @@ static void timer_test_periodic(void)
     nxt_delay(20);
     NXT_TEST_ASSERT(timer_periodic_count == stopped_count);
 
-    status = nxt_timer_delete(&periodic_timer);
+    status = nxt_timer_destroy(&periodic_timer);
     NXT_TEST_ASSERT(status == NXT_KERNEL_OK);
 }
 

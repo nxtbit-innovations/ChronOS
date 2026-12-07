@@ -50,7 +50,7 @@ static void controller_task(void *arg)
 
     stopped_count = worker_count;
     NXT_TEST_ASSERT(
-        nxt_task_delete(&worker_tcb) == NXT_TEST_API_OK,
+        nxt_task_destroy(&worker_tcb) == NXT_TEST_API_OK,
         TEST_SUITE_ID, 1U << 3, results);
     (void)nxt_delay(3U);
     NXT_TEST_ASSERT(

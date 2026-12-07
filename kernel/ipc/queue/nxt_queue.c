@@ -9,8 +9,8 @@
  * Implements caller-backed message storage with circular head and tail
  * indices. Queue creation registers an NXT_OBJECT_QUEUE kernel object and
  * initializes sender and receiver wait lists for future blocking support.
- * Current send and receive operations ignore their timeout arguments and
- * immediately report full or empty conditions.
+ * Send and receive require NXT_NO_WAIT and immediately report full or empty
+ * conditions; unsupported blocking requests leave the queue unchanged.
  *
  * Successful operations copy exactly item_size bytes with memcpy. Optional
  * statistics count successful transfers, rejected sends, and peak occupancy.
@@ -92,7 +92,7 @@ nxt_queue_validate(
 
 /* Initialize caller-owned storage, ring state, statistics, and registry data. */
 nxt_kernel_status_t
-nxt_queue_create(
+__nxt_internal_queue_create(
         nxt_queue_t *queue,
         void *buffer,
         uint32_t item_size,
@@ -156,7 +156,7 @@ nxt_queue_create(
 
 /* Unregister and invalidate metadata without releasing caller-owned storage. */
 nxt_kernel_status_t
-nxt_queue_destroy(
+__nxt_internal_queue_destroy(
         nxt_queue_t *queue)
 {
 
@@ -186,13 +186,15 @@ nxt_queue_destroy(
 
 /* Copy one item into the tail slot or fail immediately when full. */
 nxt_kernel_status_t
-nxt_queue_send(
+__nxt_internal_queue_send(
         nxt_queue_t *queue,
         const void *item,
         uint32_t timeout)
 {
 
-    (void)timeout;
+    if (timeout != NXT_NO_WAIT) {
+        return NXT_KERNEL_UNSUPPORTED_OP;
+    }
 
     if(item == NULL) {
         return NXT_KERNEL_NULL_PTR;
@@ -265,13 +267,15 @@ nxt_queue_send(
 
 /* Copy and consume the head item or fail immediately when empty. */
 nxt_kernel_status_t
-nxt_queue_receive(
+__nxt_internal_queue_receive(
         nxt_queue_t *queue,
         void *item,
         uint32_t timeout)
 {
 
-    (void)timeout;
+    if (timeout != NXT_NO_WAIT) {
+        return NXT_KERNEL_UNSUPPORTED_OP;
+    }
 
     if(item == NULL) {
         return NXT_KERNEL_NULL_PTR;
@@ -334,7 +338,7 @@ nxt_queue_receive(
 
 /* Copy the head item without changing indices, occupancy, or statistics. */
 nxt_kernel_status_t
-nxt_queue_peek(
+__nxt_internal_queue_peek(
         const nxt_queue_t *queue,
         void *item)
 {
@@ -380,7 +384,7 @@ nxt_queue_peek(
 
 /* Discard logical contents while preserving storage bytes and statistics. */
 nxt_kernel_status_t
-nxt_queue_reset(
+__nxt_internal_queue_reset(
         nxt_queue_t *queue)
 {
 
@@ -413,7 +417,7 @@ nxt_queue_reset(
 
 /* Return occupancy directly; object metadata is intentionally not validated. */
 uint32_t
-nxt_queue_get_count(
+__nxt_internal_queue_get_count(
         const nxt_queue_t *queue)
 {
     if(queue == NULL) {
@@ -425,7 +429,7 @@ nxt_queue_get_count(
 
 /* Return remaining capacity directly; object metadata is not validated. */
 uint32_t
-nxt_queue_get_free(
+__nxt_internal_queue_get_free(
         const nxt_queue_t *queue)
 {
     if(queue == NULL) {
@@ -440,7 +444,7 @@ nxt_queue_get_free(
 
 /* Treat NULL as empty and otherwise test the unsynchronized used count. */
 bool
-nxt_queue_is_empty(
+__nxt_internal_queue_is_empty(
         const nxt_queue_t *queue)
 {
     return (queue == NULL) ||
@@ -450,7 +454,7 @@ nxt_queue_is_empty(
 
 /* Treat NULL as not full and otherwise compare occupancy with capacity. */
 bool
-nxt_queue_is_full(
+__nxt_internal_queue_is_full(
         const nxt_queue_t *queue)
 {
     return (queue != NULL) &&
@@ -462,7 +466,7 @@ nxt_queue_is_full(
 
 /* Return queue-owned statistics directly without object validation. */
 const nxt_queue_stats_t *
-nxt_queue_get_stats(
+__nxt_internal_queue_get_stats(
         const nxt_queue_t *queue)
 {
 

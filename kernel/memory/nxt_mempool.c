@@ -41,6 +41,11 @@ typedef struct nxt_mempool_node
 
 } nxt_mempool_node_t;
 
+_Static_assert(NXT_MEMPOOL_ALIGNMENT != 0U &&
+    (NXT_MEMPOOL_ALIGNMENT & (NXT_MEMPOOL_ALIGNMENT - 1U)) == 0U &&
+    NXT_MEMPOOL_ALIGNMENT >= _Alignof(nxt_mempool_node_t),
+    "Memory pool alignment must be a power of two suitable for its free-list node");
+
 /*==============================================================================
  * Internal Helpers
  *============================================================================*/
@@ -104,7 +109,7 @@ nxt_mempool_block_valid(
 
 /* Reinitialize the object, build in-band links, and register the pool. */
 nxt_kernel_status_t
-nxt_mempool_create(
+__nxt_internal_mempool_create(
     nxt_mempool_t *pool,
     void *memory,
     uint32_t block_count,
@@ -196,7 +201,7 @@ nxt_mempool_create(
 
 /* Destroy the pool only after all blocks have been returned. */
 nxt_kernel_status_t
-nxt_mempool_destroy(
+__nxt_internal_mempool_destroy(
     nxt_mempool_t *pool)
 {
     uint32_t irq_state = nxt_kernel_enter_critical();
@@ -233,9 +238,9 @@ nxt_mempool_destroy(
  * Allocate
  *============================================================================*/
 
-/* Ignore timeout and pop one node from the free-list head. */
+/* Require an immediate request and pop one node from the free-list head. */
 nxt_kernel_status_t
-nxt_mempool_alloc(
+__nxt_internal_mempool_alloc(
     nxt_mempool_t *pool,
     void **block,
     uint32_t timeout)
@@ -243,7 +248,10 @@ nxt_mempool_alloc(
     uint32_t irq_state = nxt_kernel_enter_critical();
     nxt_mempool_node_t *node;
 
-    (void)timeout;
+    if (timeout != NXT_NO_WAIT) {
+        nxt_kernel_exit_critical(irq_state);
+        return NXT_KERNEL_UNSUPPORTED_OP;
+    }
 
     if ((pool == NULL) ||
         (block == NULL)) {
@@ -295,7 +303,7 @@ nxt_mempool_alloc(
 
 /* Validate only address geometry, then push the block onto the free list. */
 nxt_kernel_status_t
-nxt_mempool_free(
+__nxt_internal_mempool_free(
     nxt_mempool_t *pool,
     void *block)
 {
@@ -356,7 +364,7 @@ nxt_mempool_free(
 
 /* Recreate the pool in place using its existing storage and geometry. */
 nxt_kernel_status_t
-nxt_mempool_reset(
+__nxt_internal_mempool_reset(
     nxt_mempool_t *pool)
 {
     uint32_t irq_state = nxt_kernel_enter_critical();
@@ -366,19 +374,25 @@ nxt_mempool_reset(
         return NXT_KERNEL_NULL_PTR;
     }
 
-    nxt_kernel_status_t status = nxt_mempool_destroy(pool);
-    if (status != NXT_KERNEL_OK) {
+    if (!nxt_object_is_registered(&pool->obj_header)) {
         nxt_kernel_exit_critical(irq_state);
-        return status;
+        return NXT_KERNEL_BAD_OBJECT;
     }
-
-    status = nxt_mempool_create(
-        pool,
-        pool->memory,
-        pool->config.block_count,
-        pool->config.block_size);
+    if (pool->stats.used_blocks != 0U) {
+        nxt_kernel_exit_critical(irq_state);
+        return NXT_KERNEL_BUSY;
+    }
+    nxt_mempool_node_t *node = pool->memory;
+    pool->free_list = node;
+    for (uint32_t i = 1U; i < pool->config.block_count; ++i) {
+        node->next = (nxt_mempool_node_t *)((uint8_t *)node + pool->config.block_size);
+        node = node->next;
+    }
+    node->next = NULL;
+    memset(&pool->stats, 0, sizeof(pool->stats));
+    pool->stats.free_blocks = pool->config.block_count;
     nxt_kernel_exit_critical(irq_state);
-    return status;
+    return NXT_KERNEL_OK;
 }
 
 /*==============================================================================
@@ -387,7 +401,7 @@ nxt_mempool_reset(
 
 /* Copy a consistent statistics snapshot. */
 nxt_kernel_status_t
-nxt_mempool_get_stats(
+__nxt_internal_mempool_get_stats(
     const nxt_mempool_t *pool,
     nxt_mempool_stats_t *stats)
 {
@@ -411,49 +425,67 @@ nxt_mempool_get_stats(
 
 /* Return configured aligned block size without validating the pool pointer. */
 uint32_t
-nxt_mempool_get_block_size(
+__nxt_internal_mempool_get_block_size(
     const nxt_mempool_t *pool)
 {
+    if (pool == NULL) {
+        return 0U;
+    }
     return pool->config.block_size;
 }
 
 /* Return configured block count without validating the pool pointer. */
 uint32_t
-nxt_mempool_get_block_count(
+__nxt_internal_mempool_get_block_count(
     const nxt_mempool_t *pool)
 {
+    if (pool == NULL) {
+        return 0U;
+    }
     return pool->config.block_count;
 }
 
 /* Return the free-block counter without validating the pool pointer. */
 uint32_t
-nxt_mempool_get_free_blocks(
+__nxt_internal_mempool_get_free_blocks(
     const nxt_mempool_t *pool)
 {
+    if (pool == NULL) {
+        return 0U;
+    }
     return pool->stats.free_blocks;
 }
 
 /* Return the used-block counter without validating the pool pointer. */
 uint32_t
-nxt_mempool_get_used_blocks(
+__nxt_internal_mempool_get_used_blocks(
     const nxt_mempool_t *pool)
 {
+    if (pool == NULL) {
+        return 0U;
+    }
     return pool->stats.used_blocks;
 }
 
 /* Derive empty state solely from the used-block statistic. */
 bool
-nxt_mempool_is_empty(
+__nxt_internal_mempool_is_empty(
     const nxt_mempool_t *pool)
 {
+    if (pool == NULL) {
+        return 0U;
+    }
     return (pool->stats.used_blocks == 0U);
 }
 
 /* Derive full state solely from the free-block statistic. */
 bool
-nxt_mempool_is_full(
+__nxt_internal_mempool_is_full(
     const nxt_mempool_t *pool)
 {
+    if (pool == NULL) {
+        return 0U;
+    }
     return (pool->stats.free_blocks == 0U);
 }
 

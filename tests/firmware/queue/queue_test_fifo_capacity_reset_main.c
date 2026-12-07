@@ -15,15 +15,19 @@ static void queue_test_task(void *arg)
 {
     uint32_t results = 0U;
     uint32_t value = 0U;
-    const nxt_queue_stats_t *stats;
+    nxt_queue_stats_t stats;
+    bool empty = false;
+    bool full = false;
+    uint32_t free_slots = 0U;
+    uint32_t count = 0U;
 
     (void)arg;
     NXT_TEST_ASSERT(
         nxt_queue_create(
             &test_queue, queue_storage, sizeof(queue_storage[0]), 2U) ==
             NXT_KERNEL_OK &&
-            nxt_queue_is_empty(&test_queue) &&
-            nxt_queue_get_free(&test_queue) == 2U,
+            nxt_queue_is_empty(&test_queue, &empty) == NXT_KERNEL_OK && empty &&
+            nxt_queue_get_free(&test_queue, &free_slots) == NXT_KERNEL_OK && free_slots == 2U,
         TEST_SUITE_ID, 1U << 0, results);
 
     NXT_TEST_ASSERT(
@@ -33,7 +37,7 @@ static void queue_test_task(void *arg)
             NXT_KERNEL_OK &&
             nxt_queue_send(&test_queue, &(uint32_t){2U}, NXT_NO_WAIT) ==
             NXT_KERNEL_OK &&
-            nxt_queue_is_full(&test_queue) &&
+            nxt_queue_is_full(&test_queue, &full) == NXT_KERNEL_OK && full &&
             nxt_queue_send(&test_queue, &(uint32_t){3U}, NXT_NO_WAIT) ==
             NXT_KERNEL_QUEUE_FULL,
         TEST_SUITE_ID, 1U << 1, results);
@@ -55,18 +59,17 @@ static void queue_test_task(void *arg)
             value == 3U,
         TEST_SUITE_ID, 1U << 3, results);
 
-    stats = nxt_queue_get_stats(&test_queue);
     NXT_TEST_ASSERT(
-        stats != NULL && stats->send_count == 3U &&
-            stats->receive_count == 3U && stats->overflow_count == 1U &&
-            stats->peak_used == 2U,
+        nxt_queue_get_stats(&test_queue, &stats) == NXT_KERNEL_OK && stats.send_count == 3U &&
+            stats.receive_count == 3U && stats.overflow_count == 1U &&
+            stats.peak_used == 2U,
         TEST_SUITE_ID, 1U << 4, results);
 
     NXT_TEST_ASSERT(
         nxt_queue_send(&test_queue, &(uint32_t){9U}, NXT_NO_WAIT) ==
             NXT_KERNEL_OK &&
             nxt_queue_reset(&test_queue) == NXT_KERNEL_OK &&
-            nxt_queue_get_count(&test_queue) == 0U &&
+            nxt_queue_get_count(&test_queue, &count) == NXT_KERNEL_OK && count == 0U &&
             nxt_queue_destroy(&test_queue) == NXT_KERNEL_OK,
         TEST_SUITE_ID, 1U << 5, results);
 

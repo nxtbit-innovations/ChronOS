@@ -8,7 +8,7 @@
  * @details
  * Defines per-task counters embedded in each TCB and a global system snapshot.
  * Scheduler switch hooks accumulate execution slices from the 32-bit DWT cycle
- * counter, while the idle-loop hook separately accumulates idle intervals.
+ * counter, with shared samples from the tick, idle hook and snapshot path.
  * Storage is entirely static and no dynamic allocation is used.
  *
  * @note
@@ -16,10 +16,8 @@
  * correctly only when fewer than 2^32 processor cycles elapse between samples.
  *
  * @warning
- * Statistics updates and 64-bit snapshots are unsynchronized on the 32-bit
- * target. Concurrent readers can observe torn or internally inconsistent data.
- * The current idle baseline can also include non-idle time, so system CPU usage
- * is an estimate rather than an exact utilization measurement.
+ * Accounting includes ISR time charged to the interrupted task. Tick samples
+ * must occur within one DWT wrap. Snapshots are protected by a critical section.
  *
  * @copyright
  * Copyright (c) 2026 NxtCore-SRT.
@@ -53,8 +51,7 @@ typedef struct nxt_task_cpu_stats_t
 /**
  * @brief Aggregate CPU accounting snapshot.
  *
- * @note total_cycles is an accumulator of reported task slices and idle-hook
- * intervals, not a direct elapsed-time reading from boot.
+ * @note Counters cover dispatched task intervals, including interrupt time.
  */
 typedef struct nxt_system_cpu_stats_t
 {
@@ -64,7 +61,7 @@ typedef struct nxt_system_cpu_stats_t
 
     uint32_t context_switches; /**< Number of task switch-in notifications. */
 
-    /* CPU usage percentage (0–1000 = 0.0%–100.0%) */
+    /* CPU usage percentage (0â€“1000 = 0.0%â€“100.0%) */
     uint32_t cpu_usage_permille; /**< Derived active fraction: 0 through 1000. */
 
 } nxt_system_cpu_stats_t;
@@ -96,21 +93,16 @@ void nxt_cpu_stats_task_switch_in(struct nxt_tcb *tcb);
 /**
  * @brief Accumulates the execution slice of a task being switched out.
  * @param[in,out] tcb Task being switched out, or NULL.
- * @note NULL is ignored. The modulo-2^32 delta from last_start_cycle updates
- * task runtime, minimum/maximum slice values, and system total_cycles.
+ * @note NULL is ignored. Samples the shared accounting baseline, updates task
+ * runtime and total cycles, then records the completed slice minimum/maximum.
  * @pre A matching switch-in must have established last_start_cycle.
  */
 void nxt_cpu_stats_task_switch_out(struct nxt_tcb *tcb);
 
 /**
- * @brief Accumulates cycles since the previous idle-hook invocation.
- *
- * @details Adds the DWT delta to both idle_cycles and total_cycles, then moves
- * the idle baseline to the current counter value.
- *
- * @warning The baseline is not reset when the idle task is switched in. The
- * first call, and the first call after active execution, can count non-idle
- * cycles as idle.
+ * @brief Sample cycles for the current accounted task.
+ * @details Used by the idle loop and kernel tick. Idle time is charged only
+ * when the accounted task is the idle TCB; active work is never double-counted.
  */
 void nxt_cpu_stats_idle_tick(void);
 
@@ -123,8 +115,7 @@ void nxt_cpu_stats_idle_tick(void);
  * value is written only to @p out, not back to the global accumulator.
  *
  * @note NULL is ignored without reporting an error.
- * @warning The snapshot is not atomic and the multiplication can eventually
- * overflow after sufficiently long cumulative operation.
+ * @note Samples and copies aggregate state inside a kernel critical section.
  */
 void nxt_cpu_stats_get_system(nxt_system_cpu_stats_t *out);
 

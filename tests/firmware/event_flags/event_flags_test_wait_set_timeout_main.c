@@ -69,7 +69,7 @@ static void consumer_task(void *arg)
 
     NXT_TEST_ASSERT(
         nxt_event_flags_clear(&test_flags, 0x2U) == NXT_TEST_API_OK &&
-            nxt_event_flags_delete(&test_flags) == NXT_TEST_API_OK,
+            nxt_event_flags_destroy(&test_flags) == NXT_TEST_API_OK,
         TEST_SUITE_ID, 1U << 5, results);
 
     NXT_TEST_FINISH(TEST_SUITE_ID, results);

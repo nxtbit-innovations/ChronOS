@@ -249,7 +249,8 @@ nxt_kernel_status_t __nxt_internal_event_flags_get(
  * @retval NXT_KERNEL_TIMEOUT Registered timeout expired.
  *
  * @note WAIT_ALL takes precedence when conflicting wait bits are supplied;
- *       otherwise WAIT_ANY semantics are used. Unknown option bits are ignored.
+ *       otherwise WAIT_ANY semantics are used. Unknown or contradictory
+ *       condition/clear options are rejected.
  * @note An unsatisfied NXT_NO_WAIT poll returns NXT_KERNEL_TIMEOUT immediately.
  */
 nxt_kernel_status_t __nxt_internal_event_flags_wait(

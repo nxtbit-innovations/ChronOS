@@ -18,9 +18,8 @@
  * The DWT cycle counter is shared with the port trace timestamp provider.
  *
  * @warning
- * The idle baseline is global and changes only in nxt_cpu_stats_idle_tick().
- * Active execution between idle-loop visits can therefore be attributed to
- * idle time, and idle slices can also contribute through task switch-out.
+ * CPU accounting includes interrupt time charged to the interrupted task.
+ * Samples must occur within one DWT wrap; the kernel samples each tick.
  *
  * @copyright
  * Copyright (c) 2026 NxtCore-SRT.
@@ -29,6 +28,8 @@
 
 #include "nxt_cpu_stats.h"
 #include "nxt_tcb.h"
+#include "nxt_kernel.h"
+#include "nxt_idle_task.h"
 #include "stm32f401xe.h"
 #include "core_cm4.h"
 
@@ -39,8 +40,26 @@
 /** @brief Aggregate counters updated without locking or atomic snapshots. */
 static volatile nxt_system_cpu_stats_t g_sys_stats;
 
-/** @brief DWT baseline used only by consecutive idle-hook samples. */
+/** @brief Shared DWT baseline for task, tick, idle and query samples. */
 static uint32_t g_last_cycle = 0;
+static nxt_tcb_t *g_accounted_task;
+static uint64_t g_slice_cycles;
+
+/* Sample at least once per tick, including long uninterrupted task runs. */
+static void nxt_cpu_stats_account(void)
+{
+    uint32_t now = DWT->CYCCNT;
+    uint32_t delta = now - g_last_cycle;
+    g_last_cycle = now;
+    if (g_accounted_task != NULL) {
+        g_accounted_task->cpu_stats.runtime_cycles += delta;
+        g_slice_cycles += delta;
+        g_sys_stats.total_cycles += delta;
+        if (g_accounted_task == nxt_idle_task_get_tcb()) {
+            g_sys_stats.idle_cycles += delta;
+        }
+    }
+}
 
 /*==============================================================================
  *                          PRIVATE FUNCTIONS
@@ -69,6 +88,8 @@ void nxt_cpu_stats_init(void)
     DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
 
     g_last_cycle = 0;
+    g_accounted_task = NULL;
+    g_slice_cycles = 0;
 
     g_sys_stats.total_cycles = 0;
     g_sys_stats.idle_cycles = 0;
@@ -81,19 +102,13 @@ void nxt_cpu_stats_task_switch_out(struct nxt_tcb *tcb)
 {
     if (!tcb) return;
 
-    uint32_t now = cpu_get_cycles();
-    uint32_t delta = now - tcb->cpu_stats.last_start_cycle;
-
-    tcb->cpu_stats.runtime_cycles += delta;
-
+    nxt_cpu_stats_account();
+    uint32_t delta = g_slice_cycles > UINT32_MAX ? UINT32_MAX : (uint32_t)g_slice_cycles;
     if (delta > tcb->cpu_stats.max_slice_cycles)
         tcb->cpu_stats.max_slice_cycles = delta;
-
-    if (tcb->cpu_stats.min_slice_cycles == 0 ||
-        delta < tcb->cpu_stats.min_slice_cycles)
+    if (tcb->cpu_stats.min_slice_cycles == 0U || delta < tcb->cpu_stats.min_slice_cycles)
         tcb->cpu_stats.min_slice_cycles = delta;
-
-    g_sys_stats.total_cycles += delta;
+    g_accounted_task = NULL;
 }
 
 /* Establish the task slice baseline and count this dispatch. */
@@ -101,22 +116,21 @@ void nxt_cpu_stats_task_switch_in(struct nxt_tcb *tcb)
 {
     if (!tcb) return;
 
+    nxt_cpu_stats_account();
+    g_accounted_task = tcb;
+    g_slice_cycles = 0U;
     tcb->cpu_stats.last_start_cycle = cpu_get_cycles();
     tcb->cpu_stats.context_switch_count++;
 
     g_sys_stats.context_switches++;
 }
 
-/* Attribute cycles since the previous idle hook to both idle and total time. */
+/* Sample the current task from the idle hook or kernel tick without overlap. */
 void nxt_cpu_stats_idle_tick(void)
 {
-    uint32_t now = cpu_get_cycles();
-    uint32_t delta = now - g_last_cycle;
-
-    g_sys_stats.idle_cycles += delta;
-    g_sys_stats.total_cycles += delta;
-
-    g_last_cycle = now;
+    uint32_t irq_state = nxt_kernel_enter_critical();
+    nxt_cpu_stats_account();
+    nxt_kernel_exit_critical(irq_state);
 }
 
 /* Copy aggregate state and derive utilization only in the caller's snapshot. */
@@ -124,15 +138,18 @@ void nxt_cpu_stats_get_system(nxt_system_cpu_stats_t *out)
 {
     if (!out) return;
 
+    uint32_t irq_state = nxt_kernel_enter_critical();
+    nxt_cpu_stats_account();
     *out = g_sys_stats;
+    nxt_kernel_exit_critical(irq_state);
 
     /* Preserve zero after initialization until at least one interval exists. */
-    if (g_sys_stats.total_cycles > 0)
+    if (out->total_cycles > 0)
     {
-        uint64_t active = g_sys_stats.total_cycles - g_sys_stats.idle_cycles;
+        uint64_t active = out->total_cycles - out->idle_cycles;
 
         out->cpu_usage_permille =
-            (uint32_t)((active * 1000ULL) / g_sys_stats.total_cycles);
+            (uint32_t)((active * 1000ULL) / out->total_cycles);
     }
 }
 

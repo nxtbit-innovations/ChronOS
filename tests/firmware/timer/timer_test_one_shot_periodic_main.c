@@ -77,8 +77,8 @@ static void timer_test_task(void *arg)
     NXT_TEST_ASSERT(
         one_shot_count == 2U && periodic_count > stopped_count &&
             nxt_timer_stop(&periodic) == NXT_TEST_API_OK &&
-            nxt_timer_delete(&one_shot) == NXT_TEST_API_OK &&
-            nxt_timer_delete(&periodic) == NXT_TEST_API_OK,
+            nxt_timer_destroy(&one_shot) == NXT_TEST_API_OK &&
+            nxt_timer_destroy(&periodic) == NXT_TEST_API_OK,
         TEST_SUITE_ID, 1U << 6, results);
 
     NXT_TEST_FINISH(TEST_SUITE_ID, results);
@@ -97,7 +97,7 @@ int main(void)
             NXT_PRIV_KERNEL,
             NXT_PERM_TASK_DELAY |
                 NXT_PERM_TIMER_CREATE |
-                NXT_PERM_TIMER_DELETE |
+                NXT_PERM_TIMER_DESTROY |
                 NXT_PERM_TIMER_START |
                 NXT_PERM_TIMER_RESTART |
                 NXT_PERM_TIMER_STOP |

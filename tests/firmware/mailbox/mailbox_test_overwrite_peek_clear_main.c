@@ -15,14 +15,16 @@ static void mailbox_test_task(void *arg)
 {
     uint32_t results = 0U;
     uint32_t value = UINT32_MAX;
-    const nxt_mailbox_stats_t *stats;
+    nxt_mailbox_stats_t stats;
+    nxt_mailbox_state_t state = NXT_MAILBOX_EMPTY;
 
     (void)arg;
     NXT_TEST_ASSERT(
         nxt_mailbox_create(
             &test_mailbox, &mailbox_storage, sizeof(mailbox_storage)) ==
             NXT_KERNEL_OK &&
-            nxt_mailbox_get_state(&test_mailbox) == NXT_MAILBOX_EMPTY,
+            nxt_mailbox_get_state(&test_mailbox, &state) == NXT_KERNEL_OK &&
+            state == NXT_MAILBOX_EMPTY,
         TEST_SUITE_ID, 1U << 0, results);
 
     NXT_TEST_ASSERT(
@@ -40,20 +42,21 @@ static void mailbox_test_task(void *arg)
             nxt_mailbox_receive(&test_mailbox, &value, NXT_NO_WAIT) ==
                 NXT_KERNEL_OK &&
             value == 22U &&
-            nxt_mailbox_get_state(&test_mailbox) == NXT_MAILBOX_EMPTY,
+            nxt_mailbox_get_state(&test_mailbox, &state) == NXT_KERNEL_OK &&
+            state == NXT_MAILBOX_EMPTY,
         TEST_SUITE_ID, 1U << 2, results);
 
-    stats = nxt_mailbox_get_stats(&test_mailbox);
     NXT_TEST_ASSERT(
-        stats != NULL && stats->send_count == 2U &&
-            stats->receive_count == 1U && stats->overwrite_count == 1U &&
-            stats->receive_fail == 1U,
+        nxt_mailbox_get_stats(&test_mailbox, &stats) == NXT_KERNEL_OK && stats.send_count == 2U &&
+            stats.receive_count == 1U && stats.overwrite_count == 1U &&
+            stats.receive_fail == 1U,
         TEST_SUITE_ID, 1U << 3, results);
 
     NXT_TEST_ASSERT(
         nxt_mailbox_send(&test_mailbox, &value, NXT_NO_WAIT) == NXT_KERNEL_OK &&
             nxt_mailbox_clear(&test_mailbox) == NXT_KERNEL_OK &&
-            nxt_mailbox_get_state(&test_mailbox) == NXT_MAILBOX_EMPTY &&
+            nxt_mailbox_get_state(&test_mailbox, &state) == NXT_KERNEL_OK &&
+            state == NXT_MAILBOX_EMPTY &&
             mailbox_storage == 0U,
         TEST_SUITE_ID, 1U << 4, results);
 

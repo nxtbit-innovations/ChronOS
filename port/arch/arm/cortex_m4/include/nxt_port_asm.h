@@ -244,15 +244,15 @@
  * @brief Number of words in the initial basic task context.
  *
  * @details
- * Includes eight software-saved registers and eight hardware exception
- * frame registers.
+ * Includes eight software-saved registers, EXC_RETURN and eight hardware
+ * exception-frame registers.
  */
-#define NXT_PORT_INITIAL_CONTEXT_WORDS      16
+#define NXT_PORT_INITIAL_CONTEXT_WORDS      17
 
 /**
  * @brief Size of the initial basic task context in bytes.
  */
-#define NXT_PORT_INITIAL_CONTEXT_SIZE      64
+#define NXT_PORT_INITIAL_CONTEXT_SIZE      (NXT_PORT_INITIAL_CONTEXT_WORDS * 4)
 
 #endif /* NXT_PORT_ASM_H */
 

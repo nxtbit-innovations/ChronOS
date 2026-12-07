@@ -6,19 +6,23 @@
  * @brief   Fixed-size memory-pool allocator interface.
  *
  * @details
+ * Public task services are declared in nxt_api.h; include that header to call
+ * this component through the validated user API.
+ *
  * Partitions caller-owned storage into equal, aligned blocks and links free
  * blocks through a pointer stored in the first word of each block. Allocation
  * removes the free-list head and free pushes a block back onto the head, giving
- * constant-time operations without dynamic allocation or external metadata.
+ * constant-time allocation without dynamic allocation or external metadata;
+ * free scans the free list to reject duplicate releases.
  *
  * @note
- * The current allocator does not block: allocation ignores its timeout and
+ * The current allocator does not block: allocation requires NXT_NO_WAIT and
  * the embedded waiter list is reserved for future use.
  *
  * @warning
- * Operations are not synchronized. External serialization is required across
- * tasks and interrupt contexts. The caller owns the backing region and must
- * keep it valid for the pool lifetime and all outstanding blocks.
+ * Public operations validate access through SVC; backends serialize free-list
+ * updates. Free checks duplicates with a bounded-by-capacity scan. The caller
+ * owns the backing region throughout the pool lifetime.
  *
  * @copyright
  * Copyright (c) 2026 NxtCore-SRT.
@@ -39,7 +43,7 @@ extern "C" {
 #include <stdint.h>
 #include <stdbool.h>
 
-#include "nxt_kernel.h"
+#include "nxt_kernel_status.h"
 #include "nxt_object.h"
 #include "nxt_list.h"
 
@@ -115,191 +119,81 @@ typedef struct
 } nxt_mempool_t;
 
 /*==============================================================================
- * API
+ *                       PRIVATE COMPONENT IMPLEMENTATION
  *============================================================================*/
 
 /**
- * @brief Create a memory pool.
- *
- * @param[out] pool Pool object to initialize and register.
- * @param[in,out] memory Caller-owned backing region overwritten with free-list
- *                       links while blocks are free.
- * @param[in] block_count Nonzero number of blocks.
- * @param[in] block_size Nonzero requested bytes per block; rounded upward to
- *                       NXT_MEMPOOL_ALIGNMENT.
- *
- * @retval NXT_KERNEL_OK Pool initialized and registered.
- * @retval NXT_KERNEL_NULL_PTR Any pointer is NULL, or either numeric argument
- *                             is zero in the current implementation.
- * @return An error from nxt_object_register().
- *
- * @warning The API receives no region length. @p memory must be suitably
- *          aligned and provide at least aligned block_size times block_count
- *          bytes. Arithmetic overflow is not checked.
+ * @note These privileged backends are for validated kernel callers. Public
+ *       task code includes nxt_api.h for service declarations and wrappers.
  */
-nxt_kernel_status_t
-nxt_mempool_create(
+
+/** @brief Initialize and register a fixed-size memory pool. */
+nxt_kernel_status_t __nxt_internal_mempool_create(
     nxt_mempool_t *pool,
     void *memory,
     uint32_t block_count,
-    uint32_t block_size);
+    uint32_t block_size
+);
 
-/**
- * @brief Destroy a memory pool.
- *
- * @param[in,out] pool Pool object to destroy.
- *
- * @retval NXT_KERNEL_NULL_PTR @p pool is NULL.
- * @return Status returned by nxt_object_destroy().
- * @warning Outstanding blocks are not checked or reclaimed, and pool-specific
- *          pointers/statistics are not cleared.
- */
-nxt_kernel_status_t
-nxt_mempool_destroy(
-    nxt_mempool_t *pool);
+/** @brief Destroy a memory pool. */
+nxt_kernel_status_t __nxt_internal_mempool_destroy(
+    nxt_mempool_t *pool
+);
 
-/**
- * @brief Allocate one block.
- *
- * @param[in,out] pool Pool from which to allocate.
- * @param[out] block Destination for the allocated block pointer.
- * @param[in] timeout Ignored by the current implementation.
- *
- * @retval NXT_KERNEL_OK One block removed from the free-list head.
- * @retval NXT_KERNEL_NULL_PTR @p pool or @p block is NULL.
- * @retval NXT_KERNEL_MEM_FAIL No free block exists; failure count incremented.
- * @warning The object header is not validated, so a destroyed or uninitialized
- *          pool may be accessed.
- */
-nxt_kernel_status_t
-nxt_mempool_alloc(
+/** @brief Allocate one block. */
+nxt_kernel_status_t __nxt_internal_mempool_alloc(
     nxt_mempool_t *pool,
     void **block,
-    uint32_t timeout);
+    uint32_t timeout
+);
 
-/**
- * @brief Return a block to the pool.
- *
- * @param[in,out] pool Pool to receive the block.
- * @param[in,out] block Exact block-start address returned by this pool.
- *
- * @retval NXT_KERNEL_OK Block pushed onto the free-list head.
- * @retval NXT_KERNEL_NULL_PTR @p pool or @p block is NULL.
- * @retval NXT_KERNEL_INVALID_PARAM Address is outside the pool or not aligned
- *                                  to a block boundary.
- * @warning Allocation state is not tracked. Double free is accepted and can
- *          create a free-list cycle and underflow/overflow statistics.
- */
-nxt_kernel_status_t
-nxt_mempool_free(
+/** @brief Return a block to the pool. */
+nxt_kernel_status_t __nxt_internal_mempool_free(
     nxt_mempool_t *pool,
-    void *block);
+    void *block
+);
 
-/**
- * @brief Reset a memory pool.
- *
- * Reconstructs the free list and clears statistics by calling create again.
- *
- * @param[in,out] pool Pool to reset.
- *
- * @retval NXT_KERNEL_NULL_PTR @p pool is NULL.
- * @return Status returned by nxt_mempool_create().
- * @warning Outstanding blocks become logically free. The current implementation
- *          also clears an object that is still registered and registers it
- *          again, which can corrupt or duplicate registry linkage.
- */
-nxt_kernel_status_t
-nxt_mempool_reset(
-    nxt_mempool_t *pool);
+/** @brief Reset a memory pool. */
+nxt_kernel_status_t __nxt_internal_mempool_reset(
+    nxt_mempool_t *pool
+);
 
-/**
- * @brief Get runtime statistics.
- *
- * @param[in] pool Pool to query.
- * @param[out] stats Destination for a statistics snapshot.
- *
- * @retval NXT_KERNEL_OK Statistics copied.
- * @retval NXT_KERNEL_NULL_PTR Either pointer is NULL.
- * @warning No object validation or synchronization is performed.
- */
-nxt_kernel_status_t
-nxt_mempool_get_stats(
+/** @brief Get runtime statistics. */
+nxt_kernel_status_t __nxt_internal_mempool_get_stats(
     const nxt_mempool_t *pool,
-    nxt_mempool_stats_t *stats);
+    nxt_mempool_stats_t *stats
+);
 
-/**
- * @brief Get block size.
- *
- * @param[in] pool Pool to query.
- *
- * @return Aligned block size in bytes.
- * @warning @p pool must be non-NULL and initialized; it is not validated.
- */
-uint32_t
-nxt_mempool_get_block_size(
-    const nxt_mempool_t *pool);
+/** @brief Get block size. */
+uint32_t __nxt_internal_mempool_get_block_size(
+    const nxt_mempool_t *pool
+);
 
-/**
- * @brief Get block count.
- *
- * @param[in] pool Pool to query.
- *
- * @return Configured total number of blocks.
- * @warning @p pool must be non-NULL and initialized; it is not validated.
- */
-uint32_t
-nxt_mempool_get_block_count(
-    const nxt_mempool_t *pool);
+/** @brief Get block count. */
+uint32_t __nxt_internal_mempool_get_block_count(
+    const nxt_mempool_t *pool
+);
 
-/**
- * @brief Get number of free blocks.
- *
- * @param[in] pool Pool to query.
- *
- * @return Current free-block statistic.
- * @warning @p pool must be non-NULL and initialized; it is not validated.
- */
-uint32_t
-nxt_mempool_get_free_blocks(
-    const nxt_mempool_t *pool);
+/** @brief Get number of free blocks. */
+uint32_t __nxt_internal_mempool_get_free_blocks(
+    const nxt_mempool_t *pool
+);
 
-/**
- * @brief Get number of used blocks.
- *
- * @param[in] pool Pool to query.
- *
- * @return Current used-block statistic.
- * @warning @p pool must be non-NULL and initialized; it is not validated.
- */
-uint32_t
-nxt_mempool_get_used_blocks(
-    const nxt_mempool_t *pool);
+/** @brief Get number of used blocks. */
+uint32_t __nxt_internal_mempool_get_used_blocks(
+    const nxt_mempool_t *pool
+);
 
-/**
- * @brief Check whether pool is empty.
- *
- * @param[in] pool Pool to query.
- *
- * @retval true used_blocks is zero.
- * @retval false used_blocks is nonzero.
- * @warning @p pool must be non-NULL and initialized; it is not validated.
- */
-bool
-nxt_mempool_is_empty(
-    const nxt_mempool_t *pool);
+/** @brief Check whether pool is empty. */
+bool __nxt_internal_mempool_is_empty(
+    const nxt_mempool_t *pool
+);
 
-/**
- * @brief Check whether pool is full.
- *
- * @param[in] pool Pool to query.
- *
- * @retval true free_blocks is zero.
- * @retval false free_blocks is nonzero.
- * @warning @p pool must be non-NULL and initialized; it is not validated.
- */
-bool
-nxt_mempool_is_full(
-    const nxt_mempool_t *pool);
+/** @brief Check whether pool is full. */
+bool __nxt_internal_mempool_is_full(
+    const nxt_mempool_t *pool
+);
+
 
 #ifdef __cplusplus
 }

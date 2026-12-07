@@ -8,16 +8,15 @@
  * @details
  * Validates caller-owned storage, initializes task/object/wait metadata, fills
  * the stack pattern, constructs the hardware and software-saved register frame,
- * inserts the task into scheduling, and registers it globally.
+ * registers it globally, and then inserts it into scheduling.
  *
  * @note
- * Created tasks receive a ten-tick time slice and are initially exposed to the
- * scheduler before global object registration completes.
+ * Created tasks receive a ten-tick time slice and are registered before
+ * publication to the scheduler.
  *
  * @warning
  * Context words contain 32-bit pointer conversions and assume the ARM EABI,
- * Thumb execution, and the port's R4-R11 save/restore order. No rollback removes
- * a scheduler entry when subsequent object registration fails.
+ * Thumb execution, and the port's R4-R11 save/restore order.
  *
  * @copyright
  * Copyright (c) 2026 NxtCore-SRT.
@@ -34,11 +33,14 @@
 #include "nxt_panic.h"
 #include "nxt_api_section.h"
 #include "nxt_port.h"
+#include "nxt_port_arch.h"
 #include <stdint.h>
 #include <string.h>
 
 /** @brief Minimum accepted stack capacity in 32-bit words. */
-#define NXT_TASK_MIN_STACK_WORDS 16
+#define NXT_TASK_MIN_STACK_WORDS \
+    (NXT_PORT_INITIAL_CONTEXT_WORDS + 1U + \
+     (NXT_PORT_STACK_ALIGNMENT / sizeof(uint32_t) - 1U))
 /** @brief Initial and reload round-robin quantum in scheduler ticks. */
 #define NXT_DEFAULT_TIME_SLICE   10
 
@@ -90,13 +92,13 @@ nxt_kernel_status_t __nxt_internal_task_create(
 
     /* Initialize common kernel object header */
     status = nxt_object_init(
-        (nxt_object_header_t*)&tcb->obj_header, 
-        NXT_OBJECT_TASK, 
+        (nxt_object_header_t*)&tcb->obj_header,
+        NXT_OBJECT_TASK,
         privilege,
         permission,
         NXT_OBJECT_FLAG_KERNEL | NXT_OBJECT_FLAG_STATIC
     );
-    
+
     if (status != NXT_KERNEL_OK){
         nxt_kernel_exit_critical(irq_state);
         return status;
@@ -180,6 +182,7 @@ void __nxt_internal_task_exit(void)
         NXT_KERNEL_PANIC(NXT_PANIC_SCHEDULER_ERROR, "Invalid task exit");
     }
 
+    nxt_object_revoke_owner(current);
     nxt_scheduler_delete_task(current);
     (void)nxt_object_destroy(&current->obj_header);
     nxt_kernel_exit_critical(irq_state);

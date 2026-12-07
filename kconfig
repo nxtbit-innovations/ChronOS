@@ -163,11 +163,12 @@ config NXT_MUTEX_TIMEOUT
         Enable timeout support when acquiring a mutex.
 
 config NXT_MUTEX_PRIORITY_INHERITANCE
-    bool "Enable mutex priority inheritance"
-    depends on NXT_MUTEX_ENABLE
+    bool "Enable mutex priority inheritance (not implemented)"
+    depends on NXT_MUTEX_ENABLE && n
     default n
     help
-        Enable priority inheritance for mutex ownership.
+        Reserved configuration. Priority inheritance is not implemented and
+        cannot be enabled in the current release.
 
 config NXT_EVENT_FLAGS_ENABLE
     bool "Enable event flags"

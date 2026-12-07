@@ -53,7 +53,7 @@ static void nxt_syscall_dispatch(nxt_syscall_req_t *req, uint32_t exec_return)
     if (!nxt_syscall_stack_contains(req, sizeof(*req))) {
         return;
     }
-    
+
     /* The ID is read before entry lookup but only trusted after validation. */
     uint32_t id = req->id;
 
@@ -64,9 +64,10 @@ static void nxt_syscall_dispatch(nxt_syscall_req_t *req, uint32_t exec_return)
     status = nxt_syscall_validate( req, sys_entry, exec_return);
     if(status != NXT_KERNEL_OK) {
         req->ret = status;
+        req->state = NXT_SYSCALL_STATE_DONE;
         return;
     }
-    
+
     /* Defensive check; validation has already rejected a NULL table entry. */
     if (sys_entry == NULL){
         req->ret = NXT_KERNEL_UNSUPPORTED;
@@ -76,11 +77,17 @@ static void nxt_syscall_dispatch(nxt_syscall_req_t *req, uint32_t exec_return)
     /* =====================================================
      * FAST EXECUTION PATH
      * ===================================================== */
+    uint32_t irq_state = nxt_kernel_enter_critical();
     status = sys_entry->handler(req);
+    nxt_kernel_exit_critical(irq_state);
 
     /* Store result in request (ABI contract)  - Immediate completion */
     if (status != NXT_KERNEL_SYSBLOCK) {
         req->ret = status;
+        req->state = NXT_SYSCALL_STATE_DONE;
+    } else {
+        req->ret = NXT_KERNEL_SYSBLOCK;
+        req->state = NXT_SYSCALL_STATE_BLOCKED;
     }
 
     /*
@@ -88,8 +95,8 @@ static void nxt_syscall_dispatch(nxt_syscall_req_t *req, uint32_t exec_return)
      *
      * req->ret will be written later when the
      * task wakes.
-     */    
-    
+     */
+
 }
 
 /* =========================================================

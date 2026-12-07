@@ -66,7 +66,7 @@ extern "C" {
  * @brief Creates the kernel idle task.
  *
  * Uses component-owned TCB and stack storage, kernel privilege, and all syscall
- * permissions. The task-create result is currently ignored.
+ * permissions. Returns the task-create status to the scheduler.
  *
  * @pre The object system and scheduler must already be initialized.
  * @warning Call once during kernel initialization. Repeated calls reuse the

@@ -12,11 +12,11 @@
  *
  * @note
  * Destruction invalidates metadata but does not release the containing object
- * storage. ID wraparound and reuse are not handled.
+ * storage. ID exhaustion rejects new initialization rather than reusing IDs.
  *
  * @warning
- * The ID counter and registry are unsynchronized. Callers must prevent
- * concurrent initialization, registration, removal, lookup, and traversal.
+ * Registry operations serialize with kernel critical sections. Callers must
+ * hold serialization across multi-call traversal and the lifetime of returned pointers.
  *
  * @copyright
  * Copyright (c) 2026 NxtCore-SRT.
@@ -25,6 +25,7 @@
 
 #include "nxt_object.h"
 #include "nxt_scheduler.h"
+#include "nxt_kernel.h"
 #include "nxt_list.h"
 #include <stddef.h>
 #include <stdint.h>
@@ -34,9 +35,9 @@
  * INTERNAL OBJECT ID COUNTER
  * ============================================================================
  * NOTE:
- * For SMP future → replace with atomic or critical section protected counter
+ * For SMP future â†’ replace with atomic or critical section protected counter
  */
-/** @brief Next object ID; incremented without overflow or concurrency checks. */
+/** @brief Next object ID; serialized allocation stops when the counter wraps. */
 static uint32_t nxt_object_id_counter = 1;
 
 /* ============================================================================
@@ -69,7 +70,7 @@ void nxt_object_system_init(void)
  * ============================================================================
  */
 
-/* Populate metadata without registering or initializing the intrusive node. */
+/* Initialize metadata and detached linkage; reject registered storage. */
 nxt_kernel_status_t nxt_object_init(
     nxt_object_header_t *object,
     nxt_object_type_t type,
@@ -80,6 +81,18 @@ nxt_kernel_status_t nxt_object_init(
     if (!object)
         return NXT_KERNEL_NULL_PTR;
 
+    uint32_t irq_state = nxt_kernel_enter_critical();
+    if (nxt_object_is_registered(object)) {
+        nxt_kernel_exit_critical(irq_state);
+        return NXT_KERNEL_BUSY;
+    }
+    if (type <= NXT_OBJECT_NONE || type > NXT_OBJECT_DEVICE ||
+        privilege > NXT_PRIV_KERNEL || (flags & NXT_OBJECT_FLAG_DELETED) != 0U ||
+        nxt_object_id_counter == 0U) {
+        nxt_kernel_exit_critical(irq_state);
+        return NXT_KERNEL_INVALID_PARAM;
+    }
+    memset(&object->registry_node, 0, sizeof(object->registry_node));
     object->magic = NXT_OBJECT_MAGIC;
     object->type  = (uint16_t)type;
     object->flags = flags;
@@ -92,6 +105,7 @@ nxt_kernel_status_t nxt_object_init(
 
     memset(object->name, 0, sizeof(object->name));
 
+    nxt_kernel_exit_critical(irq_state);
     return NXT_KERNEL_OK;
 }
 
@@ -103,7 +117,9 @@ nxt_kernel_status_t nxt_object_init(
 nxt_kernel_status_t nxt_object_register(
     nxt_object_header_t *object)
 {
+    uint32_t irq_state = nxt_kernel_enter_critical();
     if (object == NULL) {
+        nxt_kernel_exit_critical(irq_state);
         return NXT_KERNEL_NULL_PTR;
     }
 
@@ -114,14 +130,20 @@ nxt_kernel_status_t nxt_object_register(
         );
 
     if (status != NXT_KERNEL_OK) {
+        nxt_kernel_exit_critical(irq_state);
         return status;
     }
 
+    if (object->registry_node.owner != NULL) {
+        nxt_kernel_exit_critical(irq_state);
+        return NXT_KERNEL_BUSY;
+    }
     nxt_list_push_back(
         &g_object_list,
         &object->registry_node
     );
 
+    nxt_kernel_exit_critical(irq_state);
     return NXT_KERNEL_OK;
 }
 
@@ -129,13 +151,20 @@ nxt_kernel_status_t nxt_object_register(
  * UNREGISTER OBJECT
  * ============================================================================
  */
-/* Remove the embedded node without checking membership or header validity. */
+/* Unlink only a node currently owned by the central registry. */
 nxt_kernel_status_t nxt_object_unregister(
     nxt_object_header_t *object)
 {
+    uint32_t irq_state = nxt_kernel_enter_critical();
     if (object == NULL)
     {
+        nxt_kernel_exit_critical(irq_state);
         return NXT_KERNEL_NULL_PTR;
+    }
+
+    if (object->registry_node.owner != &g_object_list) {
+        nxt_kernel_exit_critical(irq_state);
+        return NXT_KERNEL_BAD_OBJECT;
     }
 
     nxt_list_remove(
@@ -143,6 +172,7 @@ nxt_kernel_status_t nxt_object_unregister(
         &object->registry_node
     );
 
+    nxt_kernel_exit_critical(irq_state);
     return NXT_KERNEL_OK;
 }
 
@@ -176,20 +206,25 @@ nxt_kernel_status_t nxt_object_set_name(
 /* Compare node addresses without reading a potentially uninitialized header. */
 bool nxt_object_is_registered(const nxt_object_header_t *object)
 {
+    if (object == NULL) {
+        return false;
+    }
+    uint32_t irq_state = nxt_kernel_enter_critical();
     for (const nxt_list_node_t *node = g_object_list.head;
-         node != NULL;
-         node = node->next) {
+         node != NULL; node = node->next) {
         if (node == &object->registry_node) {
+            nxt_kernel_exit_critical(irq_state);
             return true;
         }
     }
-
+    nxt_kernel_exit_critical(irq_state);
     return false;
 }
 
 /* Perform a linear registry scan for the first matching ID. */
 nxt_object_header_t *nxt_object_find(uint32_t id)
 {
+    uint32_t irq_state = nxt_kernel_enter_critical();
     nxt_list_node_t *node;
 
     for (node = g_object_list.head;
@@ -204,10 +239,12 @@ nxt_object_header_t *nxt_object_find(uint32_t id)
 
         if (object->id == id)
         {
+            nxt_kernel_exit_critical(irq_state);
             return object;
         }
     }
 
+    nxt_kernel_exit_critical(irq_state);
     return NULL;
 }
 
@@ -233,9 +270,9 @@ nxt_kernel_status_t nxt_object_is_valid(
 
     if (object->flags & NXT_OBJECT_FLAG_DELETED)
         return NXT_KERNEL_UNSUPPORTED_OP;
-    
+
     if (object->type != type)
-        return NXT_KERNEL_INVALID_TYPE;    
+        return NXT_KERNEL_INVALID_TYPE;
 
     return NXT_KERNEL_OK;
 }
@@ -249,7 +286,9 @@ nxt_kernel_status_t nxt_object_is_valid(
 nxt_kernel_status_t nxt_object_destroy(
     nxt_object_header_t *object)
 {
+    uint32_t irq_state = nxt_kernel_enter_critical();
     if (object == NULL) {
+        nxt_kernel_exit_critical(irq_state);
         return NXT_KERNEL_NULL_PTR;
     }
 
@@ -260,12 +299,14 @@ nxt_kernel_status_t nxt_object_destroy(
         );
 
     if (st != NXT_KERNEL_OK) {
+        nxt_kernel_exit_critical(irq_state);
         return st;
     }
 
     /* Remove from global object registry. */
     st = nxt_object_unregister(object);
     if (st != NXT_KERNEL_OK) {
+        nxt_kernel_exit_critical(irq_state);
         return st;
     }
 
@@ -278,6 +319,7 @@ nxt_kernel_status_t nxt_object_destroy(
     object->permissions = 0U;
     object->type        = NXT_OBJECT_NONE;
 
+    nxt_kernel_exit_critical(irq_state);
     return NXT_KERNEL_OK;
 }
 
@@ -291,15 +333,21 @@ nxt_kernel_status_t nxt_object_get_id(
     const nxt_object_header_t *object,
     uint32_t *id_out)
 {
-    if (!object || !id_out)
+    uint32_t irq_state = nxt_kernel_enter_critical();
+    if (!object || !id_out) {
+        nxt_kernel_exit_critical(irq_state);
         return NXT_KERNEL_NULL_PTR;
+    }
 
     nxt_kernel_status_t st = nxt_object_is_valid(object, object->type);
-    if (st != NXT_KERNEL_OK)
+    if (st != NXT_KERNEL_OK) {
+        nxt_kernel_exit_critical(irq_state);
         return st;
+    }
 
     *id_out = object->id;
 
+    nxt_kernel_exit_critical(irq_state);
     return NXT_KERNEL_OK;
 }
 
@@ -312,21 +360,29 @@ nxt_kernel_status_t nxt_object_set_owner(
     nxt_object_header_t *object,
     void *owner)
 {
-    if (object == NULL)
+    uint32_t irq_state = nxt_kernel_enter_critical();
+    if (object == NULL) {
+        nxt_kernel_exit_critical(irq_state);
         return NXT_KERNEL_NULL_PTR;
+    }
 
     object->owner = owner;
     object->flags &= (uint16_t)~NXT_OBJECT_FLAG_SHARED;
+    nxt_kernel_exit_critical(irq_state);
     return NXT_KERNEL_OK;
 }
 
 /* Explicitly make an object accessible to every non-kernel task. */
 nxt_kernel_status_t nxt_object_set_shared(nxt_object_header_t *object)
 {
-    if (object == NULL)
+    uint32_t irq_state = nxt_kernel_enter_critical();
+    if (object == NULL) {
+        nxt_kernel_exit_critical(irq_state);
         return NXT_KERNEL_NULL_PTR;
+    }
 
     object->flags |= NXT_OBJECT_FLAG_SHARED;
+    nxt_kernel_exit_critical(irq_state);
     return NXT_KERNEL_OK;
 }
 
@@ -354,6 +410,7 @@ bool nxt_object_is_owned_by(
 nxt_object_header_t *nxt_object_get_first(
     nxt_object_type_t type)
 {
+    uint32_t irq_state = nxt_kernel_enter_critical();
     nxt_list_node_t *node;
 
     for (node = g_object_list.head;
@@ -367,10 +424,12 @@ nxt_object_header_t *nxt_object_get_first(
             );
 
         if (object->type == (uint16_t)type){
+            nxt_kernel_exit_critical(irq_state);
             return object;
         }
     }
 
+    nxt_kernel_exit_critical(irq_state);
     return NULL;
 }
 
@@ -385,7 +444,9 @@ nxt_object_header_t *nxt_object_get_next(
     const nxt_object_header_t *current,
     nxt_object_type_t type)
 {
+    uint32_t irq_state = nxt_kernel_enter_critical();
     if (current == NULL) {
+        nxt_kernel_exit_critical(irq_state);
         return NULL;
     }
 
@@ -401,13 +462,40 @@ nxt_object_header_t *nxt_object_get_next(
             );
 
         if (object->type == (uint16_t)type) {
+            nxt_kernel_exit_critical(irq_state);
             return object;
         }
 
         node = node->next;
     }
 
+    nxt_kernel_exit_critical(irq_state);
     return NULL;
+}
+
+
+/*==============================================================================
+ *                           REVOKE OBJECT OWNERSHIP
+ *============================================================================*/
+
+/**
+ * @brief Remove ownership grants belonging to a terminated task lifetime.
+ * @param[in] owner Task identity whose grants must be revoked.
+ * @note Reusing the TCB address does not restore these grants.
+ */
+void nxt_object_revoke_owner(const void *owner)
+{
+    if (owner == NULL) {
+        return;
+    }
+    uint32_t irq_state = nxt_kernel_enter_critical();
+    for (nxt_list_node_t *node = g_object_list.head; node != NULL; node = node->next) {
+        nxt_object_header_t *object = NXT_CONTAINER_OF(node, nxt_object_header_t, registry_node);
+        if (object->owner == owner) {
+            object->owner = NULL;
+        }
+    }
+    nxt_kernel_exit_critical(irq_state);
 }
 
 /*==============================================================================

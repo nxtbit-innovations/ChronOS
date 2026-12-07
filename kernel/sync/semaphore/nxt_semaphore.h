@@ -6,6 +6,9 @@
  * @brief   Internal counting and binary semaphore interface.
  *
  * @details
+ * Public task services are declared in nxt_api.h; include that header to call
+ * this component through the validated user API.
+ *
  * Semaphores provide ownerless token counting. A maximum count of one forms a
  * binary semaphore; larger limits form counting semaphores. Taking an available
  * token decrements the count, while giving directly selects the oldest waiter
@@ -15,8 +18,7 @@
  * need to be the task that previously took it.
  *
  * @note
- * nxt_semaphore_init() initializes object metadata but does not register the
- * semaphore in the global object registry.
+ * Public initialization registers the semaphore through validated SVC dispatch.
  *
  * @note
  * A blocking take requires task context with interrupts enabled. Finite waits
@@ -92,139 +94,61 @@ typedef struct
 
 
 /*==============================================================================
- *                      PUBLIC FUNCTION DECLARATIONS
+ *                       PRIVATE COMPONENT IMPLEMENTATION
  *============================================================================*/
 
 /**
- * @brief Initializes semaphore metadata, counter state, and waiter list.
- *
- * @param[out] sem           Caller-owned semaphore object.
- * @param[in]  initial_count Initial number of available tokens.
- * @param[in]  max_count     Nonzero maximum number of tokens.
- * @param[in]  privilege     Privilege metadata stored in the object header.
- * @param[in]  permission    Permission mask stored in the object header.
- * @param[in]  flags         Object flags stored in the object header.
- *
- * @retval NXT_KERNEL_OK Semaphore initialized successfully.
- * @retval NXT_KERNEL_NULL_PTR @p sem is NULL.
- * @retval NXT_KERNEL_INVALID_PARAM @p max_count is zero or
- * @p initial_count exceeds it.
- * @return An error returned by nxt_object_init().
- *
- * @note This function does not call nxt_object_register(). Reinitializing a
- * live semaphore also does not process its existing waiters.
+ * @note These privileged backends are for validated kernel callers. Public
+ *       task code includes nxt_api.h for service declarations and wrappers.
  */
-nxt_kernel_status_t nxt_semaphore_init(
+
+/** @brief Initialize semaphore metadata; dispatch completes registration. */
+nxt_kernel_status_t __nxt_internal_semaphore_init(
     nxt_semaphore_t *sem,
     uint32_t initial_count,
     uint32_t max_count,
     uint32_t privilege,
     uint32_t permission,
-    uint16_t flags);
+    uint16_t flags
+);
 
-
-/**
- * @brief Take one semaphore token.
- *
- * If a token is available, the count is decremented immediately.
- *
- * @param[in,out] sem     Semaphore to take.
- * @param[in]     timeout NXT_NO_WAIT, NXT_WAIT_FOREVER, or a tick count.
- *
- * @retval NXT_KERNEL_OK A token was consumed immediately, or the stored waiter
- * result was changed to success before execution resumed.
- * @retval NXT_KERNEL_TIMEOUT No token was available for NXT_NO_WAIT, or the
- * finite wait expired.
- * @retval NXT_KERNEL_INVALID_CONTEXT Blocking is unavailable in this context.
- * @retval NXT_KERNEL_INVALID_PARAM The requested finite wait exceeds INT32_MAX.
- * @return An object-validation error for an invalid semaphore.
-
- */
-nxt_kernel_status_t nxt_semaphore_take(
+/** @brief Take one semaphore token. */
+nxt_kernel_status_t __nxt_internal_semaphore_take(
     nxt_semaphore_t *sem,
-    uint32_t timeout);
+    uint32_t timeout
+);
 
+/** @brief Give one semaphore token. */
+nxt_kernel_status_t __nxt_internal_semaphore_give(
+    nxt_semaphore_t *sem
+);
 
-/**
- * @brief Give one semaphore token.
- *
- * If a task is waiting, one waiting task is released.
- *
- * Otherwise the semaphore count is incremented, unless it is already at
- * max_count.
- *
- * @param[in,out] sem Semaphore to give.
- *
- * @retval NXT_KERNEL_OK One waiter was removed or count was incremented.
- * @retval NXT_KERNEL_ERR No waiter exists and count is already max_count.
- * @return An object-validation error for an invalid semaphore.
- *
- * @note Waking a waiter transfers the token directly and does not increment
- * count.
- */
-nxt_kernel_status_t nxt_semaphore_give(
-    nxt_semaphore_t *sem);
-
-
-/**
- * @brief Get current semaphore count.
- *
- * @param[in]  sem   Semaphore to query.
- * @param[out] count Destination for the current token count.
- *
- * @retval NXT_KERNEL_OK Count was written.
- * @retval NXT_KERNEL_NULL_PTR @p count or @p sem is NULL.
- * @return An object-validation error for an invalid semaphore.
- */
-nxt_kernel_status_t nxt_semaphore_get_count(
+/** @brief Get current semaphore count. */
+nxt_kernel_status_t __nxt_internal_semaphore_get_count(
     const nxt_semaphore_t *sem,
-    uint32_t *count);
+    uint32_t *count
+);
 
-
-/**
- * @brief Get semaphore maximum count.
- *
- * @param[in]  sem       Semaphore to query.
- * @param[out] max_count Destination for the configured maximum count.
- *
- * @retval NXT_KERNEL_OK Maximum count was written.
- * @retval NXT_KERNEL_NULL_PTR @p max_count or @p sem is NULL.
- * @return An object-validation error for an invalid semaphore.
- */
-nxt_kernel_status_t nxt_semaphore_get_max_count(
+/** @brief Get semaphore maximum count. */
+nxt_kernel_status_t __nxt_internal_semaphore_get_max_count(
     const nxt_semaphore_t *sem,
-    uint32_t *max_count);
+    uint32_t *max_count
+);
 
+/** @brief Reset semaphore count to zero. */
+nxt_kernel_status_t __nxt_internal_semaphore_reset(
+    nxt_semaphore_t *sem
+);
 
-/**
- * @brief Reset semaphore count to zero.
- *
- * @param[in,out] sem Semaphore to reset.
- *
- * @retval NXT_KERNEL_OK Count was set to zero.
- * @return NXT_KERNEL_NULL_PTR or another object-validation error.
- *
- * @warning Existing waiters and their wait results are left unchanged.
- */
-nxt_kernel_status_t nxt_semaphore_reset(
-    nxt_semaphore_t *sem);
+/** @brief Destroys an unused semaphore object. */
+nxt_kernel_status_t __nxt_internal_semaphore_destroy(
+    nxt_semaphore_t *sem
+);
 
-
-/**
- * @brief Destroys an unused semaphore object.
- *
- * @param[in,out] sem Semaphore to destroy.
- *
- * @retval NXT_KERNEL_OK Object was unregistered and invalidated.
- * @retval NXT_KERNEL_BUSY One or more tasks remain in wait_list.
- * @return NXT_KERNEL_NULL_PTR or another object-validation/destruction error.
- *
- * @pre The semaphore object header must have been registered separately because
- * nxt_semaphore_init() does not register it.
- * @warning No storage is released and no waiter is cancelled.
- */
-nxt_kernel_status_t nxt_semaphore_destroy(
-    nxt_semaphore_t *sem);
+/** @brief Return the number of tasks currently waiting. */
+uint32_t __nxt_internal_semaphore_get_waiter_count(
+    const nxt_semaphore_t *sem
+);
 
 
 #ifdef __cplusplus

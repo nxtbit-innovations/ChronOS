@@ -23,6 +23,7 @@
  ******************************************************************************/
 
 #include "nxt_timeout.h"
+#include <string.h>
 
 #include "nxt_scheduler.h"
 #include "nxt_kernel.h"
@@ -116,13 +117,14 @@ void nxt_timeout_init(void)
 /* ============================================================================
  * Timeout object init
  * ==========================================================================*/
-/* Reset scalar metadata; embedded list links are intentionally untouched. */
+/* Initialize scalar metadata and detached node links for an inactive timeout. */
 NXT_SECTION_KERNEL
 void nxt_timeout_object_init(nxt_timeout_t *timeout)
 {
     if(timeout == NULL)
         return;
 
+    memset(&timeout->node, 0, sizeof(timeout->node));
     timeout->expiry_tick = 0;
     timeout->owner       = NULL;
     timeout->callback    = NULL;
@@ -256,7 +258,6 @@ void nxt_timeout_tick(void)
 }
 
 
-
 /* ============================================================================
  * Get current tick
  * ==========================================================================*/
@@ -265,7 +266,6 @@ NXT_SECTION_KERNEL
 uint32_t nxt_timeout_get_tick(void) {
     return g_timeout_manager.current_tick;
 }
-
 
 
 /* ============================================================================

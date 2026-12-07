@@ -259,6 +259,13 @@ endif()
 # ============================================================================
 # Syscall
 # ============================================================================
+# The current public API and bootstrap require validated SVC dispatch.
+if(NOT CONFIG_NXT_SYSCALL_ENABLE OR NOT CONFIG_NXT_SYSCALL_VALIDATE)
+    message(FATAL_ERROR
+        "NxtCore currently requires NXT_SYSCALL_ENABLE and NXT_SYSCALL_VALIDATE"
+    )
+endif()
+
 set(NXTCORE_SYSCALL_SOURCES)
 
 if(CONFIG_NXT_SYSCALL_ENABLE)

@@ -163,9 +163,8 @@ nxt_kernel_status_t __nxt_internal_mutex_lock( nxt_mutex_t *mutex, uint32_t time
  *
  * @note A final unlock with waiters removes the first waiter's timeout, assigns
  *       that task as owner with depth one, marks it READY, and reschedules.
- * @warning Timeout removal is unconditional. For an indefinite waiter whose
- *          timeout was never inserted, this can corrupt the timeout list in
- *          the current implementation.
+ * @note Timeout removal checks active list membership, including indefinite
+ *       waits whose timeout was never inserted.
  */
 nxt_kernel_status_t __nxt_internal_mutex_unlock(nxt_mutex_t *mutex);
 

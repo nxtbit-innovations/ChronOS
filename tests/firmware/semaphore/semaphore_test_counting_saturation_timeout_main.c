@@ -76,11 +76,11 @@ static void taker_task(void *arg)
 int main(void)
 {
     nxt_test_init();
-    if (nxt_semaphore_init(
+    if (nxt_semaphore_create(
             &test_semaphore, 1U, 3U,
             NXT_PRIV_KERNEL, NXT_PERM_NONE,
             NXT_OBJECT_FLAG_KERNEL | NXT_OBJECT_FLAG_STATIC) != NXT_KERNEL_OK ||
-        nxt_object_register(&test_semaphore.object) != NXT_KERNEL_OK ||
+        nxt_object_set_shared(&test_semaphore.object) != NXT_KERNEL_OK ||
         nxt_task_create(
             &taker_tcb, taker_task, NULL,
             (uint8_t *)"SemaphoreTake", taker_stack,

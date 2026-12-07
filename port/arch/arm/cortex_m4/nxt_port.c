@@ -198,6 +198,15 @@ bool nxt_port_is_in_isr(void)
  * ========================================================================== */
 
 /**
+ * @brief Read PRIMASK without changing the caller's interrupt state.
+ * @return Current PRIMASK value.
+ */
+uint32_t nxt_port_get_interrupt_mask(void)
+{
+    return __get_PRIMASK();
+}
+
+/**
  * @brief Enter a critical section.
  *
  * @details
@@ -535,10 +544,11 @@ uint32_t *nxt_port_stack_init(
      * - One EXC_RETURN value.
      * - Eight hardware-stacked registers.
      *
-     * Total: 17 words (68 bytes).
+     * Context: 17 words (68 bytes), plus one bottom guard word.
      */
     if ((aligned_top < stack_start) ||
-        ((aligned_top - stack_start) < (17U * sizeof(uint32_t))))
+        ((aligned_top - stack_start) <
+         ((NXT_PORT_INITIAL_CONTEXT_WORDS + 1U) * sizeof(uint32_t))))
     {
         return NULL;
     }

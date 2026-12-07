@@ -145,6 +145,8 @@ static bool nxt_semaphore_wake_one(
     nxt_timeout_remove(&task->timeout);
     task->timeout.owner = NULL;
     task->timeout.callback = NULL;
+    NXTRACE_EVENT(NXT_TRACE_EVENT_SEMAPHORE_TAKE, &semaphore->object,
+        NXT_KERNEL_OK, semaphore->count);
     nxt_scheduler_ready_task(task);
     nxt_scheduler_schedule();
 
@@ -167,6 +169,8 @@ static void nxt_semaphore_timeout(nxt_timeout_t *timeout)
     task->wait_object = NULL;
     timeout->owner = NULL;
     timeout->callback = NULL;
+    NXTRACE_EVENT(NXT_TRACE_EVENT_SEMAPHORE_TAKE, &semaphore->object,
+        NXT_KERNEL_TIMEOUT, semaphore->count);
     nxt_scheduler_ready_task(task);
     nxt_scheduler_schedule();
 }
@@ -198,7 +202,7 @@ static void nxt_semaphore_timeout(nxt_timeout_t *timeout)
  *
  * @return Kernel status.
  */
-nxt_kernel_status_t nxt_semaphore_init(
+nxt_kernel_status_t __nxt_internal_semaphore_init(
     nxt_semaphore_t *semaphore,
     uint32_t initial_count,
     uint32_t max_count,
@@ -278,39 +282,7 @@ nxt_kernel_status_t nxt_semaphore_init(
  * ============================================================================
  */
 
-/**
- * @brief Initialize a binary semaphore.
- *
- * A binary semaphore can contain only:
- *
- *      0 -> unavailable
- *      1 -> available
- *
- * @param[out] semaphore    Semaphore object to initialize.
- * @param[in]  initial_state true for one available token; false for zero.
- * @param[in]  privilege    Object privilege metadata.
- * @param[in]  permission   Object permission mask.
- * @param[in]  flags        Object flags.
- *
- * @return Status returned by nxt_semaphore_init() with max_count equal to one.
- * @note This public definition is not declared in nxt_semaphore.h.
- */
-nxt_kernel_status_t nxt_binary_semaphore_init(
-    nxt_semaphore_t *semaphore,
-    bool initial_state,
-    uint32_t privilege,
-    uint32_t permission,
-    uint16_t flags)
-{
-    return nxt_semaphore_init(
-        semaphore,
-        initial_state ? 1U : 0U,
-        1U,
-        privilege,
-        permission,
-        flags);
-}
-
+/* Binary initialization is provided by the public wrapper via the init syscall. */
 
 /* ============================================================================
  * TAKE
@@ -340,7 +312,7 @@ nxt_kernel_status_t nxt_binary_semaphore_init(
  *
  * @return Kernel status.
  */
-nxt_kernel_status_t nxt_semaphore_take(
+nxt_kernel_status_t __nxt_internal_semaphore_take(
     nxt_semaphore_t *semaphore,
     uint32_t timeout)
 {
@@ -383,8 +355,7 @@ nxt_kernel_status_t nxt_semaphore_take(
     }
 
     nxt_tcb_t *current_task = nxt_scheduler_get_current();
-    if (current_task == NULL || current_task->state != NXT_TASK_RUNNING ||
-        irq_state != 0U || nxt_port_is_in_isr())
+    if (current_task == NULL || current_task->state != NXT_TASK_RUNNING)
     {
         nxt_kernel_exit_critical(irq_state);
         return NXT_KERNEL_INVALID_CONTEXT;
@@ -405,14 +376,7 @@ nxt_kernel_status_t nxt_semaphore_take(
 
     nxt_scheduler_block_current();
     nxt_kernel_exit_critical(irq_state);
-
-    NXTRACE_EVENT(
-        NXT_TRACE_EVENT_SEMAPHORE_TAKE,
-        &semaphore->object,
-        current_task->wait_result,
-        semaphore->count);
-
-    return current_task->wait_result;
+    return NXT_KERNEL_SYSBLOCK;
 }
 
 
@@ -439,7 +403,7 @@ nxt_kernel_status_t nxt_semaphore_take(
  *
  * @return Kernel status.
  */
-nxt_kernel_status_t nxt_semaphore_give(
+nxt_kernel_status_t __nxt_internal_semaphore_give(
     nxt_semaphore_t *semaphore)
 {
     uint32_t irq_state = nxt_kernel_enter_critical();
@@ -495,7 +459,7 @@ nxt_kernel_status_t nxt_semaphore_give(
  *
  * @return Kernel status.
  */
-nxt_kernel_status_t nxt_semaphore_reset(
+nxt_kernel_status_t __nxt_internal_semaphore_reset(
     nxt_semaphore_t *semaphore)
 {
     uint32_t irq_state = nxt_kernel_enter_critical();
@@ -516,7 +480,6 @@ nxt_kernel_status_t nxt_semaphore_reset(
         NXT_KERNEL_OK,
         semaphore->count);
     nxt_kernel_exit_critical(irq_state);
-
     return NXT_KERNEL_OK;
 }
 
@@ -534,7 +497,7 @@ nxt_kernel_status_t nxt_semaphore_reset(
  *
  * @return Kernel status.
  */
-nxt_kernel_status_t nxt_semaphore_get_count(
+nxt_kernel_status_t __nxt_internal_semaphore_get_count(
     const nxt_semaphore_t *semaphore,
     uint32_t *count_out)
 {
@@ -571,7 +534,7 @@ nxt_kernel_status_t nxt_semaphore_get_count(
  *
  * @return Kernel status.
  */
-nxt_kernel_status_t nxt_semaphore_get_max_count(
+nxt_kernel_status_t __nxt_internal_semaphore_get_max_count(
     const nxt_semaphore_t *semaphore,
     uint32_t *max_count_out)
 {
@@ -609,7 +572,7 @@ nxt_kernel_status_t nxt_semaphore_get_max_count(
  * @warning The returned value is unsynchronized and does not distinguish an
  * invalid semaphore from an empty wait list.
  */
-uint32_t nxt_semaphore_get_waiter_count(
+uint32_t __nxt_internal_semaphore_get_waiter_count(
     const nxt_semaphore_t *semaphore)
 {
     if (nxt_semaphore_validate(semaphore) != NXT_KERNEL_OK)
@@ -636,7 +599,7 @@ uint32_t nxt_semaphore_get_waiter_count(
  *
  * @return Kernel status.
  */
-nxt_kernel_status_t nxt_semaphore_destroy(
+nxt_kernel_status_t __nxt_internal_semaphore_destroy(
     nxt_semaphore_t *semaphore)
 {
     uint32_t irq_state = nxt_kernel_enter_critical();

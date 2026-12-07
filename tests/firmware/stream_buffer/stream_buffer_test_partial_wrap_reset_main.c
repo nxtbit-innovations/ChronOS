@@ -15,47 +15,53 @@ static char received[8];
 static void stream_buffer_test_task(void *arg)
 {
     uint32_t results = 0U;
+    size_t transferred = 0U;
+    size_t capacity = 0U;
+    size_t space = 0U;
+    bool empty = false;
+    bool full = false;
 
     (void)arg;
     NXT_TEST_ASSERT(
-        nxt_stream_buffer_init(
+        nxt_stream_buffer_create(
             &test_stream, stream_storage, sizeof(stream_storage)) ==
-            NXT_STREAM_BUFFER_OK &&
-            nxt_stream_buffer_capacity(&test_stream) == sizeof(stream_storage) &&
-            nxt_stream_buffer_is_empty(&test_stream),
+            NXT_KERNEL_OK &&
+            nxt_stream_buffer_capacity(&test_stream, &capacity) == NXT_KERNEL_OK &&
+            capacity == sizeof(stream_storage) &&
+            nxt_stream_buffer_is_empty(&test_stream, &empty) == NXT_KERNEL_OK && empty,
         TEST_SUITE_ID, 1U << 0, results);
 
     NXT_TEST_ASSERT(
         nxt_stream_buffer_send(
-            &test_stream, "ABCD", 4U, NXT_NO_WAIT) == 4U &&
+            &test_stream, "ABCD", 4U, NXT_NO_WAIT, &transferred) == NXT_KERNEL_OK && transferred == 4U &&
             nxt_stream_buffer_receive(
-                &test_stream, received, 3U, NXT_NO_WAIT) == 3U &&
+                &test_stream, received, 3U, NXT_NO_WAIT, &transferred) == NXT_KERNEL_OK && transferred == 3U &&
             received[0] == 'A' && received[1] == 'B' && received[2] == 'C',
         TEST_SUITE_ID, 1U << 1, results);
 
     NXT_TEST_ASSERT(
         nxt_stream_buffer_send(
-            &test_stream, "EFGH", 4U, NXT_WAIT_FOREVER) == 4U &&
-            nxt_stream_buffer_is_full(&test_stream) &&
+            &test_stream, "EFGH", 4U, NXT_NO_WAIT, &transferred) == NXT_KERNEL_OK && transferred == 4U &&
+            nxt_stream_buffer_is_full(&test_stream, &full) == NXT_KERNEL_OK && full &&
             nxt_stream_buffer_send(
-                &test_stream, "Z", 1U, NXT_NO_WAIT) == 0U,
+                &test_stream, "Z", 1U, NXT_NO_WAIT, &transferred) == NXT_KERNEL_OK && transferred == 0U,
         TEST_SUITE_ID, 1U << 2, results);
 
     NXT_TEST_ASSERT(
         nxt_stream_buffer_receive(
-            &test_stream, received, 5U, NXT_NO_WAIT) == 5U &&
+            &test_stream, received, 5U, NXT_NO_WAIT, &transferred) == NXT_KERNEL_OK && transferred == 5U &&
             received[0] == 'D' && received[1] == 'E' &&
             received[2] == 'F' && received[3] == 'G' &&
             received[4] == 'H' &&
-            nxt_stream_buffer_is_empty(&test_stream),
+            nxt_stream_buffer_is_empty(&test_stream, &empty) == NXT_KERNEL_OK && empty,
         TEST_SUITE_ID, 1U << 3, results);
 
     NXT_TEST_ASSERT(
-        nxt_stream_buffer_reset(&test_stream) == NXT_STREAM_BUFFER_OK &&
-            nxt_stream_buffer_space_available(&test_stream) ==
-                sizeof(stream_storage) &&
+        nxt_stream_buffer_reset(&test_stream) == NXT_KERNEL_OK &&
+            nxt_stream_buffer_space_available(&test_stream, &space) == NXT_KERNEL_OK &&
+            space == sizeof(stream_storage) &&
             nxt_stream_buffer_receive(
-                &test_stream, received, 1U, NXT_NO_WAIT) == 0U,
+                &test_stream, received, 1U, NXT_NO_WAIT, &transferred) == NXT_KERNEL_OK && transferred == 0U,
         TEST_SUITE_ID, 1U << 4, results);
 
     NXT_TEST_FINISH(TEST_SUITE_ID, results);

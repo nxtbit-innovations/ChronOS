@@ -7,7 +7,7 @@
  *
  * @details
  * Coordinates subsystem initialization and bootstrap, translates validated
- * syscall request slots into task, mutex, timer, and event-flags operations,
+ * syscall request slots into task, synchronization, timer, IPC and memory operations,
  * emits trace records, maintains kernel state and time, and supplies nested
  * interrupt-masking critical sections for Cortex-M.
  *
@@ -40,6 +40,12 @@
 #include "nxt_timer.h"
 #include "nxt_trace.h"
 #include "nxt_event_flags.h"
+#include "nxt_semaphore.h"
+#include "nxt_queue.h"
+#include "nxt_mailbox.h"
+#include "nxt_stream_buffer.h"
+#include "nxt_mempool.h"
+#include "nxt_syscall_priv.h"
 #include "nxt_scheduler_policy.h"
 
 /* =========================================================
@@ -82,7 +88,7 @@ static bool nxt_kernel_validate_task_create(
     }
 
     /* Bootstrap phase */
-    if(g_nxt_kernel_state == NXT_KERNEL_INITIALIZED) { 
+    if(g_nxt_kernel_state == NXT_KERNEL_INITIALIZED) {
         return true;
     }
 
@@ -125,13 +131,13 @@ void nxt_kernel_init(void)
     nxt_timeout_init();
     nxt_cpu_stats_init();
     nxt_port_init();   // PendSV priority setup, etc.
-    
+
 #if CONFIG_NXT_TRACE_ENABLE
     nxt_trace_init();
 #endif
 
     NXTRACE_EVENT_SIMPLE(NXT_TRACE_EVENT_KERNEL_INIT);
-    
+
     g_nxt_kernel_state = NXT_KERNEL_INITIALIZED;
 }
 
@@ -146,7 +152,7 @@ void nxt_kernel_start(void)
     if (g_nxt_kernel_state != NXT_KERNEL_INITIALIZED){
         NXT_KERNEL_PANIC(NXT_PANIC_OS_INIT, "");
     }
-    
+
     /* Update kernel state */
     g_nxt_kernel_state = NXT_KERNEL_STARTED;
 
@@ -185,12 +191,12 @@ nxt_kernel_status_t nxt_kernel_task_create(nxt_syscall_req_t *req)
         return NXT_KERNEL_DENIED;
 
     nxt_task_create_params_t *params =
-        (nxt_task_create_params_t *)req->args.a;
+        (nxt_task_create_params_t *)(uintptr_t)req->args.a;
 
     if (params == NULL)
         return NXT_KERNEL_INVALID_PARAM;
 
-    if (params->entry == NULL || 
+    if (params->entry == NULL ||
         params->stack == NULL ||
         params->tcb   == NULL)
         return NXT_KERNEL_INVALID_PARAM;
@@ -221,14 +227,14 @@ nxt_kernel_status_t nxt_kernel_task_create(nxt_syscall_req_t *req)
  * ========================================================= */
 NXT_SECTION_KERNEL
 /* Remove the validated task from scheduling and destroy its object entry. */
-nxt_kernel_status_t nxt_kernel_task_delete(nxt_syscall_req_t *req){
+nxt_kernel_status_t nxt_kernel_task_destroy(nxt_syscall_req_t *req){
     nxt_tcb_t *tcb;
     nxt_kernel_status_t status;
 
     if (req == NULL)
         return NXT_KERNEL_INVALID_PARAM;
 
-    tcb = (nxt_tcb_t *)req->args.a;
+    tcb = (nxt_tcb_t *)(uintptr_t)req->args.a;
     if (tcb == NULL)
         return NXT_KERNEL_NULL_PTR;
 
@@ -241,6 +247,7 @@ nxt_kernel_status_t nxt_kernel_task_delete(nxt_syscall_req_t *req){
         tcb->mutexes_held != 0U)
         return NXT_KERNEL_TASK_INVALID_STATE;
 
+    nxt_object_revoke_owner(tcb);
     nxt_scheduler_delete_task(tcb);
 
     return nxt_object_destroy(&tcb->obj_header);
@@ -257,7 +264,7 @@ nxt_kernel_status_t nxt_kernel_task_suspend(nxt_syscall_req_t *req){
     if (req == NULL)
         return NXT_KERNEL_INVALID_PARAM;
 
-    nxt_tcb_t *tcb = (nxt_tcb_t *)req->args.a;
+    nxt_tcb_t *tcb = (nxt_tcb_t *)(uintptr_t)req->args.a;
     if (tcb == NULL)
         return NXT_KERNEL_NULL_PTR;
 
@@ -286,7 +293,7 @@ nxt_kernel_status_t nxt_kernel_task_resume(nxt_syscall_req_t *req){
     if (req == NULL)
         return NXT_KERNEL_INVALID_PARAM;
 
-    nxt_tcb_t *tcb = (nxt_tcb_t *)req->args.a;
+    nxt_tcb_t *tcb = (nxt_tcb_t *)(uintptr_t)req->args.a;
     if (tcb == NULL)
         return NXT_KERNEL_NULL_PTR;
 
@@ -350,6 +357,7 @@ nxt_kernel_status_t nxt_kernel_task_delay(nxt_syscall_req_t *req){
 NXT_SECTION_KERNEL
 /* Decode a mutex pointer and delegate object initialization. */
 nxt_kernel_status_t nxt_kernel_mutex_create(nxt_syscall_req_t *req) {
+#if CONFIG_NXT_MUTEX_ENABLE
     nxt_mutex_t *mutex;
     nxt_kernel_status_t status;
 
@@ -361,7 +369,7 @@ nxt_kernel_status_t nxt_kernel_mutex_create(nxt_syscall_req_t *req) {
         return NXT_KERNEL_BAD_MAGIC;
     }
 
-    mutex = (nxt_mutex_t *)req->args.a;
+    mutex = (nxt_mutex_t *)(uintptr_t)req->args.a;
 
     if (mutex == NULL) {
         return NXT_KERNEL_INVALID_PARAM;
@@ -374,6 +382,11 @@ nxt_kernel_status_t nxt_kernel_mutex_create(nxt_syscall_req_t *req) {
         &mutex->obj_header);
 
     return status;
+
+#else
+    (void)req;
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
 }
 
 /* =========================================================
@@ -382,6 +395,7 @@ nxt_kernel_status_t nxt_kernel_mutex_create(nxt_syscall_req_t *req) {
 NXT_SECTION_KERNEL
 /* Associate the request with the current task before a possibly blocking lock. */
 nxt_kernel_status_t nxt_kernel_mutex_lock(nxt_syscall_req_t *req) {
+#if CONFIG_NXT_MUTEX_ENABLE
     nxt_mutex_t *mutex;
     uint32_t     timeout;
     nxt_tcb_t   *current;
@@ -395,7 +409,7 @@ nxt_kernel_status_t nxt_kernel_mutex_lock(nxt_syscall_req_t *req) {
         return NXT_KERNEL_BAD_MAGIC;
     }
 
-    mutex = (nxt_mutex_t *)req->args.a;
+    mutex = (nxt_mutex_t *)(uintptr_t)req->args.a;
     timeout = req->args.b;
 
     if (mutex == NULL) {
@@ -419,6 +433,11 @@ nxt_kernel_status_t nxt_kernel_mutex_lock(nxt_syscall_req_t *req) {
     }
 
     return status;
+
+#else
+    (void)req;
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
 }
 
 /* =========================================================
@@ -427,6 +446,7 @@ nxt_kernel_status_t nxt_kernel_mutex_lock(nxt_syscall_req_t *req) {
 NXT_SECTION_KERNEL
 /* Delegate ownership release to the mutex subsystem. */
 nxt_kernel_status_t nxt_kernel_mutex_unlock(nxt_syscall_req_t *req) {
+#if CONFIG_NXT_MUTEX_ENABLE
     nxt_mutex_t *mutex;
     nxt_kernel_status_t status;
 
@@ -438,7 +458,7 @@ nxt_kernel_status_t nxt_kernel_mutex_unlock(nxt_syscall_req_t *req) {
         return NXT_KERNEL_BAD_MAGIC;
     }
 
-    mutex = (nxt_mutex_t *)req->args.a;
+    mutex = (nxt_mutex_t *)(uintptr_t)req->args.a;
 
     if (mutex == NULL) {
         return NXT_KERNEL_INVALID_PARAM;
@@ -447,6 +467,11 @@ nxt_kernel_status_t nxt_kernel_mutex_unlock(nxt_syscall_req_t *req) {
     status = __nxt_internal_mutex_unlock(mutex);
 
     return status;
+
+#else
+    (void)req;
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
 }
 
 /* =========================================================
@@ -455,6 +480,7 @@ nxt_kernel_status_t nxt_kernel_mutex_unlock(nxt_syscall_req_t *req) {
 NXT_SECTION_KERNEL
 /* Decode timer creation parameters and trace successful initialization. */
 nxt_kernel_status_t nxt_kernel_timer_create(nxt_syscall_req_t *req) {
+#if CONFIG_NXT_TIMER_ENABLE
     nxt_kernel_status_t status;
 
     if (req == NULL)
@@ -464,7 +490,7 @@ nxt_kernel_status_t nxt_kernel_timer_create(nxt_syscall_req_t *req) {
         return NXT_KERNEL_DENIED;
 
     nxt_timer_create_params_t *params =
-        (nxt_timer_create_params_t *)req->args.a;
+        (nxt_timer_create_params_t *)(uintptr_t)req->args.a;
 
     if (params == NULL)
         return NXT_KERNEL_INVALID_PARAM;
@@ -484,6 +510,11 @@ nxt_kernel_status_t nxt_kernel_timer_create(nxt_syscall_req_t *req) {
     NXTRACE_OBJECT_SUCCESS(status, NXT_TRACE_EVENT_TIMER_CREATE, &(timer->obj_header));
 
     return status;
+
+#else
+    (void)req;
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
 }
 
 /* =========================================================
@@ -491,7 +522,8 @@ nxt_kernel_status_t nxt_kernel_timer_create(nxt_syscall_req_t *req) {
  * ========================================================= */
 NXT_SECTION_KERNEL
 /* Delegate timer deletion and trace only successful completion. */
-nxt_kernel_status_t nxt_kernel_timer_delete(nxt_syscall_req_t *req) {
+nxt_kernel_status_t nxt_kernel_timer_destroy(nxt_syscall_req_t *req) {
+#if CONFIG_NXT_TIMER_ENABLE
     nxt_timer_t *timer;
     nxt_kernel_status_t status;
 
@@ -501,7 +533,7 @@ nxt_kernel_status_t nxt_kernel_timer_delete(nxt_syscall_req_t *req) {
     if (req->magic != NXT_SYSCALL_MAGIC)
         return NXT_KERNEL_DENIED;
 
-    timer = (nxt_timer_t *)req->args.a;
+    timer = (nxt_timer_t *)(uintptr_t)req->args.a;
 
     if (timer == NULL)
         return NXT_KERNEL_INVALID_PARAM;
@@ -510,6 +542,11 @@ nxt_kernel_status_t nxt_kernel_timer_delete(nxt_syscall_req_t *req) {
     NXTRACE_OBJECT_SUCCESS(status, NXT_TRACE_EVENT_TIMER_DELETE, &(timer->obj_header));
 
     return status;
+
+#else
+    (void)req;
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
 }
 
 /* =========================================================
@@ -518,6 +555,7 @@ nxt_kernel_status_t nxt_kernel_timer_delete(nxt_syscall_req_t *req) {
 NXT_SECTION_KERNEL
 /* Delegate timer start and trace only successful completion. */
 nxt_kernel_status_t nxt_kernel_timer_start(nxt_syscall_req_t *req) {
+#if CONFIG_NXT_TIMER_ENABLE
     nxt_timer_t *timer;
     nxt_kernel_status_t status;
 
@@ -527,15 +565,20 @@ nxt_kernel_status_t nxt_kernel_timer_start(nxt_syscall_req_t *req) {
     if (req->magic != NXT_SYSCALL_MAGIC)
         return NXT_KERNEL_DENIED;
 
-    timer = (nxt_timer_t *)req->args.a;
+    timer = (nxt_timer_t *)(uintptr_t)req->args.a;
 
     if (timer == NULL)
         return NXT_KERNEL_INVALID_PARAM;
-    
+
     status=  __nxt_internal_timer_start(timer);
     NXTRACE_OBJECT_SUCCESS(status, NXT_TRACE_EVENT_TIMER_START, &(timer->obj_header));
 
     return status;
+
+#else
+    (void)req;
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
 }
 
 /* =========================================================
@@ -544,6 +587,7 @@ nxt_kernel_status_t nxt_kernel_timer_start(nxt_syscall_req_t *req) {
 NXT_SECTION_KERNEL
 /* Delegate timer restart and trace only successful completion. */
 nxt_kernel_status_t nxt_kernel_timer_restart(nxt_syscall_req_t *req) {
+#if CONFIG_NXT_TIMER_ENABLE
     nxt_timer_t *timer;
     nxt_kernel_status_t status;
 
@@ -553,7 +597,7 @@ nxt_kernel_status_t nxt_kernel_timer_restart(nxt_syscall_req_t *req) {
     if (req->magic != NXT_SYSCALL_MAGIC)
         return NXT_KERNEL_DENIED;
 
-    timer = (nxt_timer_t *)req->args.a;
+    timer = (nxt_timer_t *)(uintptr_t)req->args.a;
 
     if (timer == NULL)
         return NXT_KERNEL_INVALID_PARAM;
@@ -562,6 +606,11 @@ nxt_kernel_status_t nxt_kernel_timer_restart(nxt_syscall_req_t *req) {
     NXTRACE_OBJECT_SUCCESS(status, NXT_TRACE_EVENT_TIMER_RESTART, &(timer->obj_header));
 
     return status;
+
+#else
+    (void)req;
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
 }
 
 /* =========================================================
@@ -570,6 +619,7 @@ nxt_kernel_status_t nxt_kernel_timer_restart(nxt_syscall_req_t *req) {
 NXT_SECTION_KERNEL
 /* Delegate timer stop and trace only successful completion. */
 nxt_kernel_status_t nxt_kernel_timer_stop(nxt_syscall_req_t *req) {
+#if CONFIG_NXT_TIMER_ENABLE
     nxt_timer_t *timer;
     nxt_kernel_status_t status;
 
@@ -579,7 +629,7 @@ nxt_kernel_status_t nxt_kernel_timer_stop(nxt_syscall_req_t *req) {
     if (req->magic != NXT_SYSCALL_MAGIC)
         return NXT_KERNEL_DENIED;
 
-    timer = (nxt_timer_t *)req->args.a;
+    timer = (nxt_timer_t *)(uintptr_t)req->args.a;
 
     if (timer == NULL)
         return NXT_KERNEL_INVALID_PARAM;
@@ -588,6 +638,11 @@ nxt_kernel_status_t nxt_kernel_timer_stop(nxt_syscall_req_t *req) {
     NXTRACE_OBJECT_SUCCESS(status, NXT_TRACE_EVENT_TIMER_STOP, &(timer->obj_header));
 
     return status;
+
+#else
+    (void)req;
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
 }
 
 /* =========================================================
@@ -596,6 +651,7 @@ nxt_kernel_status_t nxt_kernel_timer_stop(nxt_syscall_req_t *req) {
 NXT_SECTION_KERNEL
 /* Forward the requested period without applying wrapper-level range checks. */
 nxt_kernel_status_t nxt_kernel_timer_change_period(nxt_syscall_req_t *req) {
+#if CONFIG_NXT_TIMER_ENABLE
     nxt_timer_t *timer;
     uint32_t period;
 
@@ -605,7 +661,7 @@ nxt_kernel_status_t nxt_kernel_timer_change_period(nxt_syscall_req_t *req) {
     if (req->magic != NXT_SYSCALL_MAGIC)
         return NXT_KERNEL_DENIED;
 
-    timer  = (nxt_timer_t *)req->args.a;
+    timer  = (nxt_timer_t *)(uintptr_t)req->args.a;
     period = req->args.b;
 
     if (timer == NULL)
@@ -614,6 +670,11 @@ nxt_kernel_status_t nxt_kernel_timer_change_period(nxt_syscall_req_t *req) {
     return __nxt_internal_timer_change_period(
                 timer,
                 period);
+
+#else
+    (void)req;
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
 }
 
 /* =========================================================
@@ -622,6 +683,7 @@ nxt_kernel_status_t nxt_kernel_timer_change_period(nxt_syscall_req_t *req) {
 NXT_SECTION_KERNEL
 /* Copy the internal timer state directly into the syscall value field. */
 nxt_kernel_status_t nxt_kernel_timer_get_status(nxt_syscall_req_t *req) {
+#if CONFIG_NXT_TIMER_ENABLE
     nxt_timer_t *timer;
 
     if (req == NULL)
@@ -630,7 +692,7 @@ nxt_kernel_status_t nxt_kernel_timer_get_status(nxt_syscall_req_t *req) {
     if (req->magic != NXT_SYSCALL_MAGIC)
         return NXT_KERNEL_DENIED;
 
-    timer = (nxt_timer_t *)req->args.a;
+    timer = (nxt_timer_t *)(uintptr_t)req->args.a;
 
     if (timer == NULL)
         return NXT_KERNEL_INVALID_PARAM;
@@ -638,6 +700,11 @@ nxt_kernel_status_t nxt_kernel_timer_get_status(nxt_syscall_req_t *req) {
     req->value = __nxt_internal_timer_get_state(timer);
 
     return NXT_KERNEL_OK;
+
+#else
+    (void)req;
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
 }
 
 /* =========================================================
@@ -646,6 +713,7 @@ nxt_kernel_status_t nxt_kernel_timer_get_status(nxt_syscall_req_t *req) {
 NXT_SECTION_KERNEL
 /* Copy the internal remaining-tick value into the syscall value field. */
 nxt_kernel_status_t nxt_kernel_timer_get_remaining(nxt_syscall_req_t *req) {
+#if CONFIG_NXT_TIMER_ENABLE
     nxt_timer_t *timer;
 
     if (req == NULL)
@@ -654,7 +722,7 @@ nxt_kernel_status_t nxt_kernel_timer_get_remaining(nxt_syscall_req_t *req) {
     if (req->magic != NXT_SYSCALL_MAGIC)
         return NXT_KERNEL_DENIED;
 
-    timer     = (nxt_timer_t *)req->args.a;
+    timer     = (nxt_timer_t *)(uintptr_t)req->args.a;
 
     if (timer == NULL)
         return NXT_KERNEL_INVALID_PARAM;
@@ -662,6 +730,11 @@ nxt_kernel_status_t nxt_kernel_timer_get_remaining(nxt_syscall_req_t *req) {
     req->value = __nxt_internal_timer_get_remaining(timer);
 
     return NXT_KERNEL_OK;
+
+#else
+    (void)req;
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
 }
 
 /* =========================================================
@@ -671,6 +744,7 @@ NXT_SECTION_KERNEL
 /* Delegate event-object initialization and trace successful creation. */
 nxt_kernel_status_t nxt_kernel_event_flags_create(nxt_syscall_req_t *req)
 {
+#if CONFIG_NXT_EVENT_FLAGS_ENABLE
     nxt_event_flags_t *event;
     nxt_kernel_status_t status;
 
@@ -680,7 +754,7 @@ nxt_kernel_status_t nxt_kernel_event_flags_create(nxt_syscall_req_t *req)
     if (req->magic != NXT_SYSCALL_MAGIC)
         return NXT_KERNEL_DENIED;
 
-    event = (nxt_event_flags_t *)req->args.a;
+    event = (nxt_event_flags_t *)(uintptr_t)req->args.a;
 
     if (event == NULL)
         return NXT_KERNEL_INVALID_PARAM;
@@ -693,6 +767,11 @@ nxt_kernel_status_t nxt_kernel_event_flags_create(nxt_syscall_req_t *req)
         &(event->obj_header));
 
     return status;
+
+#else
+    (void)req;
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
 }
 
 
@@ -701,8 +780,9 @@ nxt_kernel_status_t nxt_kernel_event_flags_create(nxt_syscall_req_t *req)
  * ========================================================= */
 NXT_SECTION_KERNEL
 /* Delegate event-object deletion and trace successful destruction. */
-nxt_kernel_status_t nxt_kernel_event_flags_delete(nxt_syscall_req_t *req)
+nxt_kernel_status_t nxt_kernel_event_flags_destroy(nxt_syscall_req_t *req)
 {
+#if CONFIG_NXT_EVENT_FLAGS_ENABLE
     nxt_event_flags_t *event;
     nxt_kernel_status_t status;
 
@@ -712,7 +792,7 @@ nxt_kernel_status_t nxt_kernel_event_flags_delete(nxt_syscall_req_t *req)
     if (req->magic != NXT_SYSCALL_MAGIC)
         return NXT_KERNEL_DENIED;
 
-    event = (nxt_event_flags_t *)req->args.a;
+    event = (nxt_event_flags_t *)(uintptr_t)req->args.a;
 
     if (event == NULL)
         return NXT_KERNEL_INVALID_PARAM;
@@ -725,6 +805,11 @@ nxt_kernel_status_t nxt_kernel_event_flags_delete(nxt_syscall_req_t *req)
         &(event->obj_header));
 
     return status;
+
+#else
+    (void)req;
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
 }
 
 
@@ -735,6 +820,7 @@ NXT_SECTION_KERNEL
 /* Apply a bit mask and trace successful flag publication. */
 nxt_kernel_status_t nxt_kernel_event_flags_set(nxt_syscall_req_t *req)
 {
+#if CONFIG_NXT_EVENT_FLAGS_ENABLE
     nxt_event_flags_t *event;
     nxt_event_flags_bits_t flags;
     nxt_kernel_status_t status;
@@ -745,7 +831,7 @@ nxt_kernel_status_t nxt_kernel_event_flags_set(nxt_syscall_req_t *req)
     if (req->magic != NXT_SYSCALL_MAGIC)
         return NXT_KERNEL_DENIED;
 
-    event = (nxt_event_flags_t *)req->args.a;
+    event = (nxt_event_flags_t *)(uintptr_t)req->args.a;
     flags = (nxt_event_flags_bits_t)req->args.b;
 
     if (event == NULL)
@@ -764,6 +850,11 @@ nxt_kernel_status_t nxt_kernel_event_flags_set(nxt_syscall_req_t *req)
     }
 
     return status;
+
+#else
+    (void)req;
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
 }
 
 
@@ -774,6 +865,7 @@ NXT_SECTION_KERNEL
 /* Clear a bit mask and trace successful modification. */
 nxt_kernel_status_t nxt_kernel_event_flags_clear(nxt_syscall_req_t *req)
 {
+#if CONFIG_NXT_EVENT_FLAGS_ENABLE
     nxt_event_flags_t *event;
     nxt_event_flags_bits_t flags;
     nxt_kernel_status_t status;
@@ -784,7 +876,7 @@ nxt_kernel_status_t nxt_kernel_event_flags_clear(nxt_syscall_req_t *req)
     if (req->magic != NXT_SYSCALL_MAGIC)
         return NXT_KERNEL_DENIED;
 
-    event = (nxt_event_flags_t *)req->args.a;
+    event = (nxt_event_flags_t *)(uintptr_t)req->args.a;
     flags = (nxt_event_flags_bits_t)req->args.b;
 
     if (event == NULL)
@@ -803,6 +895,11 @@ nxt_kernel_status_t nxt_kernel_event_flags_clear(nxt_syscall_req_t *req)
     }
 
     return status;
+
+#else
+    (void)req;
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
 }
 
 
@@ -813,6 +910,7 @@ NXT_SECTION_KERNEL
 /* Retain the request in the current TCB before a possibly blocking wait. */
 nxt_kernel_status_t nxt_kernel_event_flags_wait(nxt_syscall_req_t *req)
 {
+#if CONFIG_NXT_EVENT_FLAGS_ENABLE
     nxt_event_flags_t *event;
     nxt_event_flags_bits_t flags;
     uint32_t option;
@@ -830,7 +928,7 @@ nxt_kernel_status_t nxt_kernel_event_flags_wait(nxt_syscall_req_t *req)
     if (req->magic != NXT_SYSCALL_MAGIC)
         return NXT_KERNEL_DENIED;
 
-    event   = (nxt_event_flags_t *)req->args.a;
+    event   = (nxt_event_flags_t *)(uintptr_t)req->args.a;
     flags   = (nxt_event_flags_bits_t)req->args.b;
     option  = req->args.c;
     timeout = req->args.d;
@@ -859,6 +957,11 @@ nxt_kernel_status_t nxt_kernel_event_flags_wait(nxt_syscall_req_t *req)
     }
 
     return status;
+
+#else
+    (void)req;
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
 }
 
 
@@ -869,6 +972,7 @@ NXT_SECTION_KERNEL
 /* Query through the subsystem API and publish bits only after success. */
 nxt_kernel_status_t nxt_kernel_event_flags_get(nxt_syscall_req_t *req)
 {
+#if CONFIG_NXT_EVENT_FLAGS_ENABLE
     nxt_event_flags_t *event;
     nxt_event_flags_bits_t flags;
     nxt_kernel_status_t status;
@@ -879,7 +983,7 @@ nxt_kernel_status_t nxt_kernel_event_flags_get(nxt_syscall_req_t *req)
     if (req->magic != NXT_SYSCALL_MAGIC)
         return NXT_KERNEL_DENIED;
 
-    event = (nxt_event_flags_t *)req->args.a;
+    event = (nxt_event_flags_t *)(uintptr_t)req->args.a;
 
     if (event == NULL)
         return NXT_KERNEL_INVALID_PARAM;
@@ -898,6 +1002,11 @@ nxt_kernel_status_t nxt_kernel_event_flags_get(nxt_syscall_req_t *req)
     }
 
     return status;
+
+#else
+    (void)req;
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
 }
 
 
@@ -908,6 +1017,7 @@ NXT_SECTION_KERNEL
 /* Expose the object's flags field directly without subsystem validation. */
 nxt_kernel_status_t nxt_kernel_event_flags_get_status(nxt_syscall_req_t *req)
 {
+#if CONFIG_NXT_EVENT_FLAGS_ENABLE
     nxt_event_flags_t *event;
 
     if (req == NULL)
@@ -916,7 +1026,7 @@ nxt_kernel_status_t nxt_kernel_event_flags_get_status(nxt_syscall_req_t *req)
     if (req->magic != NXT_SYSCALL_MAGIC)
         return NXT_KERNEL_DENIED;
 
-    event = (nxt_event_flags_t *)req->args.a;
+    event = (nxt_event_flags_t *)(uintptr_t)req->args.a;
 
     if (event == NULL)
         return NXT_KERNEL_INVALID_PARAM;
@@ -924,6 +1034,11 @@ nxt_kernel_status_t nxt_kernel_event_flags_get_status(nxt_syscall_req_t *req)
     req->value = event->flags;
 
     return NXT_KERNEL_OK;
+
+#else
+    (void)req;
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
 }
 
 /* =========================================================
@@ -932,7 +1047,8 @@ nxt_kernel_status_t nxt_kernel_event_flags_get_status(nxt_syscall_req_t *req)
 NXT_SECTION_KERNEL
 /* Reject syscall-table entries that have no implemented operation. */
 nxt_kernel_status_t nxt_kernel_default(nxt_syscall_req_t *req){
-    return NXT_KERNEL_UNSUPPORTED;
+    return req != NULL && req->id == NXT_SYSCALL_TEST
+        ? NXT_KERNEL_OK : NXT_KERNEL_UNSUPPORTED;
 }
 
 /* =========================================================
@@ -948,6 +1064,7 @@ void nxt_kernel_tick(void)
     uint32_t timestamp = nxt_port_get_timestamp();
 #endif
 
+    nxt_cpu_stats_idle_tick();
     nxt_tick++;
     nxt_scheduler_policy_tick();
     nxt_scheduler_update_delays(nxt_tick);
@@ -957,8 +1074,8 @@ void nxt_kernel_tick(void)
 #if CONFIG_NXT_TRACE_TICK_ENABLE
     if (nxt_tick % CONFIG_NXT_TRACE_TICK_PERIOD == 0){
         NXTRACE_EVENT(
-            NXT_TRACE_EVENT_TICK, 
-            NULL, 
+            NXT_TRACE_EVENT_TICK,
+            NULL,
             nxt_tick,
             nxt_port_get_timestamp() - timestamp);
     }
@@ -979,8 +1096,7 @@ uint32_t nxt_kernel_enter_critical(void)
 {
     uint32_t primask;
 
-    __asm volatile ("mrs %0, primask" : "=r"(primask));
-    __asm volatile ("cpsid i" ::: "memory");
+    primask = nxt_port_enter_critical();
 
     critical_nesting++;
     return primask;
@@ -995,7 +1111,7 @@ void nxt_kernel_exit_critical(uint32_t state)
 {
     if (--critical_nesting == 0)
     {
-        __asm volatile ("msr primask, %0" :: "r"(state) : "memory");
+        nxt_port_exit_critical(state);
     }
 }
 
@@ -1009,7 +1125,7 @@ NXT_SECTION_KERNEL
 /* Mark the lifecycle as RUNNING after bootstrap syscall handling begins. */
 void nxt_kernel_set_running(void){
     g_nxt_kernel_state = NXT_KERNEL_RUNNING;
-}   
+}
 
 /* =========================================================
  * KERNEL IS RUNNING
@@ -1032,6 +1148,1798 @@ nxt_kernel_status_t nxt_kernel_read_tick(nxt_syscall_req_t *req)
 NXT_SECTION_KERNEL
 uint32_t nxt_kernel_get_tick(void){
     return nxt_tick;
+}
+
+/*==============================================================================
+ *                          PRIVATE VALIDATION HELPERS
+ *============================================================================*/
+
+/**
+ * @brief Validate a complete buffer extent against the platform memory map.
+ * @param[in] address Start of the requested region.
+ * @param[in] size Nonzero region size in bytes.
+ * @param[in] write Whether writable access is required.
+ * @return true when the complete region is allowed and does not wrap.
+ */
+static bool nxt_component_range(
+    const void *address,
+    uint32_t size,
+    bool write
+)
+{
+    return address != NULL && size != 0U &&
+        size <= UINTPTR_MAX - (uintptr_t)address &&
+        nxt_port_memory_is_valid(address, size, write);
+}
+
+/**
+ * @brief Check that two previously validated memory extents do not overlap.
+ * @param[in] a First region start.
+ * @param[in] asize First region size in bytes.
+ * @param[in] b Second region start.
+ * @param[in] bsize Second region size in bytes.
+ * @return true when the regions are disjoint.
+ */
+static bool nxt_component_disjoint(
+    const void *a,
+    uint32_t asize,
+    const void *b,
+    uint32_t bsize
+)
+{
+    return (uintptr_t)a + asize <= (uintptr_t)b ||
+        (uintptr_t)b + bsize <= (uintptr_t)a;
+}
+
+/**
+ * @brief Validate control-block storage, lifecycle and caller access.
+ * @param[in,out] address Object control block to inspect or initialize.
+ * @param[in] size Complete control-block size in bytes.
+ * @param[in] alignment Required control-block alignment.
+ * @param[in] type Expected registered object type.
+ * @param[in] create Whether this request initializes unused storage.
+ * @return Kernel validation status.
+ */
+static nxt_kernel_status_t nxt_component_object(
+    void *address,
+    uint32_t size,
+    uint32_t alignment,
+    nxt_object_type_t type,
+    bool create
+)
+{
+    nxt_tcb_t *current = nxt_scheduler_get_current();
+    nxt_object_header_t *object = address;
+    if ((uintptr_t)address % alignment != 0U ||
+        !nxt_component_range(address, size, true)) {
+        return NXT_KERNEL_INVALID_PTR;
+    }
+    if (create) {
+        return nxt_object_is_registered(object) ? NXT_KERNEL_BUSY : NXT_KERNEL_OK;
+    }
+    if (!nxt_object_is_registered(object) ||
+        nxt_object_is_valid(object, type) != NXT_KERNEL_OK) {
+        return NXT_KERNEL_BAD_OBJECT;
+    }
+    if (current != NULL && current->obj_header.privilege != NXT_PRIV_KERNEL &&
+        !nxt_object_is_owned_by(object, current)) {
+        return NXT_KERNEL_PERMISSION_DENIED;
+    }
+    return NXT_KERNEL_OK;
+}
+
+
+
+/*==============================================================================
+ *                          SEMAPHORE SYSCALL HANDLERS
+ *============================================================================*/
+
+/**
+ * @brief Handle the semaphore init syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_semaphore_create(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_SEMAPHORE_ENABLE
+    nxt_semaphore_t *object = (nxt_semaphore_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_semaphore_t), NXT_OBJECT_SEMAPHORE, true);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    const uint32_t *policy = (const uint32_t *)(uintptr_t)req->args.d;
+    if (!nxt_syscall_stack_contains(policy, 3U * sizeof(uint32_t))) {
+        return NXT_KERNEL_INVALID_PTR;
+    }
+    if (policy[2] > UINT16_MAX) {
+        return NXT_KERNEL_INVALID_PARAM;
+    }
+    status = __nxt_internal_semaphore_init(
+        object,
+        req->args.b,
+        req->args.c,
+        policy[0],
+        policy[1],
+        (uint16_t)policy[2]
+    );
+    if (status == NXT_KERNEL_OK) {
+        status = nxt_object_register(&object->object);
+    }
+    if (status == NXT_KERNEL_OK && nxt_scheduler_get_current() != NULL) {
+        (void)nxt_object_set_owner(&object->object, nxt_scheduler_get_current());
+    }
+    return status;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the semaphore take syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_semaphore_take(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_SEMAPHORE_ENABLE
+    nxt_semaphore_t *object = (nxt_semaphore_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_semaphore_t), NXT_OBJECT_SEMAPHORE, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    nxt_tcb_t *current = nxt_scheduler_get_current();
+    if (current != NULL) {
+        current->pending_syscall = req;
+    }
+    status = __nxt_internal_semaphore_take(object, (uint32_t)(uintptr_t)req->raw[1]);
+    if (current != NULL && status != NXT_KERNEL_SYSBLOCK) {
+        current->pending_syscall = NULL;
+    }
+    return status;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the semaphore give syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_semaphore_give(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_SEMAPHORE_ENABLE
+    nxt_semaphore_t *object = (nxt_semaphore_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_semaphore_t), NXT_OBJECT_SEMAPHORE, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    status = __nxt_internal_semaphore_give(object);
+    return status;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the semaphore get count syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_semaphore_get_count(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_SEMAPHORE_ENABLE
+    nxt_semaphore_t *object = (nxt_semaphore_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_semaphore_t), NXT_OBJECT_SEMAPHORE, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    if (req->args.b % _Alignof(uint32_t) != 0U ||
+        !nxt_component_range((void *)(uintptr_t)req->args.b, sizeof(uint32_t), true) ||
+        !nxt_component_disjoint(object, sizeof(*object),
+            (void *)(uintptr_t)req->args.b, sizeof(uint32_t))) {
+        return NXT_KERNEL_INVALID_PTR;
+    }
+    status = __nxt_internal_semaphore_get_count(object, (uint32_t *)(uintptr_t)req->raw[1]);
+    return status;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the semaphore get max count syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_semaphore_get_max_count(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_SEMAPHORE_ENABLE
+    nxt_semaphore_t *object = (nxt_semaphore_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_semaphore_t), NXT_OBJECT_SEMAPHORE, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    if (req->args.b % _Alignof(uint32_t) != 0U ||
+        !nxt_component_range((void *)(uintptr_t)req->args.b, sizeof(uint32_t), true) ||
+        !nxt_component_disjoint(object, sizeof(*object),
+            (void *)(uintptr_t)req->args.b, sizeof(uint32_t))) {
+        return NXT_KERNEL_INVALID_PTR;
+    }
+    status = __nxt_internal_semaphore_get_max_count(
+        object,
+        (uint32_t *)(uintptr_t)req->raw[1]
+    );
+    return status;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the semaphore reset syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_semaphore_reset(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_SEMAPHORE_ENABLE
+    nxt_semaphore_t *object = (nxt_semaphore_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_semaphore_t), NXT_OBJECT_SEMAPHORE, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    status = __nxt_internal_semaphore_reset(object);
+    return status;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the semaphore destroy syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_semaphore_destroy(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_SEMAPHORE_ENABLE
+    nxt_semaphore_t *object = (nxt_semaphore_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_semaphore_t), NXT_OBJECT_SEMAPHORE, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    status = __nxt_internal_semaphore_destroy(object);
+    return status;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the semaphore get waiter count syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_semaphore_get_waiter_count(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_SEMAPHORE_ENABLE
+    nxt_semaphore_t *object = (nxt_semaphore_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_semaphore_t), NXT_OBJECT_SEMAPHORE, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    req->value = (uint32_t)(uintptr_t)__nxt_internal_semaphore_get_waiter_count(object);
+    return NXT_KERNEL_OK;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+
+/*==============================================================================
+ *                            QUEUE SYSCALL HANDLERS
+ *============================================================================*/
+
+/**
+ * @brief Handle the queue create syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_queue_create(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_QUEUE_ENABLE
+    nxt_queue_t *object = (nxt_queue_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_queue_t), NXT_OBJECT_QUEUE, true);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    uint64_t extent = (uint64_t)req->args.c * req->args.d;
+    if (extent == 0U || extent > UINT32_MAX ||
+        !nxt_component_range((void *)(uintptr_t)req->args.b, (uint32_t)extent, true) ||
+        !nxt_component_disjoint(object, sizeof(*object),
+            (void *)(uintptr_t)req->args.b, (uint32_t)extent)) {
+        return NXT_KERNEL_INVALID_PTR;
+    }
+    status = __nxt_internal_queue_create(
+        object,
+        (void *)(uintptr_t)req->raw[1],
+        (uint32_t)(uintptr_t)req->raw[2],
+        (uint32_t)(uintptr_t)req->raw[3]
+    );
+    if (status == NXT_KERNEL_OK && nxt_scheduler_get_current() != NULL) {
+        (void)nxt_object_set_owner(&object->obj_header, nxt_scheduler_get_current());
+    }
+    return status;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the queue destroy syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_queue_destroy(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_QUEUE_ENABLE
+    nxt_queue_t *object = (nxt_queue_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_queue_t), NXT_OBJECT_QUEUE, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    status = __nxt_internal_queue_destroy(object);
+    return status;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the queue send syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_queue_send(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_QUEUE_ENABLE
+    nxt_queue_t *object = (nxt_queue_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_queue_t), NXT_OBJECT_QUEUE, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    if (!nxt_component_range((void *)(uintptr_t)req->args.b, object->item_size, false)) {
+        return NXT_KERNEL_INVALID_PTR;
+    }
+    if (!nxt_component_disjoint(object, sizeof(*object),
+            (void *)(uintptr_t)req->args.b, object->item_size)) {
+        return NXT_KERNEL_INVALID_PTR;
+    }
+    if (req->raw[2] != NXT_NO_WAIT) {
+        return NXT_KERNEL_UNSUPPORTED_OP;
+    }
+    status = __nxt_internal_queue_send(
+        object,
+        (const void *)(uintptr_t)req->raw[1],
+        (uint32_t)(uintptr_t)req->raw[2]
+    );
+    return status;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the queue receive syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_queue_receive(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_QUEUE_ENABLE
+    nxt_queue_t *object = (nxt_queue_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_queue_t), NXT_OBJECT_QUEUE, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    if (!nxt_component_range((void *)(uintptr_t)req->args.b, object->item_size, true)) {
+        return NXT_KERNEL_INVALID_PTR;
+    }
+    if (!nxt_component_disjoint(object, sizeof(*object),
+            (void *)(uintptr_t)req->args.b, object->item_size)) {
+        return NXT_KERNEL_INVALID_PTR;
+    }
+    if (req->raw[2] != NXT_NO_WAIT) {
+        return NXT_KERNEL_UNSUPPORTED_OP;
+    }
+    status = __nxt_internal_queue_receive(
+        object,
+        (void *)(uintptr_t)req->raw[1],
+        (uint32_t)(uintptr_t)req->raw[2]
+    );
+    return status;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the queue peek syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_queue_peek(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_QUEUE_ENABLE
+    nxt_queue_t *object = (nxt_queue_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_queue_t), NXT_OBJECT_QUEUE, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    if (!nxt_component_range((void *)(uintptr_t)req->args.b, object->item_size, true)) {
+        return NXT_KERNEL_INVALID_PTR;
+    }
+    if (!nxt_component_disjoint(object, sizeof(*object),
+            (void *)(uintptr_t)req->args.b, object->item_size)) {
+        return NXT_KERNEL_INVALID_PTR;
+    }
+    status = __nxt_internal_queue_peek(object, (void *)(uintptr_t)req->raw[1]);
+    return status;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the queue reset syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_queue_reset(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_QUEUE_ENABLE
+    nxt_queue_t *object = (nxt_queue_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_queue_t), NXT_OBJECT_QUEUE, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    status = __nxt_internal_queue_reset(object);
+    return status;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the queue get count syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_queue_get_count(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_QUEUE_ENABLE
+    nxt_queue_t *object = (nxt_queue_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_queue_t), NXT_OBJECT_QUEUE, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    req->value = (uint32_t)(uintptr_t)__nxt_internal_queue_get_count(object);
+    return NXT_KERNEL_OK;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the queue get free syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_queue_get_free(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_QUEUE_ENABLE
+    nxt_queue_t *object = (nxt_queue_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_queue_t), NXT_OBJECT_QUEUE, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    req->value = (uint32_t)(uintptr_t)__nxt_internal_queue_get_free(object);
+    return NXT_KERNEL_OK;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the queue is empty syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_queue_is_empty(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_QUEUE_ENABLE
+    nxt_queue_t *object = (nxt_queue_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_queue_t), NXT_OBJECT_QUEUE, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    req->value = (uint32_t)(uintptr_t)__nxt_internal_queue_is_empty(object);
+    return NXT_KERNEL_OK;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the queue is full syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_queue_is_full(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_QUEUE_ENABLE
+    nxt_queue_t *object = (nxt_queue_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_queue_t), NXT_OBJECT_QUEUE, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    req->value = (uint32_t)(uintptr_t)__nxt_internal_queue_is_full(object);
+    return NXT_KERNEL_OK;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the queue get stats syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_queue_get_stats(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_QUEUE_ENABLE && NXT_QUEUE_ENABLE_STATS
+    nxt_queue_t *object = (nxt_queue_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_queue_t), NXT_OBJECT_QUEUE, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    nxt_queue_stats_t *out = (nxt_queue_stats_t *)(uintptr_t)req->args.b;
+    if ((uintptr_t)out % _Alignof(nxt_queue_stats_t) != 0U ||
+        !nxt_component_range(out, sizeof(*out), true) ||
+        !nxt_component_disjoint(object, sizeof(*object), out, sizeof(*out))) {
+        return NXT_KERNEL_INVALID_PTR;
+    }
+    *out = *__nxt_internal_queue_get_stats(object);
+    return NXT_KERNEL_OK;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+
+/*==============================================================================
+ *                           MAILBOX SYSCALL HANDLERS
+ *============================================================================*/
+
+/**
+ * @brief Handle the mailbox create syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_mailbox_create(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_MAILBOX_ENABLE
+    nxt_mailbox_t *object = (nxt_mailbox_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_mailbox_t), NXT_OBJECT_MAILBOX, true);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    uint64_t extent = req->args.c;
+    if (extent == 0U || extent > UINT32_MAX ||
+        !nxt_component_range((void *)(uintptr_t)req->args.b, (uint32_t)extent, true) ||
+        !nxt_component_disjoint(object, sizeof(*object),
+            (void *)(uintptr_t)req->args.b, (uint32_t)extent)) {
+        return NXT_KERNEL_INVALID_PTR;
+    }
+    status = __nxt_internal_mailbox_create(
+        object,
+        (void *)(uintptr_t)req->raw[1],
+        (uint32_t)(uintptr_t)req->raw[2]
+    );
+    if (status == NXT_KERNEL_OK && nxt_scheduler_get_current() != NULL) {
+        (void)nxt_object_set_owner(&object->obj_header, nxt_scheduler_get_current());
+    }
+    return status;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the mailbox send syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_mailbox_send(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_MAILBOX_ENABLE
+    nxt_mailbox_t *object = (nxt_mailbox_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_mailbox_t), NXT_OBJECT_MAILBOX, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    if (!nxt_component_range((void *)(uintptr_t)req->args.b, object->size, false)) {
+        return NXT_KERNEL_INVALID_PTR;
+    }
+    if (!nxt_component_disjoint(object, sizeof(*object),
+            (void *)(uintptr_t)req->args.b, object->size)) {
+        return NXT_KERNEL_INVALID_PTR;
+    }
+    if (req->raw[2] != NXT_NO_WAIT) {
+        return NXT_KERNEL_UNSUPPORTED_OP;
+    }
+    status = __nxt_internal_mailbox_send(
+        object,
+        (const void *)(uintptr_t)req->raw[1],
+        (uint32_t)(uintptr_t)req->raw[2]
+    );
+    return status;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the mailbox receive syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_mailbox_receive(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_MAILBOX_ENABLE
+    nxt_mailbox_t *object = (nxt_mailbox_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_mailbox_t), NXT_OBJECT_MAILBOX, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    if (!nxt_component_range((void *)(uintptr_t)req->args.b, object->size, true)) {
+        return NXT_KERNEL_INVALID_PTR;
+    }
+    if (!nxt_component_disjoint(object, sizeof(*object),
+            (void *)(uintptr_t)req->args.b, object->size)) {
+        return NXT_KERNEL_INVALID_PTR;
+    }
+    if (req->raw[2] != NXT_NO_WAIT) {
+        return NXT_KERNEL_UNSUPPORTED_OP;
+    }
+    status = __nxt_internal_mailbox_receive(
+        object,
+        (void *)(uintptr_t)req->raw[1],
+        (uint32_t)(uintptr_t)req->raw[2]
+    );
+    return status;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the mailbox peek syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_mailbox_peek(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_MAILBOX_ENABLE
+    nxt_mailbox_t *object = (nxt_mailbox_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_mailbox_t), NXT_OBJECT_MAILBOX, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    if (!nxt_component_range((void *)(uintptr_t)req->args.b, object->size, true)) {
+        return NXT_KERNEL_INVALID_PTR;
+    }
+    if (!nxt_component_disjoint(object, sizeof(*object),
+            (void *)(uintptr_t)req->args.b, object->size)) {
+        return NXT_KERNEL_INVALID_PTR;
+    }
+    status = __nxt_internal_mailbox_peek(object, (void *)(uintptr_t)req->raw[1]);
+    return status;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the mailbox clear syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_mailbox_clear(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_MAILBOX_ENABLE
+    nxt_mailbox_t *object = (nxt_mailbox_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_mailbox_t), NXT_OBJECT_MAILBOX, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    status = __nxt_internal_mailbox_clear(object);
+    return status;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the mailbox get state syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_mailbox_get_state(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_MAILBOX_ENABLE
+    nxt_mailbox_t *object = (nxt_mailbox_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_mailbox_t), NXT_OBJECT_MAILBOX, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    req->value = (uint32_t)(uintptr_t)__nxt_internal_mailbox_get_state(object);
+    return NXT_KERNEL_OK;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the mailbox get stats syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_mailbox_get_stats(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_MAILBOX_ENABLE
+    nxt_mailbox_t *object = (nxt_mailbox_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_mailbox_t), NXT_OBJECT_MAILBOX, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    nxt_mailbox_stats_t *out = (nxt_mailbox_stats_t *)(uintptr_t)req->args.b;
+    if ((uintptr_t)out % _Alignof(nxt_mailbox_stats_t) != 0U ||
+        !nxt_component_range(out, sizeof(*out), true) ||
+        !nxt_component_disjoint(object, sizeof(*object), out, sizeof(*out))) {
+        return NXT_KERNEL_INVALID_PTR;
+    }
+    *out = *__nxt_internal_mailbox_get_stats(object);
+    return NXT_KERNEL_OK;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+
+/*==============================================================================
+ *                        STREAM BUFFER SYSCALL HANDLERS
+ *============================================================================*/
+
+/**
+ * @brief Handle the stream buffer init syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_stream_buffer_create(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_STREAM_BUFFER_ENABLE
+    nxt_stream_buffer_t *object = (nxt_stream_buffer_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_stream_buffer_t), NXT_OBJECT_STREAM_BUFFER, true);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    uint64_t extent = req->args.c;
+    if (extent == 0U || extent > UINT32_MAX ||
+        !nxt_component_range((void *)(uintptr_t)req->args.b, (uint32_t)extent, true) ||
+        !nxt_component_disjoint(object, sizeof(*object),
+            (void *)(uintptr_t)req->args.b, (uint32_t)extent)) {
+        return NXT_KERNEL_INVALID_PTR;
+    }
+    nxt_stream_buffer_status_t result = __nxt_internal_stream_buffer_init(
+        object,
+        (uint8_t *)(uintptr_t)req->raw[1],
+        (size_t)(uintptr_t)req->raw[2]
+    );
+    if (result != NXT_STREAM_BUFFER_OK) {
+        return NXT_KERNEL_INVALID_PARAM;
+    }
+    if (nxt_scheduler_get_current() != NULL) {
+        (void)nxt_object_set_owner(&object->object, nxt_scheduler_get_current());
+    }
+    req->value = result;
+    return NXT_KERNEL_OK;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the stream buffer reset syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_stream_buffer_reset(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_STREAM_BUFFER_ENABLE
+    nxt_stream_buffer_t *object = (nxt_stream_buffer_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_stream_buffer_t), NXT_OBJECT_STREAM_BUFFER, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    nxt_stream_buffer_status_t result = __nxt_internal_stream_buffer_reset(object);
+    if (result != NXT_STREAM_BUFFER_OK) {
+        return NXT_KERNEL_INVALID_PARAM;
+    }
+    req->value = result;
+    return NXT_KERNEL_OK;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the stream buffer send syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_stream_buffer_send(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_STREAM_BUFFER_ENABLE
+    nxt_stream_buffer_t *object = (nxt_stream_buffer_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_stream_buffer_t), NXT_OBJECT_STREAM_BUFFER, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    if (!nxt_component_range((void *)(uintptr_t)req->args.b, req->args.c, false)) {
+        return NXT_KERNEL_INVALID_PTR;
+    }
+    if (!nxt_component_disjoint(object, sizeof(*object),
+            (void *)(uintptr_t)req->args.b, req->args.c)) {
+        return NXT_KERNEL_INVALID_PTR;
+    }
+    if (req->raw[3] != NXT_NO_WAIT) {
+        return NXT_KERNEL_UNSUPPORTED_OP;
+    }
+    req->value = (uint32_t)(uintptr_t)__nxt_internal_stream_buffer_send(
+        object,
+        (const void *)(uintptr_t)req->raw[1],
+        (size_t)(uintptr_t)req->raw[2],
+        (uint32_t)(uintptr_t)req->raw[3]
+    );
+    return NXT_KERNEL_OK;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the stream buffer receive syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_stream_buffer_receive(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_STREAM_BUFFER_ENABLE
+    nxt_stream_buffer_t *object = (nxt_stream_buffer_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_stream_buffer_t), NXT_OBJECT_STREAM_BUFFER, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    if (!nxt_component_range((void *)(uintptr_t)req->args.b, req->args.c, true)) {
+        return NXT_KERNEL_INVALID_PTR;
+    }
+    if (!nxt_component_disjoint(object, sizeof(*object),
+            (void *)(uintptr_t)req->args.b, req->args.c)) {
+        return NXT_KERNEL_INVALID_PTR;
+    }
+    if (req->raw[3] != NXT_NO_WAIT) {
+        return NXT_KERNEL_UNSUPPORTED_OP;
+    }
+    req->value = (uint32_t)(uintptr_t)__nxt_internal_stream_buffer_receive(
+        object,
+        (void *)(uintptr_t)req->raw[1],
+        (size_t)(uintptr_t)req->raw[2],
+        (uint32_t)(uintptr_t)req->raw[3]
+    );
+    return NXT_KERNEL_OK;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the stream buffer bytes available syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_stream_buffer_bytes_available(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_STREAM_BUFFER_ENABLE
+    nxt_stream_buffer_t *object = (nxt_stream_buffer_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_stream_buffer_t), NXT_OBJECT_STREAM_BUFFER, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    req->value = (uint32_t)(uintptr_t)__nxt_internal_stream_buffer_bytes_available(object);
+    return NXT_KERNEL_OK;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the stream buffer space available syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_stream_buffer_space_available(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_STREAM_BUFFER_ENABLE
+    nxt_stream_buffer_t *object = (nxt_stream_buffer_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_stream_buffer_t), NXT_OBJECT_STREAM_BUFFER, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    req->value = (uint32_t)(uintptr_t)__nxt_internal_stream_buffer_space_available(object);
+    return NXT_KERNEL_OK;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the stream buffer capacity syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_stream_buffer_capacity(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_STREAM_BUFFER_ENABLE
+    nxt_stream_buffer_t *object = (nxt_stream_buffer_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_stream_buffer_t), NXT_OBJECT_STREAM_BUFFER, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    req->value = (uint32_t)(uintptr_t)__nxt_internal_stream_buffer_capacity(object);
+    return NXT_KERNEL_OK;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the stream buffer is empty syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_stream_buffer_is_empty(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_STREAM_BUFFER_ENABLE
+    nxt_stream_buffer_t *object = (nxt_stream_buffer_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_stream_buffer_t), NXT_OBJECT_STREAM_BUFFER, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    req->value = (uint32_t)(uintptr_t)__nxt_internal_stream_buffer_is_empty(object);
+    return NXT_KERNEL_OK;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the stream buffer is full syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_stream_buffer_is_full(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_STREAM_BUFFER_ENABLE
+    nxt_stream_buffer_t *object = (nxt_stream_buffer_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_stream_buffer_t), NXT_OBJECT_STREAM_BUFFER, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    req->value = (uint32_t)(uintptr_t)__nxt_internal_stream_buffer_is_full(object);
+    return NXT_KERNEL_OK;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+
+/*==============================================================================
+ *                           MEMPOOL SYSCALL HANDLERS
+ *============================================================================*/
+
+/**
+ * @brief Handle the mempool create syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_mempool_create(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_MEMPOOL_ENABLE
+    nxt_mempool_t *object = (nxt_mempool_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_mempool_t), NXT_OBJECT_MEMORY_POOL, true);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    if (req->args.d > UINT32_MAX - (NXT_MEMPOOL_ALIGNMENT - 1U)) {
+        return NXT_KERNEL_INVALID_SIZE;
+    }
+    uint64_t extent = (uint64_t)req->args.c * ((req->args.d + NXT_MEMPOOL_ALIGNMENT - 1U) & ~(NXT_MEMPOOL_ALIGNMENT - 1U));
+    if (extent == 0U || extent > UINT32_MAX ||
+        !nxt_component_range((void *)(uintptr_t)req->args.b, (uint32_t)extent, true) ||
+        !nxt_component_disjoint(object, sizeof(*object),
+            (void *)(uintptr_t)req->args.b, (uint32_t)extent)) {
+        return NXT_KERNEL_INVALID_PTR;
+    }
+    status = __nxt_internal_mempool_create(
+        object,
+        (void *)(uintptr_t)req->raw[1],
+        (uint32_t)(uintptr_t)req->raw[2],
+        (uint32_t)(uintptr_t)req->raw[3]
+    );
+    if (status == NXT_KERNEL_OK && nxt_scheduler_get_current() != NULL) {
+        (void)nxt_object_set_owner(&object->obj_header, nxt_scheduler_get_current());
+    }
+    return status;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the mempool destroy syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_mempool_destroy(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_MEMPOOL_ENABLE
+    nxt_mempool_t *object = (nxt_mempool_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_mempool_t), NXT_OBJECT_MEMORY_POOL, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    status = __nxt_internal_mempool_destroy(object);
+    return status;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the mempool alloc syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_mempool_alloc(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_MEMPOOL_ENABLE
+    nxt_mempool_t *object = (nxt_mempool_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_mempool_t), NXT_OBJECT_MEMORY_POOL, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    if (req->args.b % _Alignof(uint32_t) != 0U ||
+        !nxt_component_range((void *)(uintptr_t)req->args.b, sizeof(void *), true) ||
+        !nxt_component_disjoint(object, sizeof(*object),
+            (void *)(uintptr_t)req->args.b, sizeof(void *))) {
+        return NXT_KERNEL_INVALID_PTR;
+    }
+    if (req->raw[2] != NXT_NO_WAIT) {
+        return NXT_KERNEL_UNSUPPORTED_OP;
+    }
+    status = __nxt_internal_mempool_alloc(
+        object,
+        (void **)(uintptr_t)req->raw[1],
+        (uint32_t)(uintptr_t)req->raw[2]
+    );
+    return status;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the mempool free syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_mempool_free(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_MEMPOOL_ENABLE
+    nxt_mempool_t *object = (nxt_mempool_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_mempool_t), NXT_OBJECT_MEMORY_POOL, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    status = __nxt_internal_mempool_free(object, (void *)(uintptr_t)req->raw[1]);
+    return status;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the mempool reset syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_mempool_reset(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_MEMPOOL_ENABLE
+    nxt_mempool_t *object = (nxt_mempool_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_mempool_t), NXT_OBJECT_MEMORY_POOL, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    status = __nxt_internal_mempool_reset(object);
+    return status;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the mempool get stats syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_mempool_get_stats(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_MEMPOOL_ENABLE
+    nxt_mempool_t *object = (nxt_mempool_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_mempool_t), NXT_OBJECT_MEMORY_POOL, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    if (req->args.b % _Alignof(uint32_t) != 0U ||
+        !nxt_component_range(
+            (void *)(uintptr_t)req->args.b,
+            sizeof(nxt_mempool_stats_t),
+            true
+        ) ||
+        !nxt_component_disjoint(object, sizeof(*object),
+            (void *)(uintptr_t)req->args.b, sizeof(nxt_mempool_stats_t))) {
+        return NXT_KERNEL_INVALID_PTR;
+    }
+    status = __nxt_internal_mempool_get_stats(
+        object,
+        (nxt_mempool_stats_t *)(uintptr_t)req->raw[1]
+    );
+    return status;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the mempool get block size syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_mempool_get_block_size(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_MEMPOOL_ENABLE
+    nxt_mempool_t *object = (nxt_mempool_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_mempool_t), NXT_OBJECT_MEMORY_POOL, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    req->value = (uint32_t)(uintptr_t)__nxt_internal_mempool_get_block_size(object);
+    return NXT_KERNEL_OK;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the mempool get block count syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_mempool_get_block_count(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_MEMPOOL_ENABLE
+    nxt_mempool_t *object = (nxt_mempool_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_mempool_t), NXT_OBJECT_MEMORY_POOL, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    req->value = (uint32_t)(uintptr_t)__nxt_internal_mempool_get_block_count(object);
+    return NXT_KERNEL_OK;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the mempool get free blocks syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_mempool_get_free_blocks(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_MEMPOOL_ENABLE
+    nxt_mempool_t *object = (nxt_mempool_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_mempool_t), NXT_OBJECT_MEMORY_POOL, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    req->value = (uint32_t)(uintptr_t)__nxt_internal_mempool_get_free_blocks(object);
+    return NXT_KERNEL_OK;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the mempool get used blocks syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_mempool_get_used_blocks(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_MEMPOOL_ENABLE
+    nxt_mempool_t *object = (nxt_mempool_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_mempool_t), NXT_OBJECT_MEMORY_POOL, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    req->value = (uint32_t)(uintptr_t)__nxt_internal_mempool_get_used_blocks(object);
+    return NXT_KERNEL_OK;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the mempool is empty syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_mempool_is_empty(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_MEMPOOL_ENABLE
+    nxt_mempool_t *object = (nxt_mempool_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_mempool_t), NXT_OBJECT_MEMORY_POOL, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    req->value = (uint32_t)(uintptr_t)__nxt_internal_mempool_is_empty(object);
+    return NXT_KERNEL_OK;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+/**
+ * @brief Handle the mempool is full syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_mempool_is_full(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+#if CONFIG_NXT_MEMPOOL_ENABLE
+    nxt_mempool_t *object = (nxt_mempool_t *)(uintptr_t)req->args.a;
+    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
+        _Alignof(nxt_mempool_t), NXT_OBJECT_MEMORY_POOL, false);
+    if (status != NXT_KERNEL_OK) {
+        return status;
+    }
+    req->value = (uint32_t)(uintptr_t)__nxt_internal_mempool_is_full(object);
+    return NXT_KERNEL_OK;
+#else
+    return NXT_KERNEL_UNSUPPORTED;
+#endif
+}
+
+
+
+/*==============================================================================
+ *                          CPU STATS SYSCALL HANDLERS
+ *============================================================================*/
+
+/**
+ * @brief Handle the cpu stats get syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_cpu_stats_get(
+    nxt_syscall_req_t *req
+)
+{
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+    nxt_system_cpu_stats_t *out = (nxt_system_cpu_stats_t *)(uintptr_t)req->args.a;
+    if ((uintptr_t)out % _Alignof(nxt_system_cpu_stats_t) != 0U ||
+        !nxt_component_range(out, sizeof(*out), true)) {
+        return NXT_KERNEL_INVALID_PTR;
+    }
+    nxt_cpu_stats_get_system(out);
+    return NXT_KERNEL_OK;
 }
 
 /*==============================================================================

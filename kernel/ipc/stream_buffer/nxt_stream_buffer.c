@@ -12,14 +12,12 @@
  * empty when read_index equals write_index.
  *
  * @note
- * Timeout parameters are deliberately unused; this component has no scheduler,
- * wait-list, or wakeup integration.
+ * Transfers require NXT_NO_WAIT. This component has no scheduler wait-list or
+ * wakeup integration; unsupported blocking requests return zero bytes.
  *
  * @warning
- * No lock, critical section, atomic operation, or memory barrier protects
- * indices, count, or storage. Even the intended single-producer/single-consumer
- * arrangement requires external synchronization because both sides update
- * count.
+ * Kernel critical sections protect indices, count and storage copies.
+ * Keep transfer sizes bounded to meet interrupt-latency requirements.
  *
  * @copyright
  * Copyright (c) 2026 NxtCore-SRT.
@@ -89,7 +87,10 @@ nxt_stream_buffer_is_valid(
         return false;
     }
 
-    if (stream->capacity == 0U)
+    if (stream->capacity == 0U || stream->count > stream->capacity ||
+        stream->read_index >= stream->capacity ||
+        stream->write_index >= stream->capacity ||
+        nxt_object_is_valid(&stream->object, NXT_OBJECT_STREAM_BUFFER) != NXT_KERNEL_OK)
     {
         return false;
     }
@@ -104,19 +105,25 @@ nxt_stream_buffer_is_valid(
 
 /* Clear the control block and attach caller-owned storage as an empty ring. */
 nxt_stream_buffer_status_t
-nxt_stream_buffer_init(
+__nxt_internal_stream_buffer_init(
     nxt_stream_buffer_t *stream,
     uint8_t *storage,
     size_t storage_size
 )
 {
+    uint32_t irq_state = nxt_kernel_enter_critical();
     if ((stream == NULL) ||
         (storage == NULL) ||
         (storage_size == 0U))
     {
+        nxt_kernel_exit_critical(irq_state);
         return NXT_STREAM_BUFFER_INVALID;
     }
 
+    if (nxt_object_is_registered(&stream->object)) {
+        nxt_kernel_exit_critical(irq_state);
+        return NXT_STREAM_BUFFER_INVALID;
+    }
     memset(stream, 0, sizeof(*stream));
 
     if (nxt_object_init(
@@ -126,6 +133,7 @@ nxt_stream_buffer_init(
             NXT_PERM_NONE,
             NXT_OBJECT_FLAG_KERNEL | NXT_OBJECT_FLAG_STATIC) != NXT_KERNEL_OK)
     {
+        nxt_kernel_exit_critical(irq_state);
         return NXT_STREAM_BUFFER_INVALID;
     }
 
@@ -141,18 +149,25 @@ nxt_stream_buffer_init(
         (uint32_t)storage_size,
         0U);
 
+    if (nxt_object_register(&stream->object) != NXT_KERNEL_OK) {
+        nxt_kernel_exit_critical(irq_state);
+        return NXT_STREAM_BUFFER_INVALID;
+    }
+    nxt_kernel_exit_critical(irq_state);
     return NXT_STREAM_BUFFER_OK;
 }
 
 
 /* Discard logical contents without erasing caller-owned storage bytes. */
 nxt_stream_buffer_status_t
-nxt_stream_buffer_reset(
+__nxt_internal_stream_buffer_reset(
     nxt_stream_buffer_t *stream
 )
 {
+    uint32_t irq_state = nxt_kernel_enter_critical();
     if (!nxt_stream_buffer_is_valid(stream))
     {
+        nxt_kernel_exit_critical(irq_state);
         return NXT_STREAM_BUFFER_INVALID;
     }
 
@@ -166,34 +181,41 @@ nxt_stream_buffer_reset(
         NXT_STREAM_BUFFER_OK,
         0U);
 
+    nxt_kernel_exit_critical(irq_state);
     return NXT_STREAM_BUFFER_OK;
 }
 
 
 /* Copy as many requested bytes as current free capacity permits. */
 size_t
-nxt_stream_buffer_send(
+__nxt_internal_stream_buffer_send(
     nxt_stream_buffer_t *stream,
     const void *data,
     size_t size,
     uint32_t timeout
 )
 {
+    uint32_t irq_state = nxt_kernel_enter_critical();
     const uint8_t *source;
     size_t bytes_to_write;
     size_t first_part;
     size_t second_part;
 
     /* Blocking integration is absent, so every timeout value behaves alike. */
-    (void)timeout;
+    if (timeout != NXT_NO_WAIT) {
+        nxt_kernel_exit_critical(irq_state);
+        return 0U;
+    }
 
     if (!nxt_stream_buffer_is_valid(stream))
     {
+        nxt_kernel_exit_critical(irq_state);
         return 0U;
     }
 
     if ((data == NULL) || (size == 0U))
     {
+        nxt_kernel_exit_critical(irq_state);
         return 0U;
     }
 
@@ -211,6 +233,7 @@ nxt_stream_buffer_send(
 
     if (bytes_to_write == 0U)
     {
+        nxt_kernel_exit_critical(irq_state);
         return 0U;
     }
 
@@ -270,34 +293,41 @@ nxt_stream_buffer_send(
         (uint32_t)bytes_to_write,
         (uint32_t)stream->count);
 
+    nxt_kernel_exit_critical(irq_state);
     return bytes_to_write;
 }
 
 
 /* Copy as many requested bytes as current occupancy permits. */
 size_t
-nxt_stream_buffer_receive(
+__nxt_internal_stream_buffer_receive(
     nxt_stream_buffer_t *stream,
     void *data,
     size_t size,
     uint32_t timeout
 )
 {
+    uint32_t irq_state = nxt_kernel_enter_critical();
     uint8_t *destination;
     size_t bytes_to_read;
     size_t first_part;
     size_t second_part;
 
     /* Blocking integration is absent, so every timeout value behaves alike. */
-    (void)timeout;
+    if (timeout != NXT_NO_WAIT) {
+        nxt_kernel_exit_critical(irq_state);
+        return 0U;
+    }
 
     if (!nxt_stream_buffer_is_valid(stream))
     {
+        nxt_kernel_exit_critical(irq_state);
         return 0U;
     }
 
     if ((data == NULL) || (size == 0U))
     {
+        nxt_kernel_exit_critical(irq_state);
         return 0U;
     }
 
@@ -315,6 +345,7 @@ nxt_stream_buffer_receive(
 
     if (bytes_to_read == 0U)
     {
+        nxt_kernel_exit_critical(irq_state);
         return 0U;
     }
 
@@ -362,82 +393,103 @@ nxt_stream_buffer_receive(
         (uint32_t)bytes_to_read,
         (uint32_t)stream->count);
 
+    nxt_kernel_exit_critical(irq_state);
     return bytes_to_read;
 }
 
 
 /* Return occupancy, mapping every basic validation failure to zero. */
 size_t
-nxt_stream_buffer_bytes_available(
+__nxt_internal_stream_buffer_bytes_available(
     const nxt_stream_buffer_t *stream
 )
 {
+    uint32_t irq_state = nxt_kernel_enter_critical();
     if (!nxt_stream_buffer_is_valid(stream))
     {
+        nxt_kernel_exit_critical(irq_state);
         return 0U;
     }
 
-    return stream->count;
+    size_t snapshot = stream->count;
+    nxt_kernel_exit_critical(irq_state);
+    return snapshot;
 }
 
 
 /* Return remaining capacity, mapping validation failure to zero. */
 size_t
-nxt_stream_buffer_space_available(
+__nxt_internal_stream_buffer_space_available(
     const nxt_stream_buffer_t *stream
 )
 {
+    uint32_t irq_state = nxt_kernel_enter_critical();
     if (!nxt_stream_buffer_is_valid(stream))
     {
+        nxt_kernel_exit_critical(irq_state);
         return 0U;
     }
 
-    return stream->capacity - stream->count;
+    size_t snapshot = stream->capacity - stream->count;
+    nxt_kernel_exit_critical(irq_state);
+    return snapshot;
 }
 
 
 /* Return configured capacity, mapping validation failure to zero. */
 size_t
-nxt_stream_buffer_capacity(
+__nxt_internal_stream_buffer_capacity(
     const nxt_stream_buffer_t *stream
 )
 {
+    uint32_t irq_state = nxt_kernel_enter_critical();
     if (!nxt_stream_buffer_is_valid(stream))
     {
+        nxt_kernel_exit_critical(irq_state);
         return 0U;
     }
 
-    return stream->capacity;
+    size_t snapshot = stream->capacity;
+    nxt_kernel_exit_critical(irq_state);
+    return snapshot;
 }
 
 
 /* Treat every invalid object as empty. */
 bool
-nxt_stream_buffer_is_empty(
+__nxt_internal_stream_buffer_is_empty(
     const nxt_stream_buffer_t *stream
 )
 {
+    uint32_t irq_state = nxt_kernel_enter_critical();
     if (!nxt_stream_buffer_is_valid(stream))
     {
+        nxt_kernel_exit_critical(irq_state);
         return true;
     }
 
-    return (stream->count == 0U);
+    bool snapshot = (stream->count == 0U);
+    nxt_kernel_exit_critical(irq_state);
+    return snapshot;
 }
 
 
 /* Treat every invalid object as not full. */
 bool
-nxt_stream_buffer_is_full(
+__nxt_internal_stream_buffer_is_full(
     const nxt_stream_buffer_t *stream
 )
 {
+    uint32_t irq_state = nxt_kernel_enter_critical();
     if (!nxt_stream_buffer_is_valid(stream))
     {
+        nxt_kernel_exit_critical(irq_state);
         return false;
     }
 
-    return (stream->count == stream->capacity);
+    bool snapshot = (stream->count == stream->capacity);
+    nxt_kernel_exit_critical(irq_state);
+    return snapshot;
 }
 
 /*==============================================================================

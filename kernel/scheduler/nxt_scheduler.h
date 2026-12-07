@@ -268,9 +268,9 @@ nxt_scheduler_delete_task(
  *
  * @param[in] tcb
  *     Task control block.
- * @note NULL is ignored. READY and RUNNING tasks leave their READY queue;
- * BLOCKED tasks are removed through delay_node before entering the suspended
- * list. Suspending the current task schedules immediately.
+ * @note NULL returns INVALID_PARAM. READY/RUNNING tasks leave their ready
+ * queue; DELAYED tasks leave delay tracking. BLOCKED, SUSPENDED and DELETED
+ * states are rejected. Suspending the current task requests scheduling.
  * @warning The caller must ensure the task is linked in the list implied by its
  * state and must serialize scheduler mutations.
  */
@@ -287,7 +287,7 @@ nxt_scheduler_suspend_task(
  *
  * @param[in] tcb
  *     Task control block.
- * @note NULL and non-suspended tasks are ignored. A resumed task is appended to
+ * @note NULL and non-suspended targets return an error. A resumed task joins
  * its READY queue and may preempt a lower-priority current task.
  */
 nxt_kernel_status_t
@@ -369,8 +369,9 @@ nxt_scheduler_block_current(void);
  *
  * @param[in] task
  *     Task to make READY.
- * @note NULL is ignored. This helper does not unlink any previous list node,
- * notify the active policy, or request scheduling.
+ * @note NULL is ignored. Publishes deferred completion, inserts the task in
+ * READY and notifies the active policy. The caller removes prior wait linkage
+ * and requests scheduling when required.
  * @warning The caller must remove the task from its wait/delay structure and
  * ensure it is not already READY before calling.
  */

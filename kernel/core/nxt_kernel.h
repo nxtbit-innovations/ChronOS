@@ -56,13 +56,13 @@ extern "C" {
  * LAYER MODEL:
  *
  *   User API (nxt_api)
- *        ↓
+ *        â†“
  *   Syscall Layer (nxt_syscall)
- *        ↓
+ *        â†“
  *   Kernel Dispatcher
- *        ↓
+ *        â†“
  *   THIS KERNEL INTERFACE
- *        ↓
+ *        â†“
  *   Subsystems (task, scheduler, memory, etc.)
  *
  * =========================================================
@@ -90,7 +90,7 @@ typedef enum
  * Initializes the scheduler, timeout manager, CPU statistics, port, and
  * optional tracing, then sets INITIALIZED before creating the idle task.
  *
- * @note The object registry is not explicitly initialized here.
+ * @note Initializes the object registry before scheduler/idle-task creation.
  */
 void nxt_kernel_init(void);
 
@@ -128,7 +128,7 @@ nxt_kernel_status_t nxt_kernel_task_create(nxt_syscall_req_t *req);
  * @retval NXT_KERNEL_INVALID_PARAM @p req is NULL.
  * @return Validation, state, scheduler, or object-destruction status.
  */
-nxt_kernel_status_t nxt_kernel_task_delete(nxt_syscall_req_t *req);
+nxt_kernel_status_t nxt_kernel_task_destroy(nxt_syscall_req_t *req);
 
 /**
  * @brief Suspends the task referenced by req->args.a.
@@ -221,7 +221,7 @@ nxt_kernel_status_t nxt_kernel_timer_create(nxt_syscall_req_t *req);
  * @retval NXT_KERNEL_DENIED Request magic is invalid.
  * @return Status returned by __nxt_internal_timer_delete().
  */
-nxt_kernel_status_t nxt_kernel_timer_delete(nxt_syscall_req_t *req);
+nxt_kernel_status_t nxt_kernel_timer_destroy(nxt_syscall_req_t *req);
 
 /**
  * @brief Starts the timer referenced by req->args.a.
@@ -298,7 +298,7 @@ nxt_kernel_status_t nxt_kernel_event_flags_create(nxt_syscall_req_t *req);
  * @retval NXT_KERNEL_DENIED Request magic is invalid.
  * @return Status returned by __nxt_internal_event_flags_delete().
  */
-nxt_kernel_status_t nxt_kernel_event_flags_delete(nxt_syscall_req_t *req);
+nxt_kernel_status_t nxt_kernel_event_flags_destroy(nxt_syscall_req_t *req);
 
 /**
  * @brief Sets bits from req->args.b on the event object in req->args.a.
@@ -433,6 +433,516 @@ uint32_t nxt_kernel_get_tick(void);
 
 /** @brief Copy the current tick into the syscall result. */
 nxt_kernel_status_t nxt_kernel_read_tick(nxt_syscall_req_t *req);
+
+
+/*==============================================================================
+ *                          SEMAPHORE SYSCALL HANDLERS
+ *============================================================================*/
+
+/**
+ * @brief Handle the semaphore init syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_semaphore_create(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the semaphore take syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_semaphore_take(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the semaphore give syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_semaphore_give(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the semaphore get count syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_semaphore_get_count(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the semaphore get max count syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_semaphore_get_max_count(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the semaphore reset syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_semaphore_reset(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the semaphore destroy syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_semaphore_destroy(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the semaphore get waiter count syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_semaphore_get_waiter_count(
+    nxt_syscall_req_t *req
+);
+
+
+/*==============================================================================
+ *                            QUEUE SYSCALL HANDLERS
+ *============================================================================*/
+
+/**
+ * @brief Handle the queue create syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_queue_create(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the queue destroy syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_queue_destroy(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the queue send syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_queue_send(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the queue receive syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_queue_receive(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the queue peek syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_queue_peek(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the queue reset syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_queue_reset(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the queue get count syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_queue_get_count(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the queue get free syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_queue_get_free(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the queue is empty syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_queue_is_empty(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the queue is full syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_queue_is_full(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the queue get stats syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_queue_get_stats(
+    nxt_syscall_req_t *req
+);
+
+
+/*==============================================================================
+ *                           MAILBOX SYSCALL HANDLERS
+ *============================================================================*/
+
+/**
+ * @brief Handle the mailbox create syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_mailbox_create(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the mailbox send syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_mailbox_send(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the mailbox receive syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_mailbox_receive(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the mailbox peek syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_mailbox_peek(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the mailbox clear syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_mailbox_clear(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the mailbox get state syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_mailbox_get_state(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the mailbox get stats syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_mailbox_get_stats(
+    nxt_syscall_req_t *req
+);
+
+
+/*==============================================================================
+ *                        STREAM BUFFER SYSCALL HANDLERS
+ *============================================================================*/
+
+/**
+ * @brief Handle the stream buffer init syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_stream_buffer_create(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the stream buffer reset syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_stream_buffer_reset(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the stream buffer send syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_stream_buffer_send(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the stream buffer receive syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_stream_buffer_receive(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the stream buffer bytes available syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_stream_buffer_bytes_available(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the stream buffer space available syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_stream_buffer_space_available(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the stream buffer capacity syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_stream_buffer_capacity(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the stream buffer is empty syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_stream_buffer_is_empty(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the stream buffer is full syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_stream_buffer_is_full(
+    nxt_syscall_req_t *req
+);
+
+
+/*==============================================================================
+ *                           MEMPOOL SYSCALL HANDLERS
+ *============================================================================*/
+
+/**
+ * @brief Handle the mempool create syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_mempool_create(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the mempool destroy syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_mempool_destroy(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the mempool alloc syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_mempool_alloc(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the mempool free syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_mempool_free(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the mempool reset syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_mempool_reset(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the mempool get stats syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_mempool_get_stats(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the mempool get block size syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_mempool_get_block_size(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the mempool get block count syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_mempool_get_block_count(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the mempool get free blocks syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_mempool_get_free_blocks(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the mempool get used blocks syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_mempool_get_used_blocks(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the mempool is empty syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_mempool_is_empty(
+    nxt_syscall_req_t *req
+);
+
+/**
+ * @brief Handle the mempool is full syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_mempool_is_full(
+    nxt_syscall_req_t *req
+);
+
+
+/*==============================================================================
+ *                          CPU STATS SYSCALL HANDLERS
+ *============================================================================*/
+
+/**
+ * @brief Handle the cpu stats get syscall.
+ * @param[in,out] req Validated request; scalar outputs use req->value.
+ * @return Kernel completion or validation status.
+ * @pre The syscall dispatcher holds kernel serialization.
+ */
+nxt_kernel_status_t nxt_kernel_cpu_stats_get(
+    nxt_syscall_req_t *req
+);
 
 
 #ifdef __cplusplus

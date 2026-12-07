@@ -239,6 +239,7 @@ static void soak_processor_task(void *argument)
         soak_sample_t *queued_sample = NULL;
         soak_sample_t mailbox_sample;
         soak_report_t report;
+        size_t transferred = 0U;
 
         kernel_status = nxt_semaphore_take(&g_sample_ready, SOAK_WAIT_TICKS);
         if (kernel_status != NXT_KERNEL_OK) {
@@ -271,7 +272,8 @@ static void soak_processor_task(void *argument)
                     &g_report_stream,
                     &report,
                     sizeof(report),
-                    NXT_NO_WAIT) != sizeof(report)) {
+                    NXT_NO_WAIT, &transferred) != NXT_KERNEL_OK ||
+                transferred != sizeof(report)) {
                 kernel_status = NXT_KERNEL_ERR;
             }
         }
@@ -302,8 +304,13 @@ static void soak_reporter_task(void *argument)
         nxt_api_status_t status;
         soak_report_t report;
         nxt_mempool_stats_t pool_stats;
-        const nxt_queue_stats_t *queue_stats;
-        const nxt_mailbox_stats_t *mailbox_stats;
+        nxt_queue_stats_t queue_stats;
+        nxt_mailbox_stats_t mailbox_stats;
+        nxt_api_status_t queue_status;
+        nxt_api_status_t mailbox_status;
+        nxt_api_status_t stream_status;
+        nxt_api_status_t available_status;
+        size_t available = 0U;
         uint32_t timer_expirations;
         size_t received;
 
@@ -321,36 +328,38 @@ static void soak_reporter_task(void *argument)
             soak_fail(17U, status);
         }
 
-        received = nxt_stream_buffer_receive(
+        stream_status = nxt_stream_buffer_receive(
             &g_report_stream,
             &report,
             sizeof(report),
-            NXT_NO_WAIT);
-        queue_stats = nxt_queue_get_stats(&g_sample_queue);
-        mailbox_stats = nxt_mailbox_get_stats(&g_sample_mailbox);
+            NXT_NO_WAIT, &received);
+        queue_status = nxt_queue_get_stats(&g_sample_queue, &queue_stats);
+        mailbox_status = nxt_mailbox_get_stats(&g_sample_mailbox, &mailbox_stats);
+        available_status = nxt_stream_buffer_bytes_available(&g_report_stream, &available);
         status = (nxt_api_status_t)nxt_mempool_get_stats(
             &g_sample_pool, &pool_stats);
         timer_expirations = g_timer_expirations;
 
-        if (received != sizeof(report) ||
+        if (stream_status != NXT_KERNEL_OK ||
+            received != sizeof(report) ||
             report.sequence != g_reported_cycles + 1U ||
             report.checksum != soak_sample_checksum(report.sequence) ||
             status != NXT_KERNEL_OK ||
-            queue_stats == NULL ||
-            queue_stats->send_count != report.sequence ||
-            queue_stats->receive_count != report.sequence ||
-            queue_stats->overflow_count != 0U ||
-            mailbox_stats == NULL ||
-            mailbox_stats->send_count != report.sequence ||
-            mailbox_stats->receive_count != report.sequence ||
-            mailbox_stats->overwrite_count != 0U ||
-            mailbox_stats->receive_fail != 0U ||
+            queue_status != NXT_KERNEL_OK ||
+            queue_stats.send_count != report.sequence ||
+            queue_stats.receive_count != report.sequence ||
+            queue_stats.overflow_count != 0U ||
+            mailbox_status != NXT_KERNEL_OK ||
+            mailbox_stats.send_count != report.sequence ||
+            mailbox_stats.receive_count != report.sequence ||
+            mailbox_stats.overwrite_count != 0U ||
+            mailbox_stats.receive_fail != 0U ||
             pool_stats.free_blocks != SOAK_POOL_BLOCK_COUNT ||
             pool_stats.used_blocks != 0U ||
             pool_stats.allocation_count != report.sequence ||
             pool_stats.free_count != report.sequence ||
             pool_stats.allocation_failures != 0U ||
-            nxt_stream_buffer_bytes_available(&g_report_stream) != 0U ||
+            available_status != NXT_KERNEL_OK || available != 0U ||
             (report.sequence > 1U &&
              timer_expirations == g_last_report_timer_expirations)) {
             (void)nxt_mutex_unlock(&g_pipeline_mutex);
@@ -390,7 +399,7 @@ int main(void)
 {
     nxt_kernel_status_t kernel_status;
     nxt_api_status_t api_status;
-    nxt_stream_buffer_status_t stream_status;
+    nxt_api_status_t stream_status;
 
     nxt_test_init();
     soak_led_init();
@@ -414,7 +423,7 @@ int main(void)
         soak_boot_failure("event flags share", kernel_status);
     }
 
-    kernel_status = nxt_semaphore_init(
+    kernel_status = nxt_semaphore_create(
         &g_sample_ready,
         0U,
         1U,
@@ -423,10 +432,6 @@ int main(void)
         NXT_OBJECT_FLAG_KERNEL | NXT_OBJECT_FLAG_STATIC);
     if (kernel_status != NXT_KERNEL_OK) {
         soak_boot_failure("semaphore", kernel_status);
-    }
-    kernel_status = nxt_object_register(&g_sample_ready.object);
-    if (kernel_status != NXT_KERNEL_OK) {
-        soak_boot_failure("semaphore register", kernel_status);
     }
     kernel_status = nxt_object_set_shared(&g_sample_ready.object);
     if (kernel_status != NXT_KERNEL_OK) {
@@ -458,12 +463,16 @@ int main(void)
         soak_boot_failure("mailbox share", kernel_status);
     }
 
-    stream_status = nxt_stream_buffer_init(
+    stream_status = nxt_stream_buffer_create(
         &g_report_stream,
         g_report_stream_storage,
         sizeof(g_report_stream_storage));
-    if (stream_status != NXT_STREAM_BUFFER_OK) {
+    if (stream_status != NXT_KERNEL_OK) {
         soak_boot_failure("stream buffer", stream_status);
+    }
+    kernel_status = nxt_object_set_shared(&g_report_stream.object);
+    if (kernel_status != NXT_KERNEL_OK) {
+        soak_boot_failure("stream buffer share", kernel_status);
     }
     kernel_status = nxt_mempool_create(
         &g_sample_pool,

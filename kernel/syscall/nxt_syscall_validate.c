@@ -228,7 +228,7 @@ static bool nxt_syscall_security_check_object_access(const nxt_syscall_req_t *re
             return true;
         }
 
-        case NXT_SYSCALL_TASK_DELETE:
+        case NXT_SYSCALL_TASK_DESTROY:
         case NXT_SYSCALL_TASK_SUSPEND:
         case NXT_SYSCALL_TASK_RESUME:
         {
@@ -312,7 +312,7 @@ static bool nxt_syscall_security_check_object_access(const nxt_syscall_req_t *re
                 sizeof(uint16_t));
         }
 
-        case NXT_SYSCALL_TIMER_DELETE:
+        case NXT_SYSCALL_TIMER_DESTROY:
         case NXT_SYSCALL_TIMER_START:
         case NXT_SYSCALL_TIMER_RESTART:
         case NXT_SYSCALL_TIMER_STOP:
@@ -341,7 +341,7 @@ static bool nxt_syscall_security_check_object_access(const nxt_syscall_req_t *re
                    nxt_syscall_pointer_is_valid(
                        (void *)req->args.a, sizeof(nxt_event_flags_t), true);
 
-        case NXT_SYSCALL_EVENT_FLAGS_DELETE:
+        case NXT_SYSCALL_EVENT_FLAGS_DESTROY:
         case NXT_SYSCALL_EVENT_FLAGS_SET:
         case NXT_SYSCALL_EVENT_FLAGS_CLEAR:
         case NXT_SYSCALL_EVENT_FLAGS_WAIT:
@@ -453,7 +453,7 @@ bool nxt_syscall_security_check_privilege(
         if(current_tcb == NULL) {
             return false;
         }
-        
+
         if(current_tcb->obj_header.privilege ==
            NXT_PRIV_KERNEL) {
             /*
@@ -542,6 +542,13 @@ nxt_kernel_status_t nxt_syscall_validate(
 
     /* Validate caller privilege */
     if(!nxt_syscall_security_check_privilege(sys_entry)) {
+        return NXT_KERNEL_PERMISSION_DENIED;
+    }
+
+    nxt_tcb_t *caller = nxt_scheduler_get_current();
+    if (caller != NULL && caller->obj_header.privilege != NXT_PRIV_KERNEL &&
+        ((sys_entry->flags & NXT_SYSCALL_FLAG_USER_CALLABLE) == 0U ||
+         (sys_entry->flags & NXT_SYSCALL_FLAG_KERNEL_ONLY) != 0U)) {
         return NXT_KERNEL_PERMISSION_DENIED;
     }
 

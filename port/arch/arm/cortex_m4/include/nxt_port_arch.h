@@ -91,14 +91,14 @@
  * @brief Number of words required for an initial basic task context.
  *
  * @details
- * Includes the software-saved integer context and the hardware exception
- * frame.
+ * Includes the software-saved integer context, EXC_RETURN and the hardware
+ * exception frame.
  *
  * @note This represents the minimum initial context size, not the
  *       recommended total task stack allocation.
  */
 #define NXT_PORT_INITIAL_CONTEXT_WORDS      \
-    (NXT_PORT_HW_FRAME_WORDS + NXT_PORT_SW_FRAME_WORDS)
+    (NXT_PORT_HW_FRAME_WORDS + NXT_PORT_SW_FRAME_WORDS + 1U)
 
 /**
  * @brief Initial xPSR value for a newly created task.

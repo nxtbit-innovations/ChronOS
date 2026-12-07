@@ -105,7 +105,6 @@ static void nxt_event_flags_clear_wait_state(
 }
 
 
-
 /* ============================================================================
  * TIMEOUT CALLBACK
  * ==========================================================================*/
@@ -160,6 +159,7 @@ static void nxt_event_flags_timeout_cb(
     if (tcb->pending_syscall != NULL)
     {
         tcb->pending_syscall->ret = NXT_KERNEL_TIMEOUT;
+        tcb->pending_syscall->state = NXT_SYSCALL_STATE_DONE;
         tcb->pending_syscall = NULL;
     }
 
@@ -179,7 +179,6 @@ static void nxt_event_flags_timeout_cb(
     nxt_scheduler_ready_task(tcb);
     nxt_scheduler_schedule();
 }
-
 
 
 /* ============================================================================
@@ -395,7 +394,6 @@ nxt_kernel_status_t __nxt_internal_event_flags_set(
 }
 
 
-
 /* ============================================================================
  * CLEAR FLAGS
  * ==========================================================================*/
@@ -462,7 +460,13 @@ nxt_kernel_status_t __nxt_internal_event_flags_wait(
         return NXT_KERNEL_BAD_OBJECT;
     }
 
-    if(requested == 0) {
+    uint32_t allowed_options = NXT_EVENT_WAIT_ANY | NXT_EVENT_WAIT_ALL |
+        NXT_EVENT_AUTO_CLEAR | NXT_EVENT_NO_CLEAR;
+    if (requested == 0U || (option & ~allowed_options) != 0U ||
+        (option & (NXT_EVENT_WAIT_ANY | NXT_EVENT_WAIT_ALL)) ==
+            (NXT_EVENT_WAIT_ANY | NXT_EVENT_WAIT_ALL) ||
+        (option & (NXT_EVENT_AUTO_CLEAR | NXT_EVENT_NO_CLEAR)) ==
+            (NXT_EVENT_AUTO_CLEAR | NXT_EVENT_NO_CLEAR)) {
         return NXT_KERNEL_INVALID_PARAM;
     }
 
@@ -563,7 +567,6 @@ nxt_kernel_status_t __nxt_internal_event_flags_wait(
 
     nxt_scheduler_block_current();
     nxt_kernel_exit_critical(irq_state);
-
     return current->wait_result;
 }
 

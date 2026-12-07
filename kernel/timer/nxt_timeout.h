@@ -80,7 +80,6 @@ typedef enum
 } nxt_timeout_state_t;
 
 
-
 /* ============================================================================
  * Timeout Object
  * ==========================================================================*/
@@ -143,7 +142,7 @@ void nxt_timeout_init(void);
  * @brief Initialize timeout object metadata.
  *
  * @param[out] timeout Object to mark idle with zero expiry and NULL owner/callback.
- * @note A NULL pointer is ignored. The embedded node links are not initialized.
+ * @note A NULL pointer is ignored. Initializes detached node links; the object must be inactive.
  * @warning Call only while the object is not linked in the timeout list.
  */
 void nxt_timeout_object_init(nxt_timeout_t *timeout);
@@ -221,7 +220,6 @@ uint32_t nxt_timeout_get_tick(void);
  * @retval false Pointer is NULL or state is not ACTIVE.
  */
 bool nxt_timeout_is_active ( const nxt_timeout_t *timeout);
-
 
 
 #ifdef __cplusplus

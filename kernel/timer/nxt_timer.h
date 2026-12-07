@@ -33,7 +33,6 @@ extern "C" {
 #endif
 
 
-
 #include <stdint.h>
 #include <stdbool.h>
 
@@ -163,7 +162,7 @@ typedef struct nxt_timer
 
 
 /** @brief Packed parameters used by the syscall timer-create wrapper. */
-typedef struct 
+typedef struct
 {
     nxt_timer_t         *timer; /**< Caller-owned timer object. */
     nxt_timer_mode_t     mode; /**< Requested reload mode. */
@@ -176,8 +175,7 @@ typedef struct
  * @brief Initialize and register a stopped software timer.
  *
  * @param[in,out] timer Caller-owned timer storage.
- * @param[in] mode Reload mode; values other than NXT_TIMER_PERIODIC behave as
- *                 one-shot because mode validity is not checked.
+ * @param[in] mode NXT_TIMER_ONE_SHOT or NXT_TIMER_PERIODIC.
  * @param[in] period_tick Nonzero expiry period in kernel ticks.
  * @param[in] callback Required expiry callback.
  * @param[in] argument Opaque value forwarded to @p callback.
@@ -187,9 +185,7 @@ typedef struct
  * @retval NXT_KERNEL_INVALID_PARAM Callback is NULL or period is zero.
  * @return An object initialization or registration error.
  *
- * @warning The embedded timeout's owner and callback are assigned, but its
- * node, expiry, and state are not initialized. Zero-initialize @p timer or call
- * nxt_timeout_object_init() on its timeout before creation.
+ * @note Initializes the complete embedded timeout and rejects live-object recreation.
  */
 nxt_kernel_status_t __nxt_internal_timer_create (
     nxt_timer_t             *timer,

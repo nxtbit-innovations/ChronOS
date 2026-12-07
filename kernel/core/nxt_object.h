@@ -19,9 +19,9 @@
  * flag.
  *
  * @warning
- * Registry and ID-counter operations contain no critical section or duplicate
- * registration checks. Callers must serialize mutation and traversal and must
- * unregister an object only when it is actually linked.
+ * Registry operations serialize individual mutations and reject duplicate
+ * registration. Callers must serialize complete traversals and preserve the
+ * lifetime of any returned object pointers.
  *
  * @copyright
  * Copyright (c) 2026 NxtCore-SRT.
@@ -74,7 +74,7 @@ typedef enum
 
     /* Future */
     NXT_OBJECT_MESSAGE_QUEUE, /**< Reserved message-queue object type. */
-    NXT_OBJECT_STREAM_BUFFER, /**< Reserved stream-buffer object type. */
+    NXT_OBJECT_STREAM_BUFFER, /**< Registered byte-stream object type. */
     NXT_OBJECT_DEVICE, /**< Reserved device object type. */
 
 } nxt_object_type_t;
@@ -109,7 +109,7 @@ typedef struct
     uint16_t flags; /**< Bitwise combination of nxt_object_flags_t. */
     uint32_t id; /**< ID assigned by nxt_object_init(). */
     uint8_t name[NXT_OBJECT_NAME_MAX_LEN]; /**< Null-terminated object name. */
-    void *owner; /**< Owning task/context, or NULL for unrestricted ownership. */
+    void *owner; /**< Owning task/context, or NULL for kernel-only access unless shared. */
     uint32_t privilege; /**< Required privilege metadata. */
     uint32_t permissions; /**< Capability/permission mask. */
     nxt_list_node_t registry_node; /**< Link in the global object registry. */
@@ -129,7 +129,18 @@ typedef struct
  */
 void nxt_object_system_init(void);
 
-/** @brief Check registry membership without reading caller-provided storage. */
+/**
+ * @brief Revoke ownership grants before a task TCB can be reused.
+ * @param[in] owner Task identity whose grants are revoked; NULL is ignored.
+ * @note Shared objects retain their explicit sharing grant.
+ */
+void nxt_object_revoke_owner(const void *owner);
+
+/**
+ * @brief Check registry membership without reading caller-provided storage.
+ * @param[in] object Candidate header address, or NULL.
+ * @return true when the exact header is registered.
+ */
 bool nxt_object_is_registered(const nxt_object_header_t *object);
 
 /* ============================================================================
@@ -145,7 +156,7 @@ bool nxt_object_is_registered(const nxt_object_header_t *object);
  * @param[in] flags Initial object flags.
  * @retval NXT_KERNEL_OK Header initialized.
  * @retval NXT_KERNEL_NULL_PTR @p object is NULL.
- * @note This does not register the object or initialize registry_node.
+ * @note This initializes detached registry linkage but does not register the object.
  */
 nxt_kernel_status_t  nxt_object_init(
     nxt_object_header_t *object,
@@ -160,7 +171,7 @@ nxt_kernel_status_t  nxt_object_init(
  * @retval NXT_KERNEL_OK Object appended.
  * @retval NXT_KERNEL_NULL_PTR @p object is NULL.
  * @return A validation error from nxt_object_is_valid().
- * @warning Registering the same header more than once may corrupt the list.
+ * @retval NXT_KERNEL_BUSY The registry node is already linked.
  */
 nxt_kernel_status_t nxt_object_register(
     nxt_object_header_t *object);
@@ -170,7 +181,7 @@ nxt_kernel_status_t nxt_object_register(
  * @param[in,out] object Registered object header.
  * @retval NXT_KERNEL_OK Removal requested.
  * @retval NXT_KERNEL_NULL_PTR @p object is NULL.
- * @warning No membership or validity check is performed.
+ * @retval NXT_KERNEL_BAD_OBJECT The node is not owned by this registry.
  */
 nxt_kernel_status_t nxt_object_unregister(
     nxt_object_header_t *object);

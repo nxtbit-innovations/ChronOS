@@ -278,6 +278,12 @@ void nxt_port_syscall(uint32_t svc_number, void *request);
  * ========================================================================== */
 
 /**
+ * @brief Read the current mask for configurable-priority interrupts.
+ * @return Zero when interrupts are enabled; nonzero when they are masked.
+ */
+uint32_t nxt_port_get_interrupt_mask(void);
+
+/**
  * @brief Enter a kernel critical section.
  *
  * @details

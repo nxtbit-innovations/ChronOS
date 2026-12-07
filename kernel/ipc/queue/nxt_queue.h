@@ -6,12 +6,15 @@
  * @brief   Static fixed-capacity FIFO queue interface.
  *
  * @details
+ * Public task services are declared in nxt_api.h; include that header to call
+ * this component through the validated user API.
+ *
  * Defines a registered kernel queue backed by caller-provided storage. Every
  * item has the size selected at creation and is copied into or out of a circular
  * FIFO buffer. No dynamic memory is allocated by this component.
  *
- * Send and receive currently operate immediately: the timeout argument is
- * ignored, full and empty operations return an error, and the embedded wait
+ * Send and receive currently operate immediately: the timeout must be
+ * NXT_NO_WAIT, full and empty operations return an error, and the embedded wait
  * lists are reserved for future blocking support. Optional statistics track
  * successful transfers, peak occupancy, and full-queue send attempts.
  *
@@ -129,206 +132,77 @@ typedef struct
 nxt_queue_t;
 
 /*==============================================================================
- *                      PUBLIC FUNCTION DECLARATIONS
+ *                       PRIVATE COMPONENT IMPLEMENTATION
  *============================================================================*/
 
 /**
- * @brief Initializes and registers a statically backed queue.
- *
- * @param[out] queue      Queue control block to initialize.
- * @param[in]  buffer     Storage for at least @p item_size multiplied by
- *                        @p item_count bytes.
- * @param[in]  item_size  Nonzero size of each item in bytes.
- * @param[in]  item_count Nonzero number of item slots.
- *
- * @retval NXT_KERNEL_OK Queue metadata, ring state, wait lists, and optional
- * statistics were initialized and the object was registered.
- * @retval NXT_KERNEL_INVALID_PARAM A required pointer is NULL, or either size
- * is zero.
- * @return An object initialization or registration error.
- *
- * @pre The object registry must be initialized. The multiplication of
- * @p item_size and @p item_count must be representable and @p buffer must have
- * that many writable bytes.
- * @warning Recreating an already registered queue can corrupt the object
- * registry. This function provides no synchronization.
+ * @note These privileged backends are for validated kernel callers. Public
+ *       task code includes nxt_api.h for service declarations and wrappers.
  */
-nxt_kernel_status_t
-nxt_queue_create(
+
+/** @brief Initialize and register a queue over caller-owned storage. */
+nxt_kernel_status_t __nxt_internal_queue_create(
     nxt_queue_t *queue,
     void *buffer,
     uint32_t item_size,
-    uint32_t item_count);
+    uint32_t item_count
+);
 
-/**
- * @brief Unregisters and invalidates a queue object.
- *
- * @param[in,out] queue Queue to destroy.
- *
- * @retval NXT_KERNEL_OK Queue metadata was unregistered and invalidated.
- * @return NXT_KERNEL_NULL_PTR or an object-validation/destruction error.
- *
- * @note The control block, backing buffer, buffered bytes, counters, and wait
- * lists are not erased or released.
- * @warning The caller must ensure no task or interrupt can still access the
- * queue. The function does not process tasks in the reserved wait lists.
- */
-nxt_kernel_status_t
-nxt_queue_destroy(
-    nxt_queue_t *queue);
+/** @brief Unregisters and invalidates a queue object. */
+nxt_kernel_status_t __nxt_internal_queue_destroy(
+    nxt_queue_t *queue
+);
 
-/**
- * @brief Copies one fixed-size item to the FIFO tail.
- *
- * @param[in,out] queue   Destination queue.
- * @param[in]     item    Readable source of queue->item_size bytes.
- * @param[in]     timeout Currently ignored timeout value.
- *
- * @retval NXT_KERNEL_OK Item copied and queue state updated.
- * @retval NXT_KERNEL_NULL_PTR @p item or @p queue is NULL.
- * @retval NXT_KERNEL_QUEUE_FULL No slot is available; overflow_count is
- * incremented when statistics are enabled.
- * @return An object-validation error for an invalid or destroyed queue.
- *
- * @note This operation never blocks, including for nonzero or
- * NXT_WAIT_FOREVER timeout values.
- * @warning @p item must not overlap the destination slot. Concurrent queue
- * access requires external synchronization.
- */
-nxt_kernel_status_t
-nxt_queue_send(
+/** @brief Copies one fixed-size item to the FIFO tail. */
+nxt_kernel_status_t __nxt_internal_queue_send(
     nxt_queue_t *queue,
     const void *item,
-    uint32_t timeout);
+    uint32_t timeout
+);
 
-/**
- * @brief Removes the FIFO head and copies it to caller storage.
- *
- * @param[in,out] queue   Source queue.
- * @param[out]    item    Writable destination of queue->item_size bytes.
- * @param[in]     timeout Currently ignored timeout value.
- *
- * @retval NXT_KERNEL_OK Item copied and removed from the queue.
- * @retval NXT_KERNEL_NULL_PTR @p item or @p queue is NULL.
- * @retval NXT_KERNEL_QUEUE_EMPTY No item is available.
- * @return An object-validation error for an invalid or destroyed queue.
- *
- * @note This operation never blocks, including for nonzero or
- * NXT_WAIT_FOREVER timeout values.
- * @warning @p item must not overlap the source slot. Concurrent queue access
- * requires external synchronization.
- */
-nxt_kernel_status_t
-nxt_queue_receive(
+/** @brief Removes the FIFO head and copies it to caller storage. */
+nxt_kernel_status_t __nxt_internal_queue_receive(
     nxt_queue_t *queue,
     void *item,
-    uint32_t timeout);
+    uint32_t timeout
+);
 
-/**
- * @brief Copies the FIFO head without removing it.
- *
- * @param[in]  queue Source queue.
- * @param[out] item  Writable destination of queue->item_size bytes.
- *
- * @retval NXT_KERNEL_OK Head item copied; queue state and statistics unchanged.
- * @retval NXT_KERNEL_NULL_PTR @p item or @p queue is NULL.
- * @retval NXT_KERNEL_QUEUE_EMPTY No item is available.
- * @return An object-validation error for an invalid or destroyed queue.
- *
- * @warning @p item must not overlap the source slot. Concurrent queue access
- * requires external synchronization.
- */
-nxt_kernel_status_t
-nxt_queue_peek(
+/** @brief Copies the FIFO head without removing it. */
+nxt_kernel_status_t __nxt_internal_queue_peek(
     const nxt_queue_t *queue,
-    void *item);
+    void *item
+);
 
-/**
- * @brief Makes the queue empty by resetting its ring indices.
- *
- * @param[in,out] queue Queue to reset.
- *
- * @retval NXT_KERNEL_OK Head, tail, and used count were reset to zero.
- * @return NXT_KERNEL_NULL_PTR or an object-validation error.
- *
- * @note Buffered bytes, optional statistics, and reserved wait lists are not
- * cleared or otherwise processed.
- */
-nxt_kernel_status_t
-nxt_queue_reset(
-    nxt_queue_t *queue);
+/** @brief Makes the queue empty by resetting its ring indices. */
+nxt_kernel_status_t __nxt_internal_queue_reset(
+    nxt_queue_t *queue
+);
 
-/*==============================================================================
- *                         INFORMATION API
- *============================================================================*/
+/** @brief Get current queue item count. */
+uint32_t __nxt_internal_queue_get_count(
+    const nxt_queue_t *queue
+);
 
-/**
- * @brief Get current queue item count.
- *
- * @param[in] queue Queue object, or NULL.
- *
- * @return Current used count, or 0U when @p queue is NULL.
- * @warning This query does not validate object metadata or synchronize access.
- */
-uint32_t
-nxt_queue_get_count(
-    const nxt_queue_t *queue);
+/** @brief Get number of free queue entries. */
+uint32_t __nxt_internal_queue_get_free(
+    const nxt_queue_t *queue
+);
 
-/**
- * @brief Get number of free queue entries.
- *
- * @param[in] queue Queue object, or NULL.
- *
- * @return item_count minus used, or 0U when @p queue is NULL.
- * @warning This query does not validate object metadata or synchronize access.
- */
-uint32_t
-nxt_queue_get_free(
-    const nxt_queue_t *queue);
+/** @brief Check whether queue is empty. */
+bool __nxt_internal_queue_is_empty(
+    const nxt_queue_t *queue
+);
 
-/**
- * @brief Check whether queue is empty.
- *
- * @param[in] queue Queue object, or NULL.
- *
- * @retval true @p queue is NULL or contains no item.
- * @retval false Queue contains at least one item.
- * @warning This query does not validate object metadata or synchronize access.
- */
-bool
-nxt_queue_is_empty(
-    const nxt_queue_t *queue);
+/** @brief Check whether queue is full. */
+bool __nxt_internal_queue_is_full(
+    const nxt_queue_t *queue
+);
 
-/**
- * @brief Check whether queue is full.
- *
- * @param[in] queue Queue object, or NULL.
- *
- * @retval true Queue used count is at least its capacity.
- * @retval false @p queue is NULL or the queue has free space.
- * @warning This query does not validate object metadata or synchronize access.
- */
-bool
-nxt_queue_is_full(
-    const nxt_queue_t *queue);
+/** @brief Get queue runtime statistics. */
+const nxt_queue_stats_t * __nxt_internal_queue_get_stats(
+    const nxt_queue_t *queue
+);
 
-#if NXT_QUEUE_ENABLE_STATS
-
-/**
- * @brief Get queue runtime statistics.
- *
- * @param[in] queue Queue object, or NULL.
- *
- * @return Pointer to the queue-owned statistics, or NULL when @p queue is NULL.
- *
- * @warning The returned pointer becomes invalid when the queue control block
- * storage is released. This query does not validate or synchronize the queue.
- */
-const nxt_queue_stats_t *
-nxt_queue_get_stats(
-    const nxt_queue_t *queue);
-
-#endif
 
 #ifdef __cplusplus
 }

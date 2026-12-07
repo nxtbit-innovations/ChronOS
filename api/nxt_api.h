@@ -6,11 +6,12 @@
  * @brief   Public user-space API for the NxtCore-SRT kernel.
  *
  * @details
- * This header exposes SVC-backed operating-system lifecycle, scheduler, task,
- * mutex, software-timer, and event-flags services. The included semaphore,
- * queue, mailbox, stream-buffer, and memory-pool headers also expose
- * direct services for trusted firmware; those functions do not use the syscall
- * layer.
+ * This header exposes SVC-backed lifecycle, task, synchronization, timer,
+ * IPC and memory-pool services. Public declarations are grouped here by
+ * component, with matching wrapper implementations in nxt_api.c. Component
+ * headers provide the control-block types and private kernel declarations.
+ * Public services require Thread mode with interrupts enabled. Kernel and ISR
+ * code must use private backends under the documented serialization contract.
  *
  * Objects and task stacks supplied through this API use caller-owned storage.
  * That storage must remain valid for the complete lifetime of the associated
@@ -26,6 +27,9 @@
  *     nxt_os_start();
  * }
  * @endcode
+ *
+ * @note All public functions return nxt_api_status_t. Object lifecycle names
+ *       use create/destroy; OS startup retains init/start.
  *
  * @note Output parameters are valid only when the corresponding service
  *       returns NXT_SYSCALL_OK, unless the function states otherwise.
@@ -52,12 +56,13 @@ extern "C" {
 #include <stdint.h>
 #include "nxt_syscall.h"
 
-/* Direct services for trusted firmware. */
+/* Component control-block and statistics types. */
 #include "nxt_semaphore.h"
 #include "nxt_queue.h"
 #include "nxt_mailbox.h"
 #include "nxt_stream_buffer.h"
 #include "nxt_mempool.h"
+#include "nxt_cpu_stats.h"
 
 
 /*==============================================================================
@@ -72,18 +77,9 @@ extern "C" {
  * a rejected, failed, blocked, or timed-out operation as reported by the
  * underlying service.
  *
- * @warning The dispatcher currently writes raw nxt_kernel_status_t values into
- *          the request without mapping them to nxt_syscall_status_t. Apart
- *          from the shared zero success value, callers must not assume that a
- *          numeric result identifies the same-named syscall enumerator.
+ * @note API and syscall status types share the kernel status representation.
  */
 typedef nxt_syscall_status_t nxt_api_status_t;
-
-/** @brief Read the current kernel tick. */
-nxt_api_status_t nxt_get_tick(uint32_t *tick);
-
-/** @brief Delete an event group and cancel its pending waits. */
-nxt_api_status_t nxt_event_flags_delete(nxt_event_flags_t *event);
 
 
 /*==============================================================================
@@ -103,12 +99,14 @@ nxt_api_status_t nxt_event_flags_delete(nxt_event_flags_t *event);
  * initialized state so application tasks and objects can be created before
  * scheduling begins.
  *
- * @pre The scheduler must not already be running.
+ * @pre The kernel must be stopped.
+ * @retval NXT_KERNEL_OK Initialization completed.
+ * @retval NXT_KERNEL_INVALID_CONTEXT Initialization was already performed.
  *
  * @note Call this function once before creating tasks or starting the kernel.
- *       The implementation does not guard against repeated initialization.
+ *       Repeated initialization returns NXT_KERNEL_INVALID_CONTEXT.
  */
-void nxt_os_init(void);
+nxt_api_status_t nxt_os_init(void);
 
 
 /**
@@ -121,11 +119,10 @@ void nxt_os_init(void);
  * @pre nxt_os_init() must have completed and at least the idle task must be
  *      available to the scheduler.
  *
- * @warning Calling this function when the kernel is not initialized causes a
- *          kernel panic.
+ * @retval NXT_KERNEL_INVALID_CONTEXT The kernel has not completed initialization.
  * @warning This function does not return after a successful bootstrap.
  */
-void nxt_os_start(void);
+nxt_api_status_t nxt_os_start(void);
 
 
 /*------------------------------------------------------------------------------
@@ -138,12 +135,13 @@ void nxt_os_start(void);
  * @param[in] a First test value; currently ignored.
  * @param[in] b Second test value; currently ignored.
  *
- * @retval NXT_SYSCALL_OK Always in the current implementation.
- *
- * @warning This function is currently a stub. It does not issue a syscall or
- *          validate the syscall pipeline.
+ * @retval NXT_SYSCALL_OK The validated diagnostic syscall completed.
+ * @return Validation or context failure when dispatch is rejected.
  */
-nxt_api_status_t nxt_test(uint32_t a, uint32_t b);
+nxt_api_status_t nxt_test(
+    uint32_t a,
+    uint32_t b
+);
 
 
 /*------------------------------------------------------------------------------
@@ -151,12 +149,21 @@ nxt_api_status_t nxt_test(uint32_t a, uint32_t b);
  *----------------------------------------------------------------------------*/
 
 /**
+ * @brief Read the current wrapping kernel tick count.
+ * @param[out] tick Destination tick count, written only on success.
+ * @return Kernel completion or validation status.
+ */
+nxt_api_status_t nxt_get_tick(
+    uint32_t *tick
+);
+
+
+/**
  * @brief Request that the calling task yield the processor.
  *
  * @details
- * Issues the yield syscall through SVC. The current kernel-side yield handler
- * does not perform scheduler selection, so this API does not presently
- * guarantee that another ready task will run.
+ * Rotates the current priority queue and requests PendSV selection. Higher
+ * priority runnable tasks continue to take precedence.
  *
  * @retval NXT_SYSCALL_OK The request completed without a reported error.
  * @return A nonzero status if syscall validation rejects the request.
@@ -185,7 +192,9 @@ nxt_api_status_t nxt_yield(void);
  *
  * @pre The kernel must be running and the caller must be the current task.
  */
-nxt_api_status_t nxt_delay(uint32_t ms);
+nxt_api_status_t nxt_delay(
+    uint32_t ms
+);
 
 
 /*------------------------------------------------------------------------------
@@ -203,14 +212,15 @@ nxt_api_status_t nxt_delay(uint32_t ms);
  *
  * @param[in,out] tcb Pointer to storage for a task control block. The kernel
  *                    clears and initializes this storage.
- * @param[in] entry Task entry function. The function must not return.
+ * @param[in] entry Task entry function. Returning enters task termination;
+ *                  returning while holding a mutex causes a kernel panic.
  * @param[in] arg Argument passed to @p entry in register R0 when the task first
  *                runs. The pointed-to data remains owned by the caller.
  * @param[in] name Optional null-terminated task name. The kernel copies at
  *                 most NXT_OBJECT_NAME_MAX_LEN - 1 bytes when non-NULL.
  * @param[in,out] stack Pointer to the caller-owned task stack buffer.
  * @param[in] stack_size_words Stack capacity in 32-bit words; must be at least
- *                             the kernel minimum of 16 words.
+ *                             the kernel minimum of 19 words (context, guard and alignment).
  * @param[in] priority Task priority in the range 0 through
  *                     NXT_CONFIG_MAX_PRIORITY - 1. Higher values have higher
  *                     scheduling priority.
@@ -246,15 +256,17 @@ nxt_api_status_t nxt_task_create(
  * @return A nonzero status if the task is invalid, in an unsupported state,
  *         owns mutexes, or is the idle task.
  */
-nxt_api_status_t nxt_task_delete(void *tcb);
+nxt_api_status_t nxt_task_destroy(
+    void *tcb
+);
 
 
 /**
  * @brief Suspend a task.
  *
  * @details
- * A READY or RUNNING task is removed from its ready queue. A BLOCKED task is
- * removed from delay tracking. The target is then placed in the suspended
+ * A READY or RUNNING task is removed from its ready queue; a DELAYED task is
+ * removed from delay tracking. BLOCKED tasks are rejected. The target enters the suspended
  * list. Suspending the current task requests an immediate scheduling decision.
  *
  * @param[in,out] tcb Pointer to a valid task control block accessible to the
@@ -266,7 +278,9 @@ nxt_api_status_t nxt_task_delete(void *tcb);
  *
  * @pre The target must be a registered task object.
  */
-nxt_api_status_t nxt_task_suspend(void *tcb);
+nxt_api_status_t nxt_task_suspend(
+    void *tcb
+);
 
 
 /**
@@ -275,18 +289,19 @@ nxt_api_status_t nxt_task_suspend(void *tcb);
  * @details
  * Moves a suspended task to the tail of its priority ready queue. If the
  * resumed task has a higher priority than the current task, the scheduler is
- * invoked immediately. A valid task that is not suspended is left unchanged.
+ * invoked immediately. A target that is not suspended returns an invalid-state error.
  *
  * @param[in,out] tcb Pointer to a valid task control block accessible to the
  *                    caller.
  *
- * @retval NXT_SYSCALL_OK The request passed validation. This also applies when
- *                        the target was not in the suspended state.
+ * @retval NXT_SYSCALL_OK A suspended target was made ready.
  * @return A nonzero status if the object or caller permissions are invalid.
  *
  * @pre The target must be a registered task object.
  */
-nxt_api_status_t nxt_task_resume(void *tcb);
+nxt_api_status_t nxt_task_resume(
+    void *tcb
+);
 
 
 /*------------------------------------------------------------------------------
@@ -308,10 +323,11 @@ nxt_api_status_t nxt_task_resume(void *tcb);
  *
  * @warning The control block must remain valid until the mutex is no longer
  *          used. No public mutex-deletion service is provided by this API.
- * @warning Current syscall validation requires @p mutex to already contain a
- *          valid mutex object header before the create handler is entered.
+ * @note Creation accepts uninitialized writable storage and rejects live objects.
  */
-nxt_api_status_t nxt_mutex_create(void *mutex);
+nxt_api_status_t nxt_mutex_create(
+    void *mutex
+);
 
 
 /**
@@ -335,7 +351,10 @@ nxt_api_status_t nxt_mutex_create(void *mutex);
  *
  * @warning This blocking service must be called from task context.
  */
-nxt_api_status_t nxt_mutex_lock(void *mutex, uint32_t timeout);
+nxt_api_status_t nxt_mutex_lock(
+    void *mutex,
+    uint32_t timeout
+);
 
 
 /**
@@ -353,7 +372,9 @@ nxt_api_status_t nxt_mutex_lock(void *mutex, uint32_t timeout);
  * @return A nonzero status if the object is invalid, the caller is not a task,
  *         or the caller does not own the mutex.
  */
-nxt_api_status_t nxt_mutex_unlock(void *mutex);
+nxt_api_status_t nxt_mutex_unlock(
+    void *mutex
+);
 
 
 /*------------------------------------------------------------------------------
@@ -384,11 +405,11 @@ nxt_api_status_t nxt_mutex_unlock(void *mutex);
  *          must not block, invoke SVC-based APIs, or wait for synchronization.
  */
 nxt_api_status_t nxt_timer_create(
-        nxt_timer_t             *timer,
-        nxt_timer_mode_t         mode,
-        uint32_t                 period_tick,
-        nxt_timer_callback_t     callback,
-        void                    *argument
+    nxt_timer_t             *timer,
+    nxt_timer_mode_t         mode,
+    uint32_t                 period_tick,
+    nxt_timer_callback_t     callback,
+    void                    *argument
 );
 
 
@@ -402,8 +423,8 @@ nxt_api_status_t nxt_timer_create(
  *
  * @post The control block must be passed to nxt_timer_create() before reuse.
  */
-nxt_api_status_t nxt_timer_delete(
-        nxt_timer_t *timer
+nxt_api_status_t nxt_timer_destroy(
+    nxt_timer_t *timer
 );
 
 
@@ -418,7 +439,7 @@ nxt_api_status_t nxt_timer_delete(
  * @return A nonzero status if the timer object or caller permission is invalid.
  */
 nxt_api_status_t nxt_timer_start(
-        nxt_timer_t *timer
+    nxt_timer_t *timer
 );
 
 
@@ -432,7 +453,7 @@ nxt_api_status_t nxt_timer_start(
  * @return A nonzero status if the timer object or caller permission is invalid.
  */
 nxt_api_status_t nxt_timer_stop(
-        nxt_timer_t *timer
+    nxt_timer_t *timer
 );
 
 
@@ -449,7 +470,7 @@ nxt_api_status_t nxt_timer_stop(
  * @return A nonzero status if the timer object or caller permission is invalid.
  */
 nxt_api_status_t nxt_timer_restart(
-        nxt_timer_t *timer
+    nxt_timer_t *timer
 );
 
 
@@ -469,8 +490,8 @@ nxt_api_status_t nxt_timer_restart(
  *         the caller lacks permission.
  */
 nxt_api_status_t nxt_timer_change_period(
-        nxt_timer_t *timer,
-        uint32_t period_tick
+    nxt_timer_t *timer,
+    uint32_t period_tick
 );
 
 
@@ -484,12 +505,11 @@ nxt_api_status_t nxt_timer_change_period(
  * @retval NXT_SYSCALL_OK @p state contains the timer state.
  * @return A nonzero status if the timer object or caller permission is invalid.
  *
- * @warning The wrapper dereferences @p state unconditionally; passing NULL is
- *          invalid.
+ * @retval NXT_KERNEL_NULL_PTR The output pointer is NULL. Errors preserve output.
  */
 nxt_api_status_t nxt_timer_get_state(
-        nxt_timer_t *timer,
-        nxt_timer_state_t *state
+    nxt_timer_t *timer,
+    nxt_timer_state_t *state
 );
 
 
@@ -503,12 +523,11 @@ nxt_api_status_t nxt_timer_get_state(
  * @retval NXT_SYSCALL_OK @p remaining contains the remaining tick count.
  * @return A nonzero status if the timer object or caller permission is invalid.
  *
- * @warning The wrapper dereferences @p remaining unconditionally; passing NULL
- *          is invalid.
+ * @retval NXT_KERNEL_NULL_PTR The output pointer is NULL. Errors preserve output.
  */
 nxt_api_status_t nxt_timer_get_remaining(
-        nxt_timer_t *timer,
-        uint32_t *remaining
+    nxt_timer_t *timer,
+    uint32_t *remaining
 );
 
 
@@ -529,14 +548,22 @@ nxt_api_status_t nxt_timer_get_remaining(
  * @return A nonzero status if the pointer, permission, or registration check
  *         fails.
  *
- * @warning The control block must remain valid for the life of the object. No
- *          public event-flags deletion service is exposed by this API.
- * @warning Current syscall validation requires @p event to already contain a
- *          valid event-flags object header before the create handler is
- *          entered.
+ * @warning Storage must remain valid until nxt_event_flags_destroy() completes.
+ * @note Creation validates writable storage and rejects an existing live object.
  */
 nxt_api_status_t nxt_event_flags_create(
-        nxt_event_flags_t *event);
+    nxt_event_flags_t *event
+);
+
+
+/**
+ * @brief Delete an event-flags object and cancel its pending waits.
+ * @param[in,out] event Registered event-flags object to delete.
+ * @return Kernel completion or validation status.
+ */
+nxt_api_status_t nxt_event_flags_destroy(
+    nxt_event_flags_t *event
+);
 
 
 /**
@@ -554,8 +581,9 @@ nxt_api_status_t nxt_event_flags_create(
  * @return A nonzero status if the object or caller permission is invalid.
  */
 nxt_api_status_t nxt_event_flags_set(
-        nxt_event_flags_t *event,
-        nxt_event_flags_bits_t flags);
+    nxt_event_flags_t *event,
+    nxt_event_flags_bits_t flags
+);
 
 
 /**
@@ -570,8 +598,9 @@ nxt_api_status_t nxt_event_flags_set(
  * @note Clearing bits does not wake waiting tasks.
  */
 nxt_api_status_t nxt_event_flags_clear(
-        nxt_event_flags_t *event,
-        nxt_event_flags_bits_t flags);
+    nxt_event_flags_t *event,
+    nxt_event_flags_bits_t flags
+);
 
 
 /**
@@ -591,8 +620,7 @@ nxt_api_status_t nxt_event_flags_clear(
  *                   NXT_EVENT_AUTO_CLEAR to consume matched bits; otherwise
  *                   the bits remain set.
  * @param[in] timeout Maximum wait in kernel ticks. NXT_WAIT_FOREVER disables
- *                    timeout expiration. A zero timeout is armed at the current
- *                    tick and is processed by timeout handling after blocking.
+ *                    timeout expiration. Zero polls immediately without blocking.
  *
  * @retval NXT_SYSCALL_OK The requested condition was satisfied.
  * @return A nonzero status if the wait times out or the arguments, object,
@@ -601,10 +629,11 @@ nxt_api_status_t nxt_event_flags_clear(
  * @warning This service blocks and must be called from task context.
  */
 nxt_api_status_t nxt_event_flags_wait(
-        nxt_event_flags_t *event,
-        nxt_event_flags_bits_t flags,
-        uint32_t option,
-        uint32_t timeout);
+    nxt_event_flags_t *event,
+    nxt_event_flags_bits_t flags,
+    uint32_t option,
+    uint32_t timeout
+);
 
 
 /**
@@ -619,8 +648,869 @@ nxt_api_status_t nxt_event_flags_wait(
  * @return A nonzero status if the object or caller permission is invalid.
  */
 nxt_api_status_t nxt_event_flags_get(
-        nxt_event_flags_t *event,
-        nxt_event_flags_bits_t *flags);
+    nxt_event_flags_t *event,
+    nxt_event_flags_bits_t *flags
+);
+
+
+/*==============================================================================
+ *                                SEMAPHORE API
+ *============================================================================*/
+
+/**
+ * @brief Initializes semaphore metadata, counter state, and waiter list.
+ *
+ * @param[out] sem           Caller-owned semaphore object.
+ * @param[in]  initial_count Initial number of available tokens.
+ * @param[in]  max_count     Nonzero maximum number of tokens.
+ * @param[in]  privilege     Privilege metadata stored in the object header.
+ * @param[in]  permission    Permission mask stored in the object header.
+ * @param[in]  flags         Object flags stored in the object header.
+ *
+ * @retval NXT_KERNEL_OK Semaphore initialized successfully.
+ * @retval NXT_KERNEL_NULL_PTR @p sem is NULL.
+ * @retval NXT_KERNEL_INVALID_PARAM @p max_count is zero or
+ * @p initial_count exceeds it.
+ * @return An error returned by nxt_object_init().
+ *
+ * @note Public initialization registers the object and rejects live recreation.
+ */
+nxt_api_status_t nxt_semaphore_create(
+    nxt_semaphore_t *sem,
+    uint32_t initial_count,
+    uint32_t max_count,
+    uint32_t privilege,
+    uint32_t permission,
+    uint16_t flags
+);
+
+
+/**
+ * @brief Take one semaphore token.
+ *
+ * If a token is available, the count is decremented immediately.
+ *
+ * @param[in,out] sem     Semaphore to take.
+ * @param[in]     timeout NXT_NO_WAIT, NXT_WAIT_FOREVER, or a tick count.
+ *
+ * @retval NXT_KERNEL_OK A token was consumed immediately, or the stored waiter
+ * result was changed to success before execution resumed.
+ * @retval NXT_KERNEL_TIMEOUT No token was available for NXT_NO_WAIT, or the
+ * finite wait expired.
+ * @retval NXT_KERNEL_INVALID_CONTEXT Blocking is unavailable in this context.
+ * @retval NXT_KERNEL_INVALID_PARAM The requested finite wait exceeds INT32_MAX.
+ * @return An object-validation error for an invalid semaphore.
+
+ */
+nxt_api_status_t nxt_semaphore_take(
+    nxt_semaphore_t *sem,
+    uint32_t timeout
+);
+
+
+/**
+ * @brief Give one semaphore token.
+ *
+ * If a task is waiting, one waiting task is released.
+ *
+ * Otherwise the semaphore count is incremented, unless it is already at
+ * max_count.
+ *
+ * @param[in,out] sem Semaphore to give.
+ *
+ * @retval NXT_KERNEL_OK One waiter was removed or count was incremented.
+ * @retval NXT_KERNEL_ERR No waiter exists and count is already max_count.
+ * @return An object-validation error for an invalid semaphore.
+ *
+ * @note Waking a waiter transfers the token directly and does not increment
+ * count.
+ */
+nxt_api_status_t nxt_semaphore_give(
+    nxt_semaphore_t *sem
+);
+
+
+/**
+ * @brief Get current semaphore count.
+ *
+ * @param[in]  sem   Semaphore to query.
+ * @param[out] count Destination for the current token count.
+ *
+ * @retval NXT_KERNEL_OK Count was written.
+ * @retval NXT_KERNEL_NULL_PTR @p count or @p sem is NULL.
+ * @return An object-validation error for an invalid semaphore.
+ */
+nxt_api_status_t nxt_semaphore_get_count(
+    const nxt_semaphore_t *sem,
+    uint32_t *count
+);
+
+
+/**
+ * @brief Get semaphore maximum count.
+ *
+ * @param[in]  sem       Semaphore to query.
+ * @param[out] max_count Destination for the configured maximum count.
+ *
+ * @retval NXT_KERNEL_OK Maximum count was written.
+ * @retval NXT_KERNEL_NULL_PTR @p max_count or @p sem is NULL.
+ * @return An object-validation error for an invalid semaphore.
+ */
+nxt_api_status_t nxt_semaphore_get_max_count(
+    const nxt_semaphore_t *sem,
+    uint32_t *max_count
+);
+
+
+/**
+ * @brief Reset semaphore count to zero.
+ *
+ * @param[in,out] sem Semaphore to reset.
+ *
+ * @retval NXT_KERNEL_OK Count was set to zero.
+ * @return NXT_KERNEL_NULL_PTR or another object-validation error.
+ *
+ * @warning Existing waiters and their wait results are left unchanged.
+ */
+nxt_api_status_t nxt_semaphore_reset(
+    nxt_semaphore_t *sem
+);
+
+
+/**
+ * @brief Destroys an unused semaphore object.
+ *
+ * @param[in,out] sem Semaphore to destroy.
+ *
+ * @retval NXT_KERNEL_OK Object was unregistered and invalidated.
+ * @retval NXT_KERNEL_BUSY One or more tasks remain in wait_list.
+ * @return NXT_KERNEL_NULL_PTR or another object-validation/destruction error.
+ *
+ * @pre The semaphore must have completed public initialization.
+ * @warning No storage is released and no waiter is cancelled.
+ */
+nxt_api_status_t nxt_semaphore_destroy(
+    nxt_semaphore_t *sem
+);
+
+
+/** @brief Initialize the existing binary semaphore specialization. */
+nxt_api_status_t nxt_binary_semaphore_create(
+    nxt_semaphore_t *sem,
+    bool initial_state,
+    uint32_t privilege,
+    uint32_t permission,
+    uint16_t flags
+);
+
+/**
+ * @brief Read the number of tasks waiting on a semaphore.
+ * @param[in] sem Registered component control block.
+ * @param[out] count Destination value, written only on success.
+ * @retval NXT_KERNEL_OK Operation completed and the output is valid.
+ * @retval NXT_KERNEL_NULL_PTR The required output pointer is NULL.
+ * @return Kernel completion or validation status.
+ * @note Errors preserve the previous output value.
+ */
+nxt_api_status_t nxt_semaphore_get_waiter_count(
+    const nxt_semaphore_t *sem,
+    uint32_t *count
+);
+
+
+/*==============================================================================
+ *                                  QUEUE API
+ *============================================================================*/
+
+/**
+ * @brief Initializes and registers a statically backed queue.
+ *
+ * @param[out] queue      Queue control block to initialize.
+ * @param[in]  buffer     Storage for at least @p item_size multiplied by
+ *                        @p item_count bytes.
+ * @param[in]  item_size  Nonzero size of each item in bytes.
+ * @param[in]  item_count Nonzero number of item slots.
+ *
+ * @retval NXT_KERNEL_OK Queue metadata, ring state, wait lists, and optional
+ * statistics were initialized and the object was registered.
+ * @retval NXT_KERNEL_INVALID_PARAM A required pointer is NULL, or either size
+ * is zero.
+ * @return An object initialization or registration error.
+ *
+ * @pre The object registry must be initialized. The multiplication of
+ * @p item_size and @p item_count must be representable and @p buffer must have
+ * that many writable bytes.
+ * @warning Recreating an already registered queue can corrupt the object
+ * registry. This function provides no synchronization.
+ */
+nxt_api_status_t nxt_queue_create(
+    nxt_queue_t *queue,
+    void *buffer,
+    uint32_t item_size,
+    uint32_t item_count
+);
+
+/**
+ * @brief Unregisters and invalidates a queue object.
+ *
+ * @param[in,out] queue Queue to destroy.
+ *
+ * @retval NXT_KERNEL_OK Queue metadata was unregistered and invalidated.
+ * @return NXT_KERNEL_NULL_PTR or an object-validation/destruction error.
+ *
+ * @note The control block, backing buffer, buffered bytes, counters, and wait
+ * lists are not erased or released.
+ * @warning The caller must ensure no task or interrupt can still access the
+ * queue. The function does not process tasks in the reserved wait lists.
+ */
+nxt_api_status_t nxt_queue_destroy(
+    nxt_queue_t *queue
+);
+
+/**
+ * @brief Copies one fixed-size item to the FIFO tail.
+ *
+ * @param[in,out] queue   Destination queue.
+ * @param[in]     item    Readable source of queue->item_size bytes.
+ * @param[in] timeout Must be NXT_NO_WAIT; blocking is unsupported.
+ * @retval NXT_KERNEL_NULL_PTR @p item or @p queue is NULL.
+ * @retval NXT_KERNEL_QUEUE_FULL No slot is available; overflow_count is
+ * incremented when statistics are enabled.
+ * @return An object-validation error for an invalid or destroyed queue.
+ *
+ * @note This operation never blocks, including for nonzero or
+ * NXT_WAIT_FOREVER timeout values.
+ * @warning @p item must not overlap the destination slot. Concurrent queue
+ * access requires external synchronization.
+ */
+nxt_api_status_t nxt_queue_send(
+    nxt_queue_t *queue,
+    const void *item,
+    uint32_t timeout
+);
+
+/**
+ * @brief Removes the FIFO head and copies it to caller storage.
+ *
+ * @param[in,out] queue   Source queue.
+ * @param[out]    item    Writable destination of queue->item_size bytes.
+ * @param[in] timeout Must be NXT_NO_WAIT; blocking is unsupported.
+ * @retval NXT_KERNEL_NULL_PTR @p item or @p queue is NULL.
+ * @retval NXT_KERNEL_QUEUE_EMPTY No item is available.
+ * @return An object-validation error for an invalid or destroyed queue.
+ *
+ * @note This operation never blocks, including for nonzero or
+ * NXT_WAIT_FOREVER timeout values.
+ * @warning @p item must not overlap the source slot. Concurrent queue access
+ * requires external synchronization.
+ */
+nxt_api_status_t nxt_queue_receive(
+    nxt_queue_t *queue,
+    void *item,
+    uint32_t timeout
+);
+
+/**
+ * @brief Copies the FIFO head without removing it.
+ *
+ * @param[in]  queue Source queue.
+ * @param[out] item  Writable destination of queue->item_size bytes.
+ *
+ * @retval NXT_KERNEL_OK Head item copied; queue state and statistics unchanged.
+ * @retval NXT_KERNEL_NULL_PTR @p item or @p queue is NULL.
+ * @retval NXT_KERNEL_QUEUE_EMPTY No item is available.
+ * @return An object-validation error for an invalid or destroyed queue.
+ *
+ * @warning @p item must not overlap the source slot. Concurrent queue access
+ * requires external synchronization.
+ */
+nxt_api_status_t nxt_queue_peek(
+    const nxt_queue_t *queue,
+    void *item
+);
+
+/**
+ * @brief Makes the queue empty by resetting its ring indices.
+ *
+ * @param[in,out] queue Queue to reset.
+ *
+ * @retval NXT_KERNEL_OK Head, tail, and used count were reset to zero.
+ * @return NXT_KERNEL_NULL_PTR or an object-validation error.
+ *
+ * @note Buffered bytes, optional statistics, and reserved wait lists are not
+ * cleared or otherwise processed.
+ */
+nxt_api_status_t nxt_queue_reset(
+    nxt_queue_t *queue
+);
+
+/*==============================================================================
+ *                         INFORMATION API
+ *============================================================================*/
+
+/**
+ * @brief Read the number of queued items.
+ * @param[in] queue Registered component control block.
+ * @param[out] count Destination value, written only on success.
+ * @retval NXT_KERNEL_OK Operation completed and the output is valid.
+ * @retval NXT_KERNEL_NULL_PTR The required output pointer is NULL.
+ * @return Kernel completion or validation status.
+ * @note Errors preserve the previous output value.
+ */
+nxt_api_status_t nxt_queue_get_count(
+    const nxt_queue_t *queue,
+    uint32_t *count
+);
+
+/**
+ * @brief Read the number of free queue slots.
+ * @param[in] queue Registered component control block.
+ * @param[out] free_slots Destination value, written only on success.
+ * @retval NXT_KERNEL_OK Operation completed and the output is valid.
+ * @retval NXT_KERNEL_NULL_PTR The required output pointer is NULL.
+ * @return Kernel completion or validation status.
+ * @note Errors preserve the previous output value.
+ */
+nxt_api_status_t nxt_queue_get_free(
+    const nxt_queue_t *queue,
+    uint32_t *free_slots
+);
+
+/**
+ * @brief Check whether a queue is empty.
+ * @param[in] queue Registered component control block.
+ * @param[out] result Destination value, written only on success.
+ * @retval NXT_KERNEL_OK Operation completed and the output is valid.
+ * @retval NXT_KERNEL_NULL_PTR The required output pointer is NULL.
+ * @return Kernel completion or validation status.
+ * @note Errors preserve the previous output value.
+ */
+nxt_api_status_t nxt_queue_is_empty(
+    const nxt_queue_t *queue,
+    bool *result
+);
+
+/**
+ * @brief Check whether a queue is full.
+ * @param[in] queue Registered component control block.
+ * @param[out] result Destination value, written only on success.
+ * @retval NXT_KERNEL_OK Operation completed and the output is valid.
+ * @retval NXT_KERNEL_NULL_PTR The required output pointer is NULL.
+ * @return Kernel completion or validation status.
+ * @note Errors preserve the previous output value.
+ */
+nxt_api_status_t nxt_queue_is_full(
+    const nxt_queue_t *queue,
+    bool *result
+);
+
+#if NXT_QUEUE_ENABLE_STATS
+
+/**
+ * @brief Copy a consistent queue statistics snapshot.
+ * @param[in] queue Registered component control block.
+ * @param[out] stats Destination copied statistics snapshot, written only on success.
+ * @retval NXT_KERNEL_OK Operation completed and the output is valid.
+ * @retval NXT_KERNEL_NULL_PTR The required output pointer is NULL.
+ * @return Kernel completion or validation status.
+ * @note Errors preserve the previous output value.
+ */
+nxt_api_status_t nxt_queue_get_stats(
+    const nxt_queue_t *queue,
+    nxt_queue_stats_t *stats
+);
+
+#endif
+
+
+/*==============================================================================
+ *                                 MAILBOX API
+ *============================================================================*/
+
+/**
+ * @brief Initializes and registers a single-slot mailbox.
+ *
+ * @param[out] mailbox Caller-owned mailbox object to initialize.
+ * @param[in,out] buffer Caller-owned message storage retained by the mailbox.
+ * @param[in] size Fixed number of bytes copied by send, receive, and peek.
+ *
+ * @retval NXT_KERNEL_OK Mailbox initialized and registered.
+ * @retval NXT_KERNEL_NULL_PTR @p mailbox or @p buffer is NULL.
+ * @retval NXT_KERNEL_INVALID_PARAM @p size is zero.
+ * @return An error from object initialization or registration.
+ *
+ * @note Statistics are cleared and the mailbox starts EMPTY.
+ * @warning @p size is not checked against NXT_MAILBOX_MAX_SIZE. The storage at
+ *          @p buffer must contain at least @p size bytes for the entire mailbox
+ *          lifetime.
+ */
+nxt_api_status_t nxt_mailbox_create(
+    nxt_mailbox_t *mailbox,
+    void *buffer,
+    uint32_t size
+);
+
+
+/**
+ * @brief Copies a message into the mailbox, overwriting any unread message.
+ *
+ * @param[in,out] mailbox Initialized mailbox object.
+ * @param[in] message Source buffer containing at least mailbox->size bytes.
+ * @param[in] timeout Must be NXT_NO_WAIT; blocking is unsupported.
+ * @retval NXT_KERNEL_OK Message copied and state set to FULL.
+ * @retval NXT_KERNEL_NULL_PTR @p mailbox or @p message is NULL.
+ * @return An error from nxt_object_is_valid().
+ *
+ * @note Sending to a FULL mailbox increments overwrite_count before replacing
+ *       the stored bytes. send_count is incremented after every successful copy.
+ *
+ */
+nxt_api_status_t nxt_mailbox_send(
+    nxt_mailbox_t *mailbox,
+    const void *message,
+    uint32_t timeout
+);
+
+
+/**
+ * @brief Copies and consumes the current mailbox message.
+ * @param[in,out] mailbox Initialized mailbox object.
+ * @param[out] message Destination buffer with at least mailbox->size bytes.
+ * @param[in] timeout Must be NXT_NO_WAIT; blocking is unsupported.
+ * @retval NXT_KERNEL_OK Message copied and state changed to EMPTY.
+ * @retval NXT_KERNEL_NULL_PTR @p mailbox or @p message is NULL.
+ * @retval NXT_KERNEL_TIMEOUT Mailbox is empty; returned immediately.
+ * @return An error from nxt_object_is_valid().
+ */
+nxt_api_status_t nxt_mailbox_receive(
+    nxt_mailbox_t *mailbox,
+    void *message,
+    uint32_t timeout
+);
+
+
+/**
+ * @brief Copies the current message without consuming it.
+ *
+ * @param[in] mailbox Mailbox to inspect.
+ * @param[out] message Destination buffer with at least mailbox->size bytes.
+ * @retval NXT_KERNEL_OK Message copied; mailbox remains FULL.
+ * @retval NXT_KERNEL_NULL_PTR @p mailbox or @p message is NULL.
+ * @retval NXT_KERNEL_TIMEOUT Mailbox is empty.
+ * @warning This function does not validate the object header.
+ *
+ */
+nxt_api_status_t nxt_mailbox_peek(
+    nxt_mailbox_t *mailbox,
+    void *message
+);
+
+
+/**
+ * @brief Marks a mailbox empty and zeroes its backing storage.
+ * @param[in,out] mailbox Mailbox to clear.
+ * @retval NXT_KERNEL_OK State cleared and mailbox->size bytes zeroed.
+ * @retval NXT_KERNEL_NULL_PTR @p mailbox is NULL.
+ * @warning This function does not validate the object header or buffer pointer.
+ */
+nxt_api_status_t nxt_mailbox_clear(
+    nxt_mailbox_t *mailbox
+);
+
+
+/**
+ * @brief Read the mailbox state.
+ * @param[in] mailbox Registered component control block.
+ * @param[out] state Destination value, written only on success.
+ * @retval NXT_KERNEL_OK Operation completed and the output is valid.
+ * @retval NXT_KERNEL_NULL_PTR The required output pointer is NULL.
+ * @return Kernel completion or validation status.
+ * @note Errors preserve the previous output value.
+ */
+nxt_api_status_t nxt_mailbox_get_state(
+    const nxt_mailbox_t *mailbox,
+    nxt_mailbox_state_t *state
+);
+
+
+/**
+ * @brief Copy a consistent mailbox statistics snapshot.
+ * @param[in] mailbox Registered component control block.
+ * @param[out] stats Destination copied statistics snapshot, written only on success.
+ * @retval NXT_KERNEL_OK Operation completed and the output is valid.
+ * @retval NXT_KERNEL_NULL_PTR The required output pointer is NULL.
+ * @return Kernel completion or validation status.
+ * @note Errors preserve the previous output value.
+ */
+nxt_api_status_t nxt_mailbox_get_stats(
+    const nxt_mailbox_t *mailbox,
+    nxt_mailbox_stats_t *stats
+);
+
+
+/*==============================================================================
+ *                              STREAM BUFFER API
+ *============================================================================*/
+
+/**
+ * @brief Initialize a stream buffer.
+ *
+ * @param[out] stream       Stream-buffer object to initialize.
+ * @param[in]  storage      Caller-provided writable byte storage.
+ * @param[in]  storage_size Nonzero storage capacity in bytes.
+ *
+ * @retval NXT_KERNEL_OK Stream was initialized empty with trace metadata.
+ * @retval NXT_KERNEL_INVALID_PARAM A pointer is NULL or size is zero.
+ *
+ * @note Registers object metadata; backing storage bytes are not erased.
+ * @pre @p storage must remain valid for the entire stream-buffer lifetime.
+ */
+nxt_api_status_t nxt_stream_buffer_create(
+    nxt_stream_buffer_t *stream,
+    uint8_t *storage,
+    size_t storage_size
+);
+
+
+/**
+ * @brief Reset a stream buffer.
+ *
+ * All buffered data is discarded.
+ *
+ * @param[in,out] stream Stream buffer to reset.
+ *
+ * @retval NXT_KERNEL_OK Indices and count were reset to zero.
+ * @retval NXT_KERNEL_INVALID_PARAM Basic pointer/capacity validation failed.
+ * @note Backing storage bytes and object metadata are not modified.
+ */
+nxt_api_status_t nxt_stream_buffer_reset(
+    nxt_stream_buffer_t *stream
+);
+
+
+/**
+ * @brief Send bytes to a stream buffer.
+ * @param[in] stream Registered component control block.
+ * @param[in] data Transfer buffer valid for size bytes.
+ * @param[in] size Maximum number of bytes to transfer.
+ * @param[in] timeout NXT_NO_WAIT; blocking transfer is unsupported.
+ * @param[out] transferred Destination value, written only on success.
+ * @retval NXT_KERNEL_OK Operation completed and the output is valid.
+ * @retval NXT_KERNEL_NULL_PTR The required output pointer is NULL.
+ * @return Kernel completion or validation status.
+ * @note Errors preserve the previous output value. A successful transfer
+ *       may be partial or zero bytes.
+ */
+nxt_api_status_t nxt_stream_buffer_send(
+    nxt_stream_buffer_t *stream,
+    const void *data,
+    size_t size,
+    uint32_t timeout,
+    size_t *transferred
+);
+
+
+/**
+ * @brief Receive bytes from a stream buffer.
+ * @param[in] stream Registered component control block.
+ * @param[out] data Transfer buffer valid for size bytes.
+ * @param[in] size Maximum number of bytes to transfer.
+ * @param[in] timeout NXT_NO_WAIT; blocking transfer is unsupported.
+ * @param[out] transferred Destination value, written only on success.
+ * @retval NXT_KERNEL_OK Operation completed and the output is valid.
+ * @retval NXT_KERNEL_NULL_PTR The required output pointer is NULL.
+ * @return Kernel completion or validation status.
+ * @note Errors preserve the previous output value. A successful transfer
+ *       may be partial or zero bytes.
+ */
+nxt_api_status_t nxt_stream_buffer_receive(
+    nxt_stream_buffer_t *stream,
+    void *data,
+    size_t size,
+    uint32_t timeout,
+    size_t *transferred
+);
+
+
+/**
+ * @brief Read the number of available stream bytes.
+ * @param[in] stream Registered component control block.
+ * @param[out] bytes Destination value, written only on success.
+ * @retval NXT_KERNEL_OK Operation completed and the output is valid.
+ * @retval NXT_KERNEL_NULL_PTR The required output pointer is NULL.
+ * @return Kernel completion or validation status.
+ * @note Errors preserve the previous output value.
+ */
+nxt_api_status_t nxt_stream_buffer_bytes_available(
+    const nxt_stream_buffer_t *stream,
+    size_t *bytes
+);
+
+
+/**
+ * @brief Read the number of free stream bytes.
+ * @param[in] stream Registered component control block.
+ * @param[out] space Destination value, written only on success.
+ * @retval NXT_KERNEL_OK Operation completed and the output is valid.
+ * @retval NXT_KERNEL_NULL_PTR The required output pointer is NULL.
+ * @return Kernel completion or validation status.
+ * @note Errors preserve the previous output value.
+ */
+nxt_api_status_t nxt_stream_buffer_space_available(
+    const nxt_stream_buffer_t *stream,
+    size_t *space
+);
+
+
+/**
+ * @brief Read the stream-buffer capacity.
+ * @param[in] stream Registered component control block.
+ * @param[out] capacity Destination value, written only on success.
+ * @retval NXT_KERNEL_OK Operation completed and the output is valid.
+ * @retval NXT_KERNEL_NULL_PTR The required output pointer is NULL.
+ * @return Kernel completion or validation status.
+ * @note Errors preserve the previous output value.
+ */
+nxt_api_status_t nxt_stream_buffer_capacity(
+    const nxt_stream_buffer_t *stream,
+    size_t *capacity
+);
+
+
+/**
+ * @brief Check whether a stream buffer is empty.
+ * @param[in] stream Registered component control block.
+ * @param[out] result Destination value, written only on success.
+ * @retval NXT_KERNEL_OK Operation completed and the output is valid.
+ * @retval NXT_KERNEL_NULL_PTR The required output pointer is NULL.
+ * @return Kernel completion or validation status.
+ * @note Errors preserve the previous output value.
+ */
+nxt_api_status_t nxt_stream_buffer_is_empty(
+    const nxt_stream_buffer_t *stream,
+    bool *result
+);
+
+
+/**
+ * @brief Check whether a stream buffer is full.
+ * @param[in] stream Registered component control block.
+ * @param[out] result Destination value, written only on success.
+ * @retval NXT_KERNEL_OK Operation completed and the output is valid.
+ * @retval NXT_KERNEL_NULL_PTR The required output pointer is NULL.
+ * @return Kernel completion or validation status.
+ * @note Errors preserve the previous output value.
+ */
+nxt_api_status_t nxt_stream_buffer_is_full(
+    const nxt_stream_buffer_t *stream,
+    bool *result
+);
+
+
+/*==============================================================================
+ *                               MEMORY POOL API
+ *============================================================================*/
+
+/**
+ * @brief Create a memory pool.
+ *
+ * @param[out] pool Pool object to initialize and register.
+ * @param[in,out] memory Caller-owned backing region overwritten with free-list
+ *                       links while blocks are free.
+ * @param[in] block_count Nonzero number of blocks.
+ * @param[in] block_size Nonzero requested bytes per block; rounded upward to
+ *                       NXT_MEMPOOL_ALIGNMENT.
+ *
+ * @retval NXT_KERNEL_OK Pool initialized and registered.
+ * @retval NXT_KERNEL_NULL_PTR Any pointer is NULL, or either numeric argument
+ *                             is zero in the current implementation.
+ * @return An error from nxt_object_register().
+ *
+ * @warning The API receives no region length. @p memory must be suitably
+ *          aligned and provide at least aligned block_size times block_count
+ *          bytes. Dispatch validates arithmetic overflow and the full mapped extent.
+ */
+nxt_api_status_t nxt_mempool_create(
+    nxt_mempool_t *pool,
+    void *memory,
+    uint32_t block_count,
+    uint32_t block_size
+);
+
+/**
+ * @brief Destroy a memory pool.
+ *
+ * @param[in,out] pool Pool object to destroy.
+ *
+ * @retval NXT_KERNEL_NULL_PTR @p pool is NULL.
+ * @return Status returned by nxt_object_destroy().
+ * @retval NXT_KERNEL_BUSY Blocks remain allocated; the pool is unchanged.
+ */
+nxt_api_status_t nxt_mempool_destroy(
+    nxt_mempool_t *pool
+);
+
+/**
+ * @brief Allocate one block.
+ *
+ * @param[in,out] pool Pool from which to allocate.
+ * @param[out] block Destination for the allocated block pointer.
+ * @param[in] timeout Must be NXT_NO_WAIT; blocking is unsupported.
+ * @retval NXT_KERNEL_NULL_PTR @p pool or @p block is NULL.
+ * @retval NXT_KERNEL_MEM_FAIL No free block exists; failure count incremented.
+ * @note Public dispatch validates object identity, ownership and output extent.
+ */
+nxt_api_status_t nxt_mempool_alloc(
+    nxt_mempool_t *pool,
+    void **block,
+    uint32_t timeout
+);
+
+/**
+ * @brief Return a block to the pool.
+ *
+ * @param[in,out] pool Pool to receive the block.
+ * @param[in,out] block Exact block-start address returned by this pool.
+ *
+ * @retval NXT_KERNEL_OK Block pushed onto the free-list head.
+ * @retval NXT_KERNEL_NULL_PTR @p pool or @p block is NULL.
+ * @retval NXT_KERNEL_INVALID_PARAM Address is outside the pool or not aligned
+ *                                  to a block boundary.
+ * @note Duplicate free is rejected by scanning the free list before mutation.
+ */
+nxt_api_status_t nxt_mempool_free(
+    nxt_mempool_t *pool,
+    void *block
+);
+
+/**
+ * @brief Reset a memory pool.
+ *
+ * Reconstructs the free list and clears counters while preserving registry
+ * identity, ownership and sharing grants.
+ *
+ * @param[in,out] pool Pool to reset.
+ *
+ * @retval NXT_KERNEL_NULL_PTR @p pool is NULL.
+ * @retval NXT_KERNEL_BUSY Blocks remain allocated; the pool is unchanged.
+ * @retval NXT_KERNEL_OK Free list and counters were reset in place.
+ */
+nxt_api_status_t nxt_mempool_reset(
+    nxt_mempool_t *pool
+);
+
+/**
+ * @brief Get runtime statistics.
+ *
+ * @param[in] pool Pool to query.
+ * @param[out] stats Destination for a statistics snapshot.
+ *
+ * @retval NXT_KERNEL_OK Statistics copied.
+ * @retval NXT_KERNEL_NULL_PTR Either pointer is NULL.
+ * @note Public dispatch validates identity and copies a serialized snapshot.
+ */
+nxt_api_status_t nxt_mempool_get_stats(
+    const nxt_mempool_t *pool,
+    nxt_mempool_stats_t *stats
+);
+
+/**
+ * @brief Read the aligned memory-pool block size.
+ * @param[in] pool Registered component control block.
+ * @param[out] block_size Destination value, written only on success.
+ * @retval NXT_KERNEL_OK Operation completed and the output is valid.
+ * @retval NXT_KERNEL_NULL_PTR The required output pointer is NULL.
+ * @return Kernel completion or validation status.
+ * @note Errors preserve the previous output value.
+ */
+nxt_api_status_t nxt_mempool_get_block_size(
+    const nxt_mempool_t *pool,
+    uint32_t *block_size
+);
+
+/**
+ * @brief Read the memory-pool block count.
+ * @param[in] pool Registered component control block.
+ * @param[out] block_count Destination value, written only on success.
+ * @retval NXT_KERNEL_OK Operation completed and the output is valid.
+ * @retval NXT_KERNEL_NULL_PTR The required output pointer is NULL.
+ * @return Kernel completion or validation status.
+ * @note Errors preserve the previous output value.
+ */
+nxt_api_status_t nxt_mempool_get_block_count(
+    const nxt_mempool_t *pool,
+    uint32_t *block_count
+);
+
+/**
+ * @brief Read the number of free memory-pool blocks.
+ * @param[in] pool Registered component control block.
+ * @param[out] free_blocks Destination value, written only on success.
+ * @retval NXT_KERNEL_OK Operation completed and the output is valid.
+ * @retval NXT_KERNEL_NULL_PTR The required output pointer is NULL.
+ * @return Kernel completion or validation status.
+ * @note Errors preserve the previous output value.
+ */
+nxt_api_status_t nxt_mempool_get_free_blocks(
+    const nxt_mempool_t *pool,
+    uint32_t *free_blocks
+);
+
+/**
+ * @brief Read the number of allocated memory-pool blocks.
+ * @param[in] pool Registered component control block.
+ * @param[out] used_blocks Destination value, written only on success.
+ * @retval NXT_KERNEL_OK Operation completed and the output is valid.
+ * @retval NXT_KERNEL_NULL_PTR The required output pointer is NULL.
+ * @return Kernel completion or validation status.
+ * @note Errors preserve the previous output value.
+ */
+nxt_api_status_t nxt_mempool_get_used_blocks(
+    const nxt_mempool_t *pool,
+    uint32_t *used_blocks
+);
+
+/**
+ * @brief Check whether no memory-pool blocks are allocated.
+ * @param[in] pool Registered component control block.
+ * @param[out] result Destination value, written only on success.
+ * @retval NXT_KERNEL_OK Operation completed and the output is valid.
+ * @retval NXT_KERNEL_NULL_PTR The required output pointer is NULL.
+ * @return Kernel completion or validation status.
+ * @note Errors preserve the previous output value.
+ */
+nxt_api_status_t nxt_mempool_is_empty(
+    const nxt_mempool_t *pool,
+    bool *result
+);
+
+/**
+ * @brief Check whether every memory-pool block is allocated.
+ * @param[in] pool Registered component control block.
+ * @param[out] result Destination value, written only on success.
+ * @retval NXT_KERNEL_OK Operation completed and the output is valid.
+ * @retval NXT_KERNEL_NULL_PTR The required output pointer is NULL.
+ * @return Kernel completion or validation status.
+ * @note Errors preserve the previous output value.
+ */
+nxt_api_status_t nxt_mempool_is_full(
+    const nxt_mempool_t *pool,
+    bool *result
+);
+
+
+/*==============================================================================
+ *                              CPU STATISTICS API
+ *============================================================================*/
+
+/**
+ * @brief Copy a consistent system CPU accounting snapshot.
+ * @param[out] stats Destination snapshot, written only on success.
+ * @return Kernel completion or validation status.
+ */
+nxt_api_status_t nxt_get_cpu_stats(
+    nxt_system_cpu_stats_t *stats
+);
 
 
 /*==============================================================================

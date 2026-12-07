@@ -10,8 +10,8 @@
  * capability bitmap, argument-count metadata, and entry flags. Lookup is O(1).
  *
  * @note
- * arg_count, USER_CALLABLE, and KERNEL_ONLY metadata are not consumed by the
- * current validator. BOOTSTRAP is enforced when no current task exists.
+ * USER_CALLABLE, KERNEL_ONLY and BOOTSTRAP are enforced by validation.
+ * arg_count records the number of occupied ABI words (packed blocks count as one).
  *
  * @warning
  * Designated indices must remain synchronized with nxt_syscall_id_t. Every
@@ -46,9 +46,7 @@
  */
 /**
  * @brief Read-only descriptor table indexed by nxt_syscall_id_t.
- * @warning NXT_SYSCALL_TASK_CREATE reports six arguments although the ABI uses
- * one packed pointer, and TIMER_CHANGE_PERIOD reports one while using two words;
- * arg_count is currently informational only.
+ * @note Each ID has one descriptor; component feature gates are enforced in dispatch.
  */
 NXT_SECTION_SYSCALL_TABLE
 static const nxt_syscall_entry_t syscall_table[NXT_SYSCALL_MAX] =
@@ -58,10 +56,10 @@ static const nxt_syscall_entry_t syscall_table[NXT_SYSCALL_MAX] =
         .handler =  nxt_kernel_default,
         .privilege = NXT_PRIV_USER,
         .permissions = NXT_PERM_NONE,
-        .arg_count = 0,
-        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE,
+        .arg_count = 2,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE | NXT_SYSCALL_FLAG_BOOTSTRAP,
     },
-    [NXT_SYSCALL_DELAY] = { 
+    [NXT_SYSCALL_DELAY] = {
         .id = NXT_SYSCALL_DELAY,
         .handler =  nxt_kernel_task_delay,
         .privilege = NXT_PRIV_USER,
@@ -69,7 +67,7 @@ static const nxt_syscall_entry_t syscall_table[NXT_SYSCALL_MAX] =
         .arg_count = 1,
         .flags = NXT_SYSCALL_FLAG_USER_CALLABLE,
     },
-    [NXT_SYSCALL_YIELD] = { 
+    [NXT_SYSCALL_YIELD] = {
         .id = NXT_SYSCALL_YIELD,
         .handler =  nxt_kernel_task_yield,
         .privilege = NXT_PRIV_USER,
@@ -77,7 +75,7 @@ static const nxt_syscall_entry_t syscall_table[NXT_SYSCALL_MAX] =
         .arg_count = 0,
         .flags = NXT_SYSCALL_FLAG_USER_CALLABLE,
     },
-    [NXT_SYSCALL_GET_TICK] = { 
+    [NXT_SYSCALL_GET_TICK] = {
         .id = NXT_SYSCALL_GET_TICK,
         .handler = nxt_kernel_read_tick,
         .privilege = NXT_PRIV_USER,
@@ -85,24 +83,24 @@ static const nxt_syscall_entry_t syscall_table[NXT_SYSCALL_MAX] =
         .arg_count = 0,
         .flags = NXT_SYSCALL_FLAG_USER_CALLABLE,
     },
-    [NXT_SYSCALL_TASK_CREATE] = { 
+    [NXT_SYSCALL_TASK_CREATE] = {
         .id = NXT_SYSCALL_TASK_CREATE,
         .handler =  nxt_kernel_task_create,
         .privilege = NXT_PRIV_USER,
         .permissions = NXT_PERM_TASK_CREATE,
-        .arg_count = 6,
+        .arg_count = 1,
         .flags = NXT_SYSCALL_FLAG_BOOTSTRAP     |
                  NXT_SYSCALL_FLAG_USER_CALLABLE
     },
-    [NXT_SYSCALL_TASK_DELETE] = { 
-        .id = NXT_SYSCALL_TASK_DELETE,
-        .handler =  nxt_kernel_task_delete,
+    [NXT_SYSCALL_TASK_DESTROY] = {
+        .id = NXT_SYSCALL_TASK_DESTROY,
+        .handler =  nxt_kernel_task_destroy,
         .privilege = NXT_PRIV_USER,
-        .permissions = NXT_PERM_TASK_DELETE,
+        .permissions = NXT_PERM_TASK_DESTROY,
         .arg_count = 1,
         .flags = NXT_SYSCALL_FLAG_USER_CALLABLE,
     },
-    [NXT_SYSCALL_TASK_SUSPEND] = { 
+    [NXT_SYSCALL_TASK_SUSPEND] = {
         .id = NXT_SYSCALL_TASK_SUSPEND,
         .handler =  nxt_kernel_task_suspend,
         .privilege = NXT_PRIV_USER,
@@ -110,7 +108,7 @@ static const nxt_syscall_entry_t syscall_table[NXT_SYSCALL_MAX] =
         .arg_count = 1,
         .flags = NXT_SYSCALL_FLAG_USER_CALLABLE,
     },
-    [NXT_SYSCALL_TASK_RESUME] = { 
+    [NXT_SYSCALL_TASK_RESUME] = {
         .id = NXT_SYSCALL_TASK_RESUME,
         .handler =  nxt_kernel_task_resume,
         .privilege = NXT_PRIV_USER,
@@ -124,7 +122,7 @@ static const nxt_syscall_entry_t syscall_table[NXT_SYSCALL_MAX] =
         .privilege = NXT_PRIV_USER,
         .permissions = NXT_PERM_MUTEX_CREATE,
         .arg_count = 1,
-        .flags = NXT_SYSCALL_FLAG_BOOTSTRAP | 
+        .flags = NXT_SYSCALL_FLAG_BOOTSTRAP |
                  NXT_SYSCALL_FLAG_USER_CALLABLE
     },
     [NXT_SYSCALL_MUTEX_LOCK] = {
@@ -151,11 +149,11 @@ static const nxt_syscall_entry_t syscall_table[NXT_SYSCALL_MAX] =
         .arg_count = 1,
         .flags = NXT_SYSCALL_FLAG_BOOTSTRAP
     },
-    [NXT_SYSCALL_TIMER_DELETE] = {
-        .id = NXT_SYSCALL_TIMER_DELETE,
-        .handler = nxt_kernel_timer_delete,
+    [NXT_SYSCALL_TIMER_DESTROY] = {
+        .id = NXT_SYSCALL_TIMER_DESTROY,
+        .handler = nxt_kernel_timer_destroy,
         .privilege = NXT_PRIV_USER,
-        .permissions = NXT_PERM_TIMER_DELETE,
+        .permissions = NXT_PERM_TIMER_DESTROY,
         .arg_count = 1,
         .flags = NXT_SYSCALL_FLAG_USER_CALLABLE
     },
@@ -188,7 +186,7 @@ static const nxt_syscall_entry_t syscall_table[NXT_SYSCALL_MAX] =
         .handler = nxt_kernel_timer_change_period,
         .privilege = NXT_PRIV_USER,
         .permissions = NXT_PERM_TIMER_CHANGE_PERIOD,
-        .arg_count = 1,
+        .arg_count = 2,
         .flags = NXT_SYSCALL_FLAG_USER_CALLABLE
     },
     [NXT_SYSCALL_TIMER_GET_STATUS] = {
@@ -244,11 +242,11 @@ static const nxt_syscall_entry_t syscall_table[NXT_SYSCALL_MAX] =
         .flags = NXT_SYSCALL_FLAG_USER_CALLABLE
     },
 
-    [NXT_SYSCALL_EVENT_FLAGS_DELETE] = {
-        .id = NXT_SYSCALL_EVENT_FLAGS_DELETE,
-        .handler = nxt_kernel_event_flags_delete,
+    [NXT_SYSCALL_EVENT_FLAGS_DESTROY] = {
+        .id = NXT_SYSCALL_EVENT_FLAGS_DESTROY,
+        .handler = nxt_kernel_event_flags_destroy,
         .privilege = NXT_PRIV_USER,
-        .permissions = NXT_PERM_EVENT_FLAGS_DELETE,
+        .permissions = NXT_PERM_EVENT_FLAGS_DESTROY,
         .arg_count = 1,
         .flags = NXT_SYSCALL_FLAG_USER_CALLABLE,
     },
@@ -261,6 +259,441 @@ static const nxt_syscall_entry_t syscall_table[NXT_SYSCALL_MAX] =
         .arg_count = 1,
         .flags = NXT_SYSCALL_FLAG_USER_CALLABLE
     },
+    /* Existing component operations, with explicit routing and capabilities. */
+    [NXT_SYSCALL_SEMAPHORE_CREATE] = {
+        .id = NXT_SYSCALL_SEMAPHORE_CREATE,
+        .handler = nxt_kernel_semaphore_create,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_SEMAPHORE,
+        .arg_count = 4U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_SEMAPHORE_TAKE] = {
+        .id = NXT_SYSCALL_SEMAPHORE_TAKE,
+        .handler = nxt_kernel_semaphore_take,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_SEMAPHORE,
+        .arg_count = 2U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_SEMAPHORE_GIVE] = {
+        .id = NXT_SYSCALL_SEMAPHORE_GIVE,
+        .handler = nxt_kernel_semaphore_give,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_SEMAPHORE,
+        .arg_count = 1U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_SEMAPHORE_GET_COUNT] = {
+        .id = NXT_SYSCALL_SEMAPHORE_GET_COUNT,
+        .handler = nxt_kernel_semaphore_get_count,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_SEMAPHORE,
+        .arg_count = 2U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_SEMAPHORE_GET_MAX_COUNT] = {
+        .id = NXT_SYSCALL_SEMAPHORE_GET_MAX_COUNT,
+        .handler = nxt_kernel_semaphore_get_max_count,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_SEMAPHORE,
+        .arg_count = 2U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_SEMAPHORE_RESET] = {
+        .id = NXT_SYSCALL_SEMAPHORE_RESET,
+        .handler = nxt_kernel_semaphore_reset,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_SEMAPHORE,
+        .arg_count = 1U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_SEMAPHORE_DESTROY] = {
+        .id = NXT_SYSCALL_SEMAPHORE_DESTROY,
+        .handler = nxt_kernel_semaphore_destroy,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_SEMAPHORE,
+        .arg_count = 1U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_SEMAPHORE_GET_WAITER_COUNT] = {
+        .id = NXT_SYSCALL_SEMAPHORE_GET_WAITER_COUNT,
+        .handler = nxt_kernel_semaphore_get_waiter_count,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_SEMAPHORE,
+        .arg_count = 1U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_QUEUE_CREATE] = {
+        .id = NXT_SYSCALL_QUEUE_CREATE,
+        .handler = nxt_kernel_queue_create,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_QUEUE,
+        .arg_count = 4U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_QUEUE_DESTROY] = {
+        .id = NXT_SYSCALL_QUEUE_DESTROY,
+        .handler = nxt_kernel_queue_destroy,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_QUEUE,
+        .arg_count = 1U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_QUEUE_SEND] = {
+        .id = NXT_SYSCALL_QUEUE_SEND,
+        .handler = nxt_kernel_queue_send,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_QUEUE,
+        .arg_count = 3U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_QUEUE_RECEIVE] = {
+        .id = NXT_SYSCALL_QUEUE_RECEIVE,
+        .handler = nxt_kernel_queue_receive,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_QUEUE,
+        .arg_count = 3U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_QUEUE_PEEK] = {
+        .id = NXT_SYSCALL_QUEUE_PEEK,
+        .handler = nxt_kernel_queue_peek,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_QUEUE,
+        .arg_count = 2U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_QUEUE_RESET] = {
+        .id = NXT_SYSCALL_QUEUE_RESET,
+        .handler = nxt_kernel_queue_reset,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_QUEUE,
+        .arg_count = 1U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_QUEUE_GET_COUNT] = {
+        .id = NXT_SYSCALL_QUEUE_GET_COUNT,
+        .handler = nxt_kernel_queue_get_count,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_QUEUE,
+        .arg_count = 1U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_QUEUE_GET_FREE] = {
+        .id = NXT_SYSCALL_QUEUE_GET_FREE,
+        .handler = nxt_kernel_queue_get_free,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_QUEUE,
+        .arg_count = 1U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_QUEUE_IS_EMPTY] = {
+        .id = NXT_SYSCALL_QUEUE_IS_EMPTY,
+        .handler = nxt_kernel_queue_is_empty,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_QUEUE,
+        .arg_count = 1U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_QUEUE_IS_FULL] = {
+        .id = NXT_SYSCALL_QUEUE_IS_FULL,
+        .handler = nxt_kernel_queue_is_full,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_QUEUE,
+        .arg_count = 1U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_QUEUE_GET_STATS] = {
+        .id = NXT_SYSCALL_QUEUE_GET_STATS,
+        .handler = nxt_kernel_queue_get_stats,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_QUEUE,
+        .arg_count = 2U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_MAILBOX_CREATE] = {
+        .id = NXT_SYSCALL_MAILBOX_CREATE,
+        .handler = nxt_kernel_mailbox_create,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_MAILBOX,
+        .arg_count = 3U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_MAILBOX_SEND] = {
+        .id = NXT_SYSCALL_MAILBOX_SEND,
+        .handler = nxt_kernel_mailbox_send,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_MAILBOX,
+        .arg_count = 3U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_MAILBOX_RECEIVE] = {
+        .id = NXT_SYSCALL_MAILBOX_RECEIVE,
+        .handler = nxt_kernel_mailbox_receive,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_MAILBOX,
+        .arg_count = 3U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_MAILBOX_PEEK] = {
+        .id = NXT_SYSCALL_MAILBOX_PEEK,
+        .handler = nxt_kernel_mailbox_peek,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_MAILBOX,
+        .arg_count = 2U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_MAILBOX_CLEAR] = {
+        .id = NXT_SYSCALL_MAILBOX_CLEAR,
+        .handler = nxt_kernel_mailbox_clear,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_MAILBOX,
+        .arg_count = 1U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_MAILBOX_GET_STATE] = {
+        .id = NXT_SYSCALL_MAILBOX_GET_STATE,
+        .handler = nxt_kernel_mailbox_get_state,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_MAILBOX,
+        .arg_count = 1U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_MAILBOX_GET_STATS] = {
+        .id = NXT_SYSCALL_MAILBOX_GET_STATS,
+        .handler = nxt_kernel_mailbox_get_stats,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_MAILBOX,
+        .arg_count = 2U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_STREAM_BUFFER_CREATE] = {
+        .id = NXT_SYSCALL_STREAM_BUFFER_CREATE,
+        .handler = nxt_kernel_stream_buffer_create,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_STREAM_BUFFER,
+        .arg_count = 3U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_STREAM_BUFFER_RESET] = {
+        .id = NXT_SYSCALL_STREAM_BUFFER_RESET,
+        .handler = nxt_kernel_stream_buffer_reset,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_STREAM_BUFFER,
+        .arg_count = 1U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_STREAM_BUFFER_SEND] = {
+        .id = NXT_SYSCALL_STREAM_BUFFER_SEND,
+        .handler = nxt_kernel_stream_buffer_send,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_STREAM_BUFFER,
+        .arg_count = 4U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_STREAM_BUFFER_RECEIVE] = {
+        .id = NXT_SYSCALL_STREAM_BUFFER_RECEIVE,
+        .handler = nxt_kernel_stream_buffer_receive,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_STREAM_BUFFER,
+        .arg_count = 4U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_STREAM_BUFFER_BYTES_AVAILABLE] = {
+        .id = NXT_SYSCALL_STREAM_BUFFER_BYTES_AVAILABLE,
+        .handler = nxt_kernel_stream_buffer_bytes_available,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_STREAM_BUFFER,
+        .arg_count = 1U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_STREAM_BUFFER_SPACE_AVAILABLE] = {
+        .id = NXT_SYSCALL_STREAM_BUFFER_SPACE_AVAILABLE,
+        .handler = nxt_kernel_stream_buffer_space_available,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_STREAM_BUFFER,
+        .arg_count = 1U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_STREAM_BUFFER_CAPACITY] = {
+        .id = NXT_SYSCALL_STREAM_BUFFER_CAPACITY,
+        .handler = nxt_kernel_stream_buffer_capacity,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_STREAM_BUFFER,
+        .arg_count = 1U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_STREAM_BUFFER_IS_EMPTY] = {
+        .id = NXT_SYSCALL_STREAM_BUFFER_IS_EMPTY,
+        .handler = nxt_kernel_stream_buffer_is_empty,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_STREAM_BUFFER,
+        .arg_count = 1U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_STREAM_BUFFER_IS_FULL] = {
+        .id = NXT_SYSCALL_STREAM_BUFFER_IS_FULL,
+        .handler = nxt_kernel_stream_buffer_is_full,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_STREAM_BUFFER,
+        .arg_count = 1U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_MEMPOOL_CREATE] = {
+        .id = NXT_SYSCALL_MEMPOOL_CREATE,
+        .handler = nxt_kernel_mempool_create,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_MEMPOOL,
+        .arg_count = 4U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_MEMPOOL_DESTROY] = {
+        .id = NXT_SYSCALL_MEMPOOL_DESTROY,
+        .handler = nxt_kernel_mempool_destroy,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_MEMPOOL,
+        .arg_count = 1U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_MEMPOOL_ALLOC] = {
+        .id = NXT_SYSCALL_MEMPOOL_ALLOC,
+        .handler = nxt_kernel_mempool_alloc,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_MEMPOOL,
+        .arg_count = 3U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_MEMPOOL_FREE] = {
+        .id = NXT_SYSCALL_MEMPOOL_FREE,
+        .handler = nxt_kernel_mempool_free,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_MEMPOOL,
+        .arg_count = 2U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_MEMPOOL_RESET] = {
+        .id = NXT_SYSCALL_MEMPOOL_RESET,
+        .handler = nxt_kernel_mempool_reset,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_MEMPOOL,
+        .arg_count = 1U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_MEMPOOL_GET_STATS] = {
+        .id = NXT_SYSCALL_MEMPOOL_GET_STATS,
+        .handler = nxt_kernel_mempool_get_stats,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_MEMPOOL,
+        .arg_count = 2U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_MEMPOOL_GET_BLOCK_SIZE] = {
+        .id = NXT_SYSCALL_MEMPOOL_GET_BLOCK_SIZE,
+        .handler = nxt_kernel_mempool_get_block_size,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_MEMPOOL,
+        .arg_count = 1U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_MEMPOOL_GET_BLOCK_COUNT] = {
+        .id = NXT_SYSCALL_MEMPOOL_GET_BLOCK_COUNT,
+        .handler = nxt_kernel_mempool_get_block_count,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_MEMPOOL,
+        .arg_count = 1U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_MEMPOOL_GET_FREE_BLOCKS] = {
+        .id = NXT_SYSCALL_MEMPOOL_GET_FREE_BLOCKS,
+        .handler = nxt_kernel_mempool_get_free_blocks,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_MEMPOOL,
+        .arg_count = 1U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_MEMPOOL_GET_USED_BLOCKS] = {
+        .id = NXT_SYSCALL_MEMPOOL_GET_USED_BLOCKS,
+        .handler = nxt_kernel_mempool_get_used_blocks,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_MEMPOOL,
+        .arg_count = 1U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_MEMPOOL_IS_EMPTY] = {
+        .id = NXT_SYSCALL_MEMPOOL_IS_EMPTY,
+        .handler = nxt_kernel_mempool_is_empty,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_MEMPOOL,
+        .arg_count = 1U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+    [NXT_SYSCALL_MEMPOOL_IS_FULL] = {
+        .id = NXT_SYSCALL_MEMPOOL_IS_FULL,
+        .handler = nxt_kernel_mempool_is_full,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_MEMPOOL,
+        .arg_count = 1U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+
+    [NXT_SYSCALL_CPU_STATS_GET] = {
+        .id = NXT_SYSCALL_CPU_STATS_GET,
+        .handler = nxt_kernel_cpu_stats_get,
+        .privilege = NXT_PRIV_USER,
+        .permissions = NXT_PERM_NONE,
+        .arg_count = 1U,
+        .flags = NXT_SYSCALL_FLAG_USER_CALLABLE |
+                 NXT_SYSCALL_FLAG_BOOTSTRAP,
+    },
+
 };
 
 /*

@@ -267,9 +267,8 @@ nxt_scheduler_init(void)
  * Selects the first runnable task using the configured scheduler policy.
  *
  * If no READY task exists, selection fails, or the idle fallback is NULL, the
- * scheduler remains INITIALIZED and no task is published. idle_tcb is not
- * assigned by the current implementation, so normal startup depends on a task
- * already being present in a READY list.
+ * scheduler remains INITIALIZED and no task is published. The idle task is
+ * assigned during scheduler initialization and normally remains READY.
  */
 void
 nxt_scheduler_start(void)
@@ -278,7 +277,7 @@ nxt_scheduler_start(void)
 
     if (!nxt_scheduler_has_ready_tasks())
         return;
-    
+
     /* Let scheduling policy decide. */
     selected = nxt_scheduler_policy_select_next();
 
@@ -299,7 +298,7 @@ nxt_scheduler_start(void)
     nxt_next_tcb    = selected;
 
     nxt_cpu_stats_task_switch_in(selected);
-    
+
     // nxt_debug_event(
     //     NXT_EVT_SCHEDULER_START,
     //     (uint32_t)selected,
@@ -475,7 +474,6 @@ nxt_scheduler_pendsv_commit(void)
     nxt_current_tcb = next;
 
     nxt_kernel_exit_critical(irq_state);
-
     return next;
 }
 
@@ -528,7 +526,7 @@ nxt_scheduler_schedule(void)
         if (prev->state == NXT_TASK_RUNNING)
             prev->state = NXT_TASK_READY;
     }
-    
+
     /* Activate next task */
     next->state = NXT_TASK_RUNNING;
 
@@ -655,7 +653,7 @@ nxt_scheduler_ready_insert(
 
     if (tcb == NULL)
         return;
-    
+
     nxt_list_push_back(
         &g_scheduler.ready_list[tcb->priority],
         &tcb->ready_node);
@@ -782,7 +780,7 @@ nxt_scheduler_suspend_remove(nxt_tcb_t *tcb)
 {
     if (tcb == NULL)
         return;
-    
+
     nxt_list_remove(
         &g_scheduler.suspended_list,
         &tcb->suspended_node);
@@ -814,7 +812,7 @@ nxt_scheduler_add_task(nxt_tcb_t *tcb)
         return NXT_KERNEL_INVALID_PARAM;
 
     /* Initialize the task's time slice before exposing it to the scheduler. */
-    tcb->time_slice = tcb->time_quota;  
+    tcb->time_slice = tcb->time_quota;
 
     NXTRACE_EVENT(
         NXT_TRACE_EVENT_TASK_CREATE,
@@ -844,16 +842,19 @@ nxt_scheduler_add_task(nxt_tcb_t *tcb)
  * @return
  *     NXT_KERNEL_INVALID_PARAM if tcb is NULL.
  *
- * @warning BLOCKED tasks are removed via delay_node regardless of the
- * object-specific wait structure that caused the block. Removing the current
- * task clears g_scheduler.current_tcb before scheduling, which can publish a
- * NULL outgoing TCB to the architecture context-switch path.
+ * @warning BLOCKED tasks, the idle task and mutex owners are rejected.
+ * The outgoing TCB remains current until PendSV saves its final context.
  */
 nxt_kernel_status_t
 nxt_scheduler_remove_task(nxt_tcb_t *tcb)
 {
     if (!tcb)
         return NXT_KERNEL_INVALID_PARAM;
+
+    if (tcb == g_scheduler.idle_tcb || tcb->state == NXT_TASK_BLOCKED ||
+        tcb->state == NXT_TASK_DELETED || tcb->mutexes_held != 0U) {
+        return NXT_KERNEL_TASK_INVALID_STATE;
+    }
 
     switch(tcb->state) {
         case NXT_TASK_READY:
@@ -876,13 +877,6 @@ nxt_scheduler_remove_task(nxt_tcb_t *tcb)
 
     if (tcb->state == NXT_TASK_RUNNING){
         tcb->state = NXT_TASK_DELETED;
-
-        NXTRACE_EVENT(
-            NXT_TRACE_EVENT_TASK_DELETE,
-            &tcb->obj_header,
-            tcb->priority,
-            0
-        );
 
         nxt_scheduler_schedule();
     }
@@ -910,7 +904,7 @@ nxt_scheduler_delay_current_task(uint32_t wake_ticks)
 {
     nxt_tcb_t *current =  g_scheduler.current_tcb;
 
-    if (current == NULL) 
+    if (current == NULL)
         return;
 
     if (current->state != NXT_TASK_RUNNING)
@@ -980,8 +974,8 @@ nxt_scheduler_block_current(void)
  * @param[in] task
  *     Task to make READY.
  *
- * @note This helper neither removes a previous wait-list node nor calls the
- * policy task_ready callback. The caller owns both responsibilities.
+ * @note The caller removes prior wait-list linkage. This helper publishes the
+ * deferred result, inserts READY linkage and notifies the scheduling policy.
  */
 void
 nxt_scheduler_ready_task(nxt_tcb_t *task)
@@ -993,6 +987,7 @@ nxt_scheduler_ready_task(nxt_tcb_t *task)
     /* Publish the wait result before the task can resume. */
     if (task->pending_syscall != NULL) {
         task->pending_syscall->ret = task->wait_result;
+        task->pending_syscall->state = NXT_SYSCALL_STATE_DONE;
         task->pending_syscall = NULL;
     }
 
@@ -1037,12 +1032,12 @@ nxt_scheduler_get_ready_queue(uint32_t priority)
 void
 nxt_scheduler_unblock_delay_task(nxt_tcb_t *tcb)
 {
-    if (tcb == NULL) 
+    if (tcb == NULL)
         return;
 
     if (tcb->state != NXT_TASK_DELAYED)
         return;
-    
+
     nxt_scheduler_delay_remove(tcb);
 
     tcb->wake_tick = 0;
@@ -1194,8 +1189,7 @@ nxt_scheduler_resume_task(nxt_tcb_t *tcb)
  * @param[in] tcb
  *     Task to delete.
  *
- * @note Running-task deletion can emit TASK_DELETE once in
- * nxt_scheduler_remove_task() and again in this wrapper.
+ * @note Emits exactly one TASK_DELETE event after successful removal.
  */
 void
 nxt_scheduler_delete_task(nxt_tcb_t *tcb)
@@ -1205,7 +1199,9 @@ nxt_scheduler_delete_task(nxt_tcb_t *tcb)
 
     nxt_scheduler_policy_task_remove(tcb);
 
-    (void)nxt_scheduler_remove_task(tcb);
+    if (nxt_scheduler_remove_task(tcb) != NXT_KERNEL_OK) {
+        return;
+    }
 
     NXTRACE_EVENT(
         NXT_TRACE_EVENT_TASK_DELETE,
@@ -1291,7 +1287,7 @@ nxt_scheduler_rotate_current_priority(void)
         g_scheduler.current_tcb->priority,
         queue->size
     );
-        
+
     nxt_list_remove(queue, &g_scheduler.current_tcb->ready_node);
 
     nxt_list_push_back(queue, &g_scheduler.current_tcb->ready_node);

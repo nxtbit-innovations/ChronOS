@@ -142,10 +142,10 @@ static void security_test_timer_create_is_kernel_only(void)
 static void security_test_event_flags_delete_permission(void)
 {
     const nxt_syscall_entry_t *entry =
-        nxt_syscall_get_entry(NXT_SYSCALL_EVENT_FLAGS_DELETE);
+        nxt_syscall_get_entry(NXT_SYSCALL_EVENT_FLAGS_DESTROY);
 
     NXT_TEST_ASSERT(entry != NULL);
-    NXT_TEST_ASSERT(entry->permissions == NXT_PERM_EVENT_FLAGS_DELETE);
+    NXT_TEST_ASSERT(entry->permissions == NXT_PERM_EVENT_FLAGS_DESTROY);
 }
 
 /** @brief Verifies stack overflow checks detect a damaged bottom canary. */
