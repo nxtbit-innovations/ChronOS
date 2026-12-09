@@ -11,8 +11,8 @@
  * routes it through the immutable syscall table, and records immediate results.
  *
  * @note
- * A handler result equal to NXT_KERNEL_SYSBLOCK leaves req->ret
- * unchanged for later wakeup completion.
+ * Direct peripheral ISR entry shares the dispatcher and uses its own validator.
+ * Deferred SVC status is published before restoring the interrupt mask.
  *
  * @warning
  * Invalid exception frames are rejected before the stacked PC or syscall
@@ -37,66 +37,73 @@
  * Routes syscall requests to kernel services.
  */
 /**
- * @brief Validate and dispatch one generic syscall request.
+ * @brief Validate, execute and publish a service result under one mask.
  *
- * @param[in,out] req Request obtained from stacked R0.
- * @param[in] exec_return ARM exception-return token for context validation.
+ * @param[in,out] req Request in validated writable storage.
+ * @param[in] from_isr True for direct peripheral ISR entry.
+ * @param[in] exec_return Exception return token for SVC entry.
  *
- * @note Validation errors are written immediately to req->ret. A blocked
- * handler leaves the field unchanged for deferred completion.
+ * @return Kernel completion or validation status.
  */
-NXT_SECTION_SYSCALL
-static void nxt_syscall_dispatch(nxt_syscall_req_t *req, uint32_t exec_return)
+NXT_SECTION_KERNEL
+static nxt_kernel_status_t nxt_syscall_dispatch(
+    nxt_syscall_req_t *req,
+    bool from_isr,
+    uint32_t exec_return
+)
 {
-    nxt_kernel_status_t status;
-
-    if (!nxt_syscall_stack_contains(req, sizeof(*req))) {
-        return;
-    }
-
-    /* The ID is read before entry lookup but only trusted after validation. */
-    uint32_t id = req->id;
-
-    /* Fetch handler */
-    const nxt_syscall_entry_t* sys_entry = nxt_syscall_get_entry(id);
-
-    /* No privileged service runs until all implemented gates succeed. */
-    status = nxt_syscall_validate( req, sys_entry, exec_return);
-    if(status != NXT_KERNEL_OK) {
-        req->ret = status;
-        req->state = NXT_SYSCALL_STATE_DONE;
-        return;
-    }
-
-    /* Defensive check; validation has already rejected a NULL table entry. */
-    if (sys_entry == NULL){
-        req->ret = NXT_KERNEL_UNSUPPORTED;
-        return;
-    }
-
-    /* =====================================================
-     * FAST EXECUTION PATH
-     * ===================================================== */
     uint32_t irq_state = nxt_kernel_enter_critical();
-    status = sys_entry->handler(req);
-    nxt_kernel_exit_critical(irq_state);
+    const nxt_syscall_entry_t *entry = nxt_syscall_get_entry(req->id);
+    nxt_kernel_status_t status = from_isr
+        ? nxt_syscall_validate_isr(req, entry)
+        : nxt_syscall_validate(req, entry, exec_return);
 
-    /* Store result in request (ABI contract)  - Immediate completion */
-    if (status != NXT_KERNEL_SYSBLOCK) {
-        req->ret = status;
-        req->state = NXT_SYSCALL_STATE_DONE;
-    } else {
-        req->ret = NXT_KERNEL_SYSBLOCK;
-        req->state = NXT_SYSCALL_STATE_BLOCKED;
+    req->value = 0U;
+    if (status == NXT_KERNEL_OK) {
+        status = entry->handler(req);
+        if (from_isr && (status == NXT_KERNEL_SYSBLOCK ||
+                         req->state != NXT_SYSCALL_STATE_DONE)) {
+            NXT_KERNEL_PANIC(NXT_PANIC_SCHEDULER_ERROR,
+                "ISR service attempted deferred completion");
+        }
     }
 
-    /*
-     * Deferred completion
-     *
-     * req->ret will be written later when the
-     * task wakes.
-     */
+    req->ret = status;
+    req->state = status == NXT_KERNEL_SYSBLOCK
+        ? NXT_SYSCALL_STATE_BLOCKED
+        : NXT_SYSCALL_STATE_DONE;
+    nxt_kernel_exit_critical(irq_state);
+    return status;
+}
 
+/**
+ * @brief Enter the common dispatcher from an external IRQ.
+ *
+ * @param[in,out] req Initialized wrapper-owned request.
+ *
+ * @return Kernel completion or validation status.
+ *
+ * @note The memory map check verifies the range, not MSP ownership.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_kernel_dispatch_isr(nxt_syscall_req_t *req)
+{
+    if (!nxt_port_is_kernel_callable_isr()) {
+        return NXT_KERNEL_INVALID_CONTEXT;
+    }
+    
+    if (req == NULL) {
+        return NXT_KERNEL_NULL_PTR;
+    }
+
+    uintptr_t address = (uintptr_t)req;
+    if (address % _Alignof(nxt_syscall_req_t) != 0U ||
+        sizeof(*req) > UINTPTR_MAX - address ||
+        !nxt_port_memory_is_valid(req, sizeof(*req), true)) {
+        return NXT_KERNEL_INVALID_PTR;
+    }
+
+    return nxt_syscall_dispatch(req, true, 0U);
 }
 
 /* =========================================================
@@ -167,7 +174,7 @@ void nxt_svc_handler_c(uint32_t *stack_frame, uint32_t exec_return)
                 break;
             }
 
-            nxt_syscall_dispatch(req, exec_return);
+            (void)nxt_syscall_dispatch(req, false, exec_return);
 
             // if (((nxt_syscall_req_t *)stack_frame[0])->ret == NXT_KERNEL_SYSBLOCK) {
             //     /* Request a PendSV-based context switch after the SVC returns */

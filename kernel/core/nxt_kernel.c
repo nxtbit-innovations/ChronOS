@@ -837,6 +837,24 @@ nxt_kernel_status_t nxt_kernel_event_flags_set(nxt_syscall_req_t *req)
     if (event == NULL)
         return NXT_KERNEL_INVALID_PARAM;
 
+    if (nxt_port_is_kernel_callable_isr()) {
+        if ((uintptr_t)event % _Alignof(nxt_event_flags_t) != 0U ||
+            sizeof(*event) > UINTPTR_MAX - (uintptr_t)event ||
+            !nxt_port_memory_is_valid(event, sizeof(*event), true)) {
+            return NXT_KERNEL_INVALID_PTR;
+        }
+
+        if (!nxt_object_is_registered((const nxt_object_header_t *)event) ||
+            nxt_object_is_valid(&event->obj_header, NXT_OBJECT_EVENT_FLAGS) !=
+                NXT_KERNEL_OK) {
+            return NXT_KERNEL_BAD_OBJECT;
+        }
+
+        if (event->wait_list.size > NXT_EVENT_FLAGS_ISR_MAX_WAITERS) {
+            return NXT_KERNEL_UNSUPPORTED_OP;
+        }
+    }
+
     status = __nxt_internal_event_flags_set(
                 event,
                 flags);
@@ -1198,8 +1216,46 @@ static bool nxt_component_disjoint(
  * @param[in] alignment Required control-block alignment.
  * @param[in] type Expected registered object type.
  * @param[in] create Whether this request initializes unused storage.
+ * @param[in] require_task_access Whether to enforce task ownership.
  * @return Kernel validation status.
  */
+static nxt_kernel_status_t nxt_component_object_check(
+    void *address,
+    uint32_t size,
+    uint32_t alignment,
+    nxt_object_type_t type,
+    bool create,
+    bool require_task_access
+)
+{
+    nxt_tcb_t *current = nxt_scheduler_get_current();
+    nxt_object_header_t *object = address;
+
+    if ((uintptr_t)address % alignment != 0U ||
+        !nxt_component_range(address, size, true)) {
+        return NXT_KERNEL_INVALID_PTR;
+    }
+
+    if (create) {
+        return nxt_object_is_registered(object) ? NXT_KERNEL_BUSY : NXT_KERNEL_OK;
+    }
+
+    if (!nxt_object_is_registered(object) ||
+        nxt_object_is_valid(object, type) != NXT_KERNEL_OK) {
+        return NXT_KERNEL_BAD_OBJECT;
+    }
+
+    if (require_task_access && current != NULL && current->obj_header.privilege != NXT_PRIV_KERNEL &&
+        !nxt_object_is_owned_by(object, current)) {
+        return NXT_KERNEL_PERMISSION_DENIED;
+    }
+    
+    return NXT_KERNEL_OK;
+}
+
+
+
+/* Task services always retain the existing object access policy. */
 static nxt_kernel_status_t nxt_component_object(
     void *address,
     uint32_t size,
@@ -1208,26 +1264,9 @@ static nxt_kernel_status_t nxt_component_object(
     bool create
 )
 {
-    nxt_tcb_t *current = nxt_scheduler_get_current();
-    nxt_object_header_t *object = address;
-    if ((uintptr_t)address % alignment != 0U ||
-        !nxt_component_range(address, size, true)) {
-        return NXT_KERNEL_INVALID_PTR;
-    }
-    if (create) {
-        return nxt_object_is_registered(object) ? NXT_KERNEL_BUSY : NXT_KERNEL_OK;
-    }
-    if (!nxt_object_is_registered(object) ||
-        nxt_object_is_valid(object, type) != NXT_KERNEL_OK) {
-        return NXT_KERNEL_BAD_OBJECT;
-    }
-    if (current != NULL && current->obj_header.privilege != NXT_PRIV_KERNEL &&
-        !nxt_object_is_owned_by(object, current)) {
-        return NXT_KERNEL_PERMISSION_DENIED;
-    }
-    return NXT_KERNEL_OK;
+    return nxt_component_object_check(address, size, alignment, type,
+        create, true);
 }
-
 
 
 /*==============================================================================
@@ -1301,16 +1340,25 @@ nxt_kernel_status_t nxt_kernel_semaphore_take(
 
 #if CONFIG_NXT_SEMAPHORE_ENABLE
     nxt_semaphore_t *object = (nxt_semaphore_t *)(uintptr_t)req->args.a;
-    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
-        _Alignof(nxt_semaphore_t), NXT_OBJECT_SEMAPHORE, false);
+    bool from_isr = nxt_port_is_kernel_callable_isr();
+    nxt_tcb_t *current = from_isr ? NULL : nxt_scheduler_get_current();
+    uint32_t timeout = req->args.b;
+
+    /* Without a calling task, only an immediate take is valid. */
+    if (current == NULL && timeout != NXT_NO_WAIT) {
+        return NXT_KERNEL_INVALID_CONTEXT;
+    }
+
+    nxt_kernel_status_t status = nxt_component_object_check(
+        object, sizeof(*object), _Alignof(nxt_semaphore_t),
+        NXT_OBJECT_SEMAPHORE, false, !from_isr);
     if (status != NXT_KERNEL_OK) {
         return status;
     }
-    nxt_tcb_t *current = nxt_scheduler_get_current();
     if (current != NULL) {
         current->pending_syscall = req;
     }
-    status = __nxt_internal_semaphore_take(object, (uint32_t)(uintptr_t)req->raw[1]);
+    status = __nxt_internal_semaphore_take(object, timeout);
     if (current != NULL && status != NXT_KERNEL_SYSBLOCK) {
         current->pending_syscall = NULL;
     }
@@ -1322,7 +1370,7 @@ nxt_kernel_status_t nxt_kernel_semaphore_take(
 
 
 /**
- * @brief Handle the semaphore give syscall.
+ * @brief Give a semaphore from the validated SVC or peripheral ISR path.
  * @param[in,out] req Validated request; scalar outputs use req->value.
  * @return Kernel completion or validation status.
  * @pre The syscall dispatcher holds kernel serialization.
@@ -1338,12 +1386,13 @@ nxt_kernel_status_t nxt_kernel_semaphore_give(
 
 #if CONFIG_NXT_SEMAPHORE_ENABLE
     nxt_semaphore_t *object = (nxt_semaphore_t *)(uintptr_t)req->args.a;
-    nxt_kernel_status_t status = nxt_component_object(
+    nxt_kernel_status_t status = nxt_component_object_check(
         object, 
         sizeof(*object),
         _Alignof(nxt_semaphore_t), 
         NXT_OBJECT_SEMAPHORE, 
-        false);
+        false,
+        !nxt_port_is_kernel_callable_isr());
     
     if (status != NXT_KERNEL_OK) {
         return status;
@@ -1618,8 +1667,10 @@ nxt_kernel_status_t nxt_kernel_queue_send(
 
 #if CONFIG_NXT_QUEUE_ENABLE
     nxt_queue_t *object = (nxt_queue_t *)(uintptr_t)req->args.a;
-    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
-        _Alignof(nxt_queue_t), NXT_OBJECT_QUEUE, false);
+    bool from_isr = nxt_port_is_kernel_callable_isr();
+    nxt_kernel_status_t status = nxt_component_object_check(
+        object, sizeof(*object), _Alignof(nxt_queue_t),
+        NXT_OBJECT_QUEUE, false, !from_isr);
     if (status != NXT_KERNEL_OK) {
         return status;
     }
@@ -1633,6 +1684,25 @@ nxt_kernel_status_t nxt_kernel_queue_send(
     if (req->raw[2] != NXT_NO_WAIT) {
         return NXT_KERNEL_UNSUPPORTED_OP;
     }
+    if (from_isr) {
+        if (object->item_size == 0U ||
+            object->item_size > NXT_QUEUE_ISR_MAX_ITEM_BYTES) {
+            return NXT_KERNEL_UNSUPPORTED_OP;
+        }
+
+        if (object->item_count == 0U ||
+            object->item_count > UINT32_MAX / object->item_size) {
+            return NXT_KERNEL_BAD_OBJECT;
+        }
+
+        uint32_t storage_size = object->item_count * object->item_size;
+        if (!nxt_component_range(object->buffer, storage_size, true) ||
+            !nxt_component_disjoint(object->buffer, storage_size,
+                (const void *)(uintptr_t)req->args.b, object->item_size)) {
+            return NXT_KERNEL_INVALID_PTR;
+        }
+    }
+
     status = __nxt_internal_queue_send(
         object,
         (const void *)(uintptr_t)req->raw[1],

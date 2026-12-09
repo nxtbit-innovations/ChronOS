@@ -10,7 +10,7 @@
  * entry format, table lookup, and request-validation entry point.
  *
  * @note
- * This header is private to the kernel-side SVC path.
+ * This header is private to the SVC and direct ISR dispatch paths.
  *
  * @warning
  * Callers must supply the exception-return value captured at SVC entry so
@@ -93,6 +93,30 @@ nxt_kernel_status_t nxt_syscall_validate(
         nxt_syscall_req_t *req,
   const nxt_syscall_entry_t* sys_entry,
         uint32_t exec_return);
+/**
+ * @brief Dispatch an immediate service from a trusted peripheral ISR.
+ *
+ * @param[in,out] req Initialized request owned by the calling wrapper.
+ *
+ * @return Kernel completion or validation status.
+ *
+ * @note Requests from this entry cannot block.
+ */
+nxt_kernel_status_t nxt_kernel_dispatch_isr(
+    nxt_syscall_req_t *req);
+
+/**
+ * @brief Validate ISR request framing and service eligibility.
+ *
+ * @param[in] req Request in validated storage.
+ * @param[in] entry Descriptor selected by service ID.
+ *
+ * @return Kernel validation status.
+ */
+nxt_kernel_status_t nxt_syscall_validate_isr(
+    const nxt_syscall_req_t *req,
+    const nxt_syscall_entry_t *entry
+);
 #endif
 
 /*==============================================================================

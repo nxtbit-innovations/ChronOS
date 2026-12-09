@@ -19,8 +19,8 @@
  * an ABI contract with the SVC handler.
  *
  * @warning
- * All public wrappers require Thread mode with interrupts enabled. Status
- * aliases share the kernel status representation; scalar outputs require success.
+ * Task wrappers require Thread mode with interrupts enabled. Only approved
+ * services support direct peripheral ISR entry.
  *
  * @copyright
  * Copyright (c) 2026 NxtCore-SRT.
@@ -71,6 +71,8 @@ extern "C" {
 #define NXT_SYSCALL_FLAG_USER_CALLABLE    (1U << 1)
 /** @brief Mark a service kernel-only; enforced for runtime user tasks. */
 #define NXT_SYSCALL_FLAG_KERNEL_ONLY      (1U << 2)
+/** @brief Permit direct dispatch from a supported peripheral ISR. */
+#define NXT_SYSCALL_FLAG_ISR_CALLABLE     (1U << 3)
 
 /* =========================================================
  * SYSCALL PERMISSION FLAGS
@@ -842,6 +844,8 @@ nxt_syscall_status_t nxt_syscall_semaphore_create(
  * @param[in]     timeout NXT_NO_WAIT, NXT_WAIT_FOREVER, or a tick count.
  *
  * @return NXT_KERNEL_OK on success, or a kernel validation or service error.
+ *
+ * @note Supported in peripheral ISR context. Bootstrap and ISR callers must use NXT_NO_WAIT.
  */
 nxt_syscall_status_t nxt_syscall_semaphore_take(
     nxt_semaphore_t *sem,
@@ -1577,6 +1581,8 @@ nxt_syscall_status_t nxt_syscall_binary_semaphore_create(
  * @return NXT_KERNEL_OK on success, or a kernel validation or service error.
  *
  * @note Output values are written only when the service succeeds.
+ *
+ * @note Callable from a supported peripheral ISR after kernel startup.
  */
 nxt_syscall_status_t nxt_syscall_get_tick(uint32_t *tick);
 

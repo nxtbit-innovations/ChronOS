@@ -184,6 +184,16 @@ void nxt_port_enable_interrupts(void)
 }
 
 /**
+ * @brief Identify an external IRQ eligible for direct kernel service.
+ *
+ * @return True in an external IRQ under the trusted-driver PRIMASK policy.
+ */
+bool nxt_port_is_kernel_callable_isr(void)
+{
+    return __get_IPSR() >= 16U;
+}
+
+/**
  * @brief Determine whether execution is inside an interrupt handler.
  *
  * @return true if executing in Handler mode; otherwise false.

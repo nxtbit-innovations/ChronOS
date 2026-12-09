@@ -71,7 +71,7 @@
  * - Actual syscall is selected by req->id
  */
 /**
- * @brief Enter the generic syscall SVC with a request pointer in R0.
+ * @brief Route a wrapper request through SVC or direct ISR dispatch.
  *
  * @param[in,out] req Stack-resident request consumed by the SVC handler.
  * @return Value stored in req->ret, cast to nxt_syscall_status_t.
@@ -81,8 +81,12 @@
 NXT_SECTION_SYSCALL
 static inline nxt_syscall_status_t nxt_syscall_invoke(nxt_syscall_req_t *req)
 {
-    uint32_t primask = nxt_port_get_interrupt_mask();
-    if (nxt_port_is_in_isr() || primask != 0U) {
+    if (nxt_port_is_in_isr()) {
+        req->ret = nxt_kernel_dispatch_isr(req);
+        return (nxt_syscall_status_t)req->ret;
+    }
+
+    if (nxt_port_get_interrupt_mask() != 0U) {
         req->ret = NXT_KERNEL_INVALID_CONTEXT;
         return req->ret;
     }
@@ -492,7 +496,7 @@ nxt_syscall_status_t nxt_syscall_event_flags_get(
 
     nxt_syscall_invoke(&req);
 
-    if (flags != NULL) {
+    if (flags != NULL && req.ret == NXT_KERNEL_OK) {
         *flags = req.value;
     }
 

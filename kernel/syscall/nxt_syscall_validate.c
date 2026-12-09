@@ -571,6 +571,43 @@ nxt_kernel_status_t nxt_syscall_validate(
     return NXT_KERNEL_OK;
 }
 
+/**
+ * @brief Validate request framing and eligibility for direct ISR dispatch.
+ *
+ * @param[in] req Request in validated writable storage.
+ * @param[in] entry Descriptor selected by service ID.
+ *
+ * @return Kernel validation status.
+ */
+NXT_SECTION_KERNEL
+nxt_kernel_status_t nxt_syscall_validate_isr(
+    const nxt_syscall_req_t *req,
+    const nxt_syscall_entry_t *entry
+)
+{
+    if (req->magic != NXT_SYSCALL_MAGIC) {
+        return NXT_KERNEL_BAD_MAGIC;
+    }
+    if (req->version != NXT_SYSCALL_VERSION) {
+        return NXT_KERNEL_BAD_VERSION;
+    }
+    if (req->size != sizeof(*req)) {
+        return NXT_KERNEL_INVALID_SIZE;
+    }
+    if (entry == NULL || entry->id != req->id) {
+        return NXT_KERNEL_UNSUPPORTED_SYSCALL;
+    }
+    if ((entry->flags & NXT_SYSCALL_FLAG_ISR_CALLABLE) == 0U ||
+        nxt_kernel_get_state() != NXT_KERNEL_RUNNING) {
+        return NXT_KERNEL_INVALID_CONTEXT;
+    }
+    if (req->state != NXT_SYSCALL_STATE_DONE) {
+        return NXT_KERNEL_INVALID_PARAM;
+    }
+
+    return NXT_KERNEL_OK;
+}
+
 /*==============================================================================
  *                              END OF FILE
  *============================================================================*/

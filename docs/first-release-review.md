@@ -76,3 +76,65 @@ This pass corrected a stale stream validation warning and missing range-validati
 - [ ] R10 Establish license and third-party notices, supported board/toolchain, versioned release artifacts, known limitations, issue reporting and maintenance policy.
 
 Recommended order: R07/R08 contract cleanup, R02-R04 correctness hardware cases, R05/R06 bounds, then R01 final soak and R09/R10 packaging. Keep unchecked gates open until evidence is attached. Certification and security isolation are separate future objectives, not claims supported by this review.
+
+
+## ISR semaphore signalling
+
+The public semaphore give function now serves tasks and trusted external
+interrupts. Typed wrappers build the same ABI request. The invocation helper
+routes task calls through SVC and external IRQ calls directly to the shared
+dispatcher. Semaphore give, immediate semaphore take, tick read, event flags set and
+queue send have ISR eligibility.
+System exceptions and other services are rejected. The design uses the current
+single-core PRIMASK port.
+
+The shared handler validates storage, registration and object type. The SVC
+path enforces task ownership. The peripheral give path uses trusted-driver
+authority independently of the interrupted task. The existing semaphore
+backend transfers a token to the oldest waiter or increments the count. On
+wakeup it cancels the timeout, completes the pending wait and requests PendSV.
+The dispatcher publishes the SVC result before restoring interrupts so that an
+ISR cannot complete a wait and then have SVC overwrite the result.
+
+Benefits: one public API, one table handler and one wakeup implementation.
+The table denies ISR entry by default. ABI service IDs and request layout are
+preserved. Event-flag reads also preserve their output on invocation failure.
+
+Tradeoffs: the IRQ path builds a request on MSP and scans the object registry
+with interrupts masked. Validation now holds the mask for more of the SVC path.
+All external IRQs are trusted by this port policy. A writable memory range
+check does not establish request ownership or provide isolation. Drivers must
+quiesce the IRQ before semaphore destruction or reuse.
+
+- [x] ISR01 Verify routing, blocked-wait completion, saturation, task ownership,
+  unsupported contexts and saved-mask behavior in host regressions.
+- [x] ISR02 Build the Release firmware matrix and disabled-component idle target.
+- [ ] ISR03 Verify actual IRQ arrival around SVC and PendSV, nested IRQs,
+  timeout-versus-give ordering, and single completion on hardware.
+- [ ] ISR04 Measure MSP usage, interrupt masking and IRQ-to-task latency with
+  tracing enabled and disabled, including full trace buffers and the largest
+  supported registry. Repeat the soak on the release candidate.
+
+Host tests simulate exception identity, mask state and scheduling. They do not
+exercise processor exception entry or establish latency bounds.
+
+
+The syscall policy review preserves existing startup access for immediate IPC
+and configuration calls. Semaphore take requires NXT_NO_WAIT in bootstrap
+and external IRQ context. The ISR take path avoids the interrupted task's
+ownership and pending request. Timer creation explicitly carries KERNEL_ONLY
+alongside BOOTSTRAP. All other operations retain their task and startup flags.
+Hardware gates ISR03 and ISR04 also apply to the new ISR operations.
+
+
+Direct ISR event-flags set rejects lists with more than eight enrolled
+waiters before changing the bits. It uses the existing wait completion and
+auto-clear logic. Direct ISR queue send requires NXT_NO_WAIT, copies at most
+64 bytes and rejects source overlap with queue storage. A full queue returns
+NXT_KERNEL_QUEUE_FULL. Queue send does not wake a consumer, so drivers can
+signal a worker separately after a successful send.
+
+These are initial API limits, not measured latency guarantees. The registry
+lookup remains part of the masked work. On hardware, measure both operations
+at their limits and check event timeout races, auto-clear, full queues and
+the signal-after-send handoff.

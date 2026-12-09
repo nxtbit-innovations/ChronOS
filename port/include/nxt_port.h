@@ -208,6 +208,13 @@ void nxt_port_enable_interrupts(void);
  */
 bool nxt_port_is_in_isr(void);
 
+/**
+ * @brief Identify an external IRQ eligible for direct kernel service.
+ *
+ * @return True in an external IRQ under the trusted-driver PRIMASK policy.
+ */
+bool nxt_port_is_kernel_callable_isr(void);
+
 /* ============================================================================
  * Memory Access Validation
  * ========================================================================== */

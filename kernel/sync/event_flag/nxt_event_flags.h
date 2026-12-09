@@ -30,6 +30,9 @@
 #ifndef NXT_EVENT_FLAGS_H
 #define NXT_EVENT_FLAGS_H
 
+/** @brief Maximum supported work for one direct ISR service call. */
+#define NXT_EVENT_FLAGS_ISR_MAX_WAITERS 8U
+
 
 #ifdef __cplusplus
 extern "C" {

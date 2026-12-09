@@ -36,6 +36,9 @@
 #ifndef NXT_QUEUE_H
 #define NXT_QUEUE_H
 
+/** @brief Maximum supported work for one direct ISR service call. */
+#define NXT_QUEUE_ISR_MAX_ITEM_BYTES 64U
+
 #ifdef __cplusplus
 extern "C" {
 #endif

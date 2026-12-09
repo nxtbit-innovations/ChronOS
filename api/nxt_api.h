@@ -152,6 +152,8 @@ nxt_api_status_t nxt_test(
  * @brief Read the current wrapping kernel tick count.
  * @param[out] tick Destination tick count, written only on success.
  * @return Kernel completion or validation status.
+ *
+ * @note Callable from a supported peripheral ISR after kernel startup.
  */
 nxt_api_status_t nxt_get_tick(
     uint32_t *tick
@@ -579,6 +581,9 @@ nxt_api_status_t nxt_event_flags_destroy(
  *
  * @retval NXT_SYSCALL_OK The bits were set and matching waiters were processed.
  * @return A nonzero status if the object or caller permission is invalid.
+ *
+ * @note Peripheral ISR calls support at most NXT_EVENT_FLAGS_ISR_MAX_WAITERS
+ * enrolled waiters. Larger lists return NXT_KERNEL_UNSUPPORTED_OP.
  */
 nxt_api_status_t nxt_event_flags_set(
     nxt_event_flags_t *event,
@@ -701,6 +706,8 @@ nxt_api_status_t nxt_semaphore_create(
  * @retval NXT_KERNEL_INVALID_PARAM The requested finite wait exceeds INT32_MAX.
  * @return An object-validation error for an invalid semaphore.
 
+ *
+ * @note Supported in peripheral ISR context. Bootstrap and ISR callers must use NXT_NO_WAIT.
  */
 nxt_api_status_t nxt_semaphore_take(
     nxt_semaphore_t *sem,
@@ -722,8 +729,11 @@ nxt_api_status_t nxt_semaphore_take(
  * @retval NXT_KERNEL_ERR No waiter exists and count is already max_count.
  * @return An object-validation error for an invalid semaphore.
  *
- * @note Waking a waiter transfers the token directly and does not increment
- * count.
+ * @retval NXT_KERNEL_INVALID_CONTEXT The caller is in an unsupported context.
+ *
+ * @note Callable from tasks and trusted peripheral ISRs once the kernel is
+ * running. Disable and quiesce the IRQ before destroying or reusing its
+ * semaphore. A waiting task receives the token directly.
  */
 nxt_api_status_t nxt_semaphore_give(
     nxt_semaphore_t *sem
@@ -882,6 +892,10 @@ nxt_api_status_t nxt_queue_destroy(
  * NXT_WAIT_FOREVER timeout values.
  * @warning @p item must not overlap the destination slot. Concurrent queue
  * access requires external synchronization.
+ *
+ * @note Peripheral ISR calls require NXT_NO_WAIT and an item size no larger
+ * than NXT_QUEUE_ISR_MAX_ITEM_BYTES. A full queue returns NXT_KERNEL_QUEUE_FULL.
+ * Queue send does not wake a task. Signal a worker separately if needed.
  */
 nxt_api_status_t nxt_queue_send(
     nxt_queue_t *queue,

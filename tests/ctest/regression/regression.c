@@ -105,21 +105,45 @@ nxt_tcb_t *nxt_idle_task_get_tcb(void)
 {
     return &idle_task;
 }
+static uint32_t active_exception;
+
 bool nxt_port_is_in_isr(void)
 {
-    return false;
+    return active_exception != 0U;
+}
+
+bool nxt_port_is_kernel_callable_isr(void)
+{
+    return active_exception >= 16U;
+}
+
+void nxt_port_start_first_task(void)
+{
+    CHECK(false);
+}
+
+void nxt_scheduler_start(void)
+{
+    CHECK(false);
 }
 bool nxt_port_memory_is_valid(const void *address, uint32_t size, bool write)
 {
     (void)write;
     uintptr_t start = (uintptr_t)address;
+    /* Model writable request storage near the active host stack. */
+    uintptr_t stack_marker = (uintptr_t)&start;
+    if (active_exception != 0U && start > stack_marker &&
+        start - stack_marker < 4096U && size == sizeof(nxt_syscall_req_t)) {
+        return true;
+    }
     return start >= 0x10000U && size != 0U &&
         start < 0x1000000U && size <= 0x1000000U - start;
 }
-bool nxt_syscall_stack_contains(const void *address, uint32_t size)
+bool nxt_port_code_is_valid(const void *address, uint32_t size)
 {
-    return nxt_port_memory_is_valid(address, size, true);
+    return nxt_port_memory_is_valid(address, size, false);
 }
+
 void nxt_scheduler_schedule(void)
 {
 }
@@ -574,6 +598,70 @@ static void test_api(void)
     CHECK(nxt_mempool_get_stats(&pool, NULL) == NXT_KERNEL_NULL_PTR);
     CHECK(nxt_mempool_destroy(&pool) == NXT_KERNEL_OK);
     CHECK(nxt_get_cpu_stats(NULL) == NXT_KERNEL_NULL_PTR);
+
+    CHECK(__nxt_internal_semaphore_init(&semaphore, 0U, 1U,
+        NXT_PRIV_USER, NXT_PERM_NONE, NXT_OBJECT_FLAG_STATIC) == NXT_KERNEL_OK);
+    CHECK(nxt_object_register(&semaphore.object) == NXT_KERNEL_OK);
+    active_exception = 16U;
+    CHECK(nxt_semaphore_give(&semaphore) == NXT_KERNEL_INVALID_CONTEXT);
+    nxt_kernel_set_running();
+
+    /* Deliver to a blocked task while an unrelated user task is current. */
+    static nxt_tcb_t interrupted;
+    static nxt_syscall_req_t pending;
+    current = &task;
+    task.state = NXT_TASK_RUNNING;
+    CHECK(__nxt_internal_semaphore_take(&semaphore, 5U) == NXT_KERNEL_SYSBLOCK);
+    pending.state = NXT_SYSCALL_STATE_BLOCKED;
+    task.pending_syscall = &pending;
+    current = &interrupted;
+    irq_state = nxt_port_enter_critical();
+    CHECK(nxt_semaphore_give(&semaphore) == NXT_KERNEL_OK);
+    CHECK(nesting == 1U);
+    nxt_port_exit_critical(irq_state);
+    CHECK(task.state == NXT_TASK_READY && task.pending_syscall == NULL);
+    CHECK(pending.ret == NXT_KERNEL_OK && pending.state == NXT_SYSCALL_STATE_DONE);
+    CHECK(semaphore.count == 0U);
+    CHECK(nxt_semaphore_give(&semaphore) == NXT_KERNEL_OK);
+    CHECK(nxt_semaphore_give(&semaphore) == NXT_KERNEL_ERR);
+    interrupted.pending_syscall = &pending;
+    CHECK(nxt_semaphore_take(&semaphore, NXT_WAIT_FOREVER) == NXT_KERNEL_INVALID_CONTEXT);
+    CHECK(semaphore.count == 1U);
+    CHECK(nxt_semaphore_take(&semaphore, NXT_NO_WAIT) == NXT_KERNEL_OK);
+    CHECK(nxt_semaphore_take(&semaphore, NXT_NO_WAIT) == NXT_KERNEL_TIMEOUT);
+    CHECK(interrupted.pending_syscall == &pending);
+    interrupted.pending_syscall = NULL;
+    uint32_t tick = UINT32_MAX;
+    CHECK(nxt_get_tick(&tick) == NXT_KERNEL_OK);
+    CHECK(tick == nxt_kernel_get_tick());
+    nxt_event_flags_bits_t flags = 99U;
+    CHECK(nxt_event_flags_get(NULL, &flags) == NXT_KERNEL_INVALID_CONTEXT);
+    CHECK(flags == 99U);
+    static nxt_event_flags_t isr_event;
+    static uint32_t isr_queue_storage;
+    CHECK(__nxt_internal_event_flags_init(&isr_event) == NXT_KERNEL_OK);
+    CHECK(__nxt_internal_queue_create(&queue, &isr_queue_storage,
+        sizeof(isr_queue_storage), 1U) == NXT_KERNEL_OK);
+
+    current = &task;
+    task.state = NXT_TASK_RUNNING;
+    CHECK(__nxt_internal_event_flags_wait(&isr_event, 1U,
+        NXT_EVENT_WAIT_ANY | NXT_EVENT_AUTO_CLEAR, 5U) == NXT_KERNEL_SYSBLOCK);
+    task.pending_syscall = &pending;
+    pending.state = NXT_SYSCALL_STATE_BLOCKED;
+    current = &interrupted;
+    CHECK(nxt_event_flags_set(&isr_event, 1U) == NXT_KERNEL_OK);
+    CHECK(task.state == NXT_TASK_READY && task.pending_syscall == NULL);
+    CHECK(pending.ret == NXT_KERNEL_OK && isr_event.flags == 0U);
+    CHECK(nxt_queue_send(&queue, &value, 1U) == NXT_KERNEL_UNSUPPORTED_OP);
+    CHECK(nxt_queue_send(&queue, &value, NXT_NO_WAIT) == NXT_KERNEL_OK);
+    CHECK(isr_queue_storage == value);
+    CHECK(nxt_queue_send(&queue, &value, NXT_NO_WAIT) == NXT_KERNEL_QUEUE_FULL);
+    CHECK(nxt_queue_receive(&queue, &value, NXT_NO_WAIT) == NXT_KERNEL_INVALID_CONTEXT);
+    active_exception = 15U;
+    CHECK(nxt_semaphore_give(&semaphore) == NXT_KERNEL_INVALID_CONTEXT);
+    active_exception = 0U;
+    CHECK(nxt_semaphore_give(&semaphore) == NXT_KERNEL_PERMISSION_DENIED);
 }
 
 int main(int argc, char **argv)

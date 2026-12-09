@@ -38,6 +38,8 @@ list(REMOVE_DUPLICATES NXT_HOST_INCLUDES)
 add_executable(
     nxt_correctness_regression
     regression.c
+    ${NXTCORE_ROOT}/kernel/syscall/nxt_syscall_handler.c
+    ${NXTCORE_ROOT}/kernel/syscall/nxt_syscall_validate.c
     ${NXTCORE_ROOT}/kernel/core/nxt_object.c
     ${NXTCORE_ROOT}/kernel/utils/nxt_list.c
     ${NXTCORE_ROOT}/kernel/timer/nxt_timeout.c
