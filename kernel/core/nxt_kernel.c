@@ -1338,8 +1338,13 @@ nxt_kernel_status_t nxt_kernel_semaphore_give(
 
 #if CONFIG_NXT_SEMAPHORE_ENABLE
     nxt_semaphore_t *object = (nxt_semaphore_t *)(uintptr_t)req->args.a;
-    nxt_kernel_status_t status = nxt_component_object(object, sizeof(*object),
-        _Alignof(nxt_semaphore_t), NXT_OBJECT_SEMAPHORE, false);
+    nxt_kernel_status_t status = nxt_component_object(
+        object, 
+        sizeof(*object),
+        _Alignof(nxt_semaphore_t), 
+        NXT_OBJECT_SEMAPHORE, 
+        false);
+    
     if (status != NXT_KERNEL_OK) {
         return status;
     }

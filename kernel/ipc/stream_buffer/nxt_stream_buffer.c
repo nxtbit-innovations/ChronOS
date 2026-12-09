@@ -69,8 +69,8 @@ nxt_stream_buffer_advance_index(
  *
  * @retval true Object, backing pointer, and nonzero capacity are present.
  * @retval false A required pointer is NULL or capacity is zero.
- * @warning Object metadata, indices, and count/capacity consistency are not
- * validated.
+ * @note Checks backing storage, capacity, occupancy and ring-index bounds.
+ * Object identity and registration are checked by the public syscall path.
  */
 static bool
 nxt_stream_buffer_is_valid(

@@ -48,6 +48,11 @@
  *
  * Runtime requests must reside on the caller's own stack so kernel writes to
  * deferred syscall results cannot target another task or kernel object.
+ *
+ * @param[in] address Start of the request or parameter range.
+ * @param[in] size Nonzero range length in bytes.
+ *
+ * @return True if the aligned range lies within the permitted stack or bootstrap RAM.
  */
 bool nxt_syscall_stack_contains(const void *address, uint32_t size)
 {
@@ -110,6 +115,7 @@ static bool nxt_syscall_pointer_is_valid(
  * @brief Check common object identity fields for an expected type.
  * @param[in] ptr Candidate object whose first member is nxt_object_header_t.
  * @param[in] object_type Required nxt_object_type_t numeric value.
+ * @param[in] object_size Full object extent to validate in bytes.
  * @param[in] write_access Whether the object will be modified.
  * @retval true Magic and type match and the deleted flag is clear.
  * @retval false Pointer shape or object identity validation failed.
