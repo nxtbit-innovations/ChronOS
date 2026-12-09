@@ -42,96 +42,49 @@ mainmenu "NxtCore-SRT Configuration"
 
 
 # ============================================================================
-# Kernel
-# ============================================================================
-
-menu "Kernel"
-
-config NXT_MAX_TASKS
-    int "Maximum number of tasks"
-    range 1 128
-    default 4
-    help
-        Maximum number of tasks that can exist in the system.
-
-config NXT_STACK_SIZE
-    int "Default task stack size"
-    range 64 8192
-    default 256
-    help
-        Default task stack size in words.
-
-config NXT_USE_IDLE_TASK
-    bool "Enable idle task"
-    default y
-    help
-        Enable the kernel idle task.
-
-endmenu
-
-
-# ============================================================================
-# System Timing
-# ============================================================================
-
-menu "System Timing"
-
-config NXT_TICK_FREQUENCY_HZ
-    int "System tick frequency"
-    range 1 1000000
-    default 1000
-    help
-        System tick frequency in Hertz.
-
-endmenu
-
-
-# ============================================================================
 # Scheduler
 # ============================================================================
 
-menu "Scheduler"
+menu "Target and exception handling"
+# ----------------------------------------------------------------------------
+# Port Layer
+# ----------------------------------------------------------------------------
+
+source "$srctree/port/kconfig"
+
+endmenu
+
+config NXT_SYSCALL_ENABLE
+    bool
+    default y
+    help
+        Enable the NxtCore system call subsystem.
+
+config NXT_SYSCALL_VALIDATE
+    bool
+    depends on NXT_SYSCALL_ENABLE
+    default y
+    help
+        Enable validation of system call arguments and requests.
+
+menu "Task scheduling"
+
+choice
+    prompt "Scheduling policy"
+    default NXT_SCHED_PRIORITY_RR
+
+config NXT_SCHED_FIXED_PRIORITY
+    bool "Fixed priority"
+
+config NXT_SCHED_PRIORITY_RR
+    bool "Fixed priority with round robin among equal priorities"
+
+endchoice
 
 config NXT_SCHEDULER_POLICY
-    int "Scheduler policy"
+    int
+    default 0 if NXT_SCHED_FIXED_PRIORITY
     default 2
-    range 0 5
-    help
-        Select the scheduler policy used by NxtCore.
-
-        0 - Fixed Priority
-        1 - Round Robin
-        2 - Priority + Round Robin
-        3 - Earliest Deadline First
-        4 - Rate Monotonic
-        5 - Priority Aging
-
-config NXT_PREEMPTIVE
-    bool "Enable preemptive scheduling"
-    default y
-    help
-        Enable preemptive task scheduling.
-
-config NXT_ROUND_ROBIN
-    bool "Enable round-robin scheduling"
-    default y
-    help
-        Enable round-robin scheduling between tasks of equal priority.
-
-config NXT_TIME_SLICE_TICKS
-    int "Scheduler time slice"
-    range 1 1000000
-    default 10
-    help
-        Number of system ticks allocated to a task during round-robin
-        scheduling.
-
-config NXT_MAX_PRIORITY
-    int "Maximum scheduler priority"
-    range 1 32
-    default 8
-    help
-        Maximum number of scheduler priority levels in the ready bitmap.
 
 endmenu
 
@@ -162,14 +115,6 @@ config NXT_MUTEX_TIMEOUT
     help
         Enable timeout support when acquiring a mutex.
 
-config NXT_MUTEX_PRIORITY_INHERITANCE
-    bool "Enable mutex priority inheritance (not implemented)"
-    depends on NXT_MUTEX_ENABLE && n
-    default n
-    help
-        Reserved configuration. Priority inheritance is not implemented and
-        cannot be enabled in the current release.
-
 config NXT_EVENT_FLAGS_ENABLE
     bool "Enable event flags"
     default y
@@ -197,14 +142,6 @@ config NXT_TIMER_ENABLE
     help
         Enable the NxtCore software timer subsystem.
 
-config NXT_MAX_TIMERS
-    int "Maximum number of software timers"
-    depends on NXT_TIMER_ENABLE
-    range 1 256
-    default 8
-    help
-        Maximum number of software timers supported by the kernel.
-
 endmenu
 
 
@@ -212,7 +149,7 @@ endmenu
 # Inter-Process Communication
 # ============================================================================
 
-menu "Inter-Process Communication"
+menu "Queues, mailboxes and streams"
 
 config NXT_MAILBOX_ENABLE
     bool "Enable mailbox"
@@ -239,7 +176,7 @@ endmenu
 # Memory Management
 # ============================================================================
 
-menu "Memory Management"
+menu "Fixed block memory"
 
 config NXT_MEMPOOL_ENABLE
     bool "Enable memory pools"
@@ -251,65 +188,10 @@ endmenu
 
 
 # ============================================================================
-# System Calls
-# ============================================================================
-
-menu "System Calls"
-
-config NXT_SYSCALL_ENABLE
-    bool "Enable system calls"
-    default y
-    help
-        Enable the NxtCore system call subsystem.
-
-config NXT_SYSCALL_VALIDATE
-    bool "Enable syscall validation"
-    depends on NXT_SYSCALL_ENABLE
-    default y
-    help
-        Enable validation of system call arguments and requests.
-
-endmenu
-
-
-# ============================================================================
-# Diagnostics
-# ============================================================================
-
-menu "Diagnostics"
-
-config NXT_STACK_OVERFLOW_CHECK
-    bool "Enable stack overflow detection"
-    default y
-    help
-        Enable runtime stack overflow detection.
-
-config NXT_STACK_WATERMARK
-    bool "Enable stack watermark"
-    default y
-    help
-        Enable stack watermark tracking for task stacks.
-
-config NXT_STACK_CANARY
-    bool "Enable stack canary"
-    default y
-    help
-        Enable stack canary protection for task stacks.
-
-config NXT_CPU_STATS_ENABLE
-    bool "Enable CPU statistics"
-    default y
-    help
-        Enable CPU usage and scheduler statistics.
-
-endmenu
-
-
-# ============================================================================
 # NxtCore Modules
 # ============================================================================
 
-menu "NxtCore Modules"
+menu "Transport, trace and test modules"
 
 
 # ----------------------------------------------------------------------------
@@ -363,16 +245,5 @@ source "$srctree/modules/nxtTest/kconfig"
 
 endif
 
-
-
-endmenu
-
-
-menu "Port Layer"
-# ----------------------------------------------------------------------------
-# Port Layer
-# ----------------------------------------------------------------------------
-
-source "$srctree/port/kconfig"
 
 endmenu

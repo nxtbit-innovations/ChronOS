@@ -55,6 +55,7 @@
 
 /* Scheduler context-switch commit. */
 .extern nxt_scheduler_pendsv_commit
+.extern nxt_port_check_context_save
 
 
 /* ============================================================================
@@ -86,6 +87,14 @@
 
     /* Obtain the outgoing task's PSP. */
     mrs     r0, psp
+
+    /* Check stack bounds on MSP before writing the software context. */
+    push    {r0, r2, r3, lr}
+    mov     r1, r0
+    mov     r0, r2
+    mov     r2, lr
+    bl      nxt_port_check_context_save
+    pop     {r0, r2, r3, lr}
 
 #if NXT_PORT_FPU_CONTEXT_SUPPORT
 

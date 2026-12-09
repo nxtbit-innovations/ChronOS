@@ -50,7 +50,7 @@ config NXT_CHANNEL_RTT
 # ----------------------------------------------------------------------------
 
 config NXT_CHANNEL_UART
-    bool "Enable UART backend"
+    bool
     default n
     help
         Enable the UART backend for NxtChannel.
@@ -79,17 +79,6 @@ endmenu
 # Channel Configuration
 # ============================================================================
 
-menu "Channel Configuration"
-
-config NXT_CHANNEL_MAX_CHANNELS
-    int "Maximum number of channels"
-    range 1 32
-    default 4
-    help
-        Maximum number of channels that can be registered
-        with NxtChannel.
-
-endmenu
 
 
 # ============================================================================

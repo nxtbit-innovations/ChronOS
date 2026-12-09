@@ -271,6 +271,12 @@ function(nxt_configure_kconfig)
         endif()
     endif()
 
+    file(GLOB_RECURSE NXT_KCONFIG_INPUTS CONFIGURE_DEPENDS
+        "${NXT_KCONFIG_SOURCE_DIR}/kconfig")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+        ${NXT_KCONFIG_INPUTS} "${NXT_KCONFIG_CONFIG}"
+        "${NXT_KCONFIG_SOURCE_DIR}/tools/kconfig/generate_config.py")
+
     # ========================================================================
     # Generate Configuration Header
     # ========================================================================
@@ -287,8 +293,10 @@ function(nxt_configure_kconfig)
             env
             "srctree=${NXT_KCONFIG_SOURCE_DIR}"
             "${Python3_EXECUTABLE}"
-            -c
-            "import kconfiglib; kconf=kconfiglib.Kconfig('${NXT_KCONFIG_ROOT}'); kconf.load_config('${NXT_KCONFIG_CONFIG}'); kconf.write_autoconf('${NXT_KCONFIG_HEADER}')"
+            "${NXT_KCONFIG_SOURCE_DIR}/tools/kconfig/generate_config.py"
+            "${NXT_KCONFIG_ROOT}"
+            "${NXT_KCONFIG_CONFIG}"
+            "${NXT_KCONFIG_HEADER}"
 
         WORKING_DIRECTORY
             "${NXT_KCONFIG_SOURCE_DIR}"

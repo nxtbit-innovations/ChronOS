@@ -23,7 +23,6 @@
 #       +-- NXT_TRACE_TIMESTAMP_DWT
 #       +-- NXT_TRACE_COMMANDS
 #       +-- NXT_TRACE_EVENT_BUFFER_SIZE
-#       +-- NXT_TRACE_RESPONSE_BUFFER_SIZE
 #
 # ============================================================================
 
@@ -73,28 +72,9 @@ config NXT_TRACE_EVENT_BUFFER_SIZE
       of trace events before they can be transported.
 
 
-config NXT_TRACE_RESPONSE_BUFFER_SIZE
-    int "Trace response buffer size"
-    range 64 65536
-    default 2048
-    depends on NXT_TRACE_ENABLE
-    help
-      Size of the trace command response buffer in bytes.
-
-
 # ============================================================================
 # Trace Runtime Configuration
 # ============================================================================
-
-config NXT_TRACE_MAX_EVENTS
-    int "Maximum number of trace events"
-    range 1 1024
-    default 64
-    depends on NXT_TRACE_ENABLE
-    help
-      Maximum number of trace events that can be registered or
-      managed by the NxtTrace subsystem.
-
 
 # ============================================================================
 # Trace Diagnostics

@@ -658,6 +658,43 @@ static void test_api(void)
     CHECK(isr_queue_storage == value);
     CHECK(nxt_queue_send(&queue, &value, NXT_NO_WAIT) == NXT_KERNEL_QUEUE_FULL);
     CHECK(nxt_queue_receive(&queue, &value, NXT_NO_WAIT) == NXT_KERNEL_INVALID_CONTEXT);
+
+    /* Exercise the public ISR admission limits at both boundaries. */
+    static nxt_event_flags_t bounded_event;
+    static nxt_tcb_t waiters[NXT_EVENT_FLAGS_ISR_MAX_WAITERS + 1U];
+    active_exception = 0U;
+    CHECK(__nxt_internal_event_flags_init(&bounded_event) == NXT_KERNEL_OK);
+    for (uint32_t i = 0; i < NXT_EVENT_FLAGS_ISR_MAX_WAITERS + 1U; ++i) {
+        current = &waiters[i];
+        current->state = NXT_TASK_RUNNING;
+        CHECK(__nxt_internal_event_flags_wait(&bounded_event, 1U,
+            NXT_EVENT_WAIT_ANY | NXT_EVENT_AUTO_CLEAR,
+            NXT_WAIT_FOREVER) == NXT_KERNEL_SYSBLOCK);
+    }
+    current = &interrupted;
+    active_exception = 16U;
+    CHECK(nxt_event_flags_set(&bounded_event, 1U) == NXT_KERNEL_UNSUPPORTED_OP);
+    CHECK(bounded_event.flags == 0U);
+    CHECK(bounded_event.wait_list.size == NXT_EVENT_FLAGS_ISR_MAX_WAITERS + 1U);
+    active_exception = 0U;
+    CHECK(__nxt_internal_event_flags_set(&bounded_event, 1U) == NXT_KERNEL_OK);
+    active_exception = 16U;
+    CHECK(nxt_event_flags_set(&bounded_event, 1U) == NXT_KERNEL_OK);
+    CHECK(bounded_event.wait_list.size == NXT_EVENT_FLAGS_ISR_MAX_WAITERS - 1U);
+
+    static nxt_queue_t bounded_queue;
+    static nxt_queue_t oversized_queue;
+    static uint8_t bounded_storage[NXT_QUEUE_ISR_MAX_ITEM_BYTES];
+    static uint8_t oversized_storage[NXT_QUEUE_ISR_MAX_ITEM_BYTES + 1U];
+    static uint8_t payload[NXT_QUEUE_ISR_MAX_ITEM_BYTES + 1U];
+    CHECK(__nxt_internal_queue_create(&bounded_queue, bounded_storage,
+        sizeof(bounded_storage), 1U) == NXT_KERNEL_OK);
+    CHECK(__nxt_internal_queue_create(&oversized_queue, oversized_storage,
+        sizeof(oversized_storage), 1U) == NXT_KERNEL_OK);
+    CHECK(nxt_queue_send(&bounded_queue, payload, NXT_NO_WAIT) == NXT_KERNEL_OK);
+    CHECK(nxt_queue_send(&oversized_queue, payload, NXT_NO_WAIT) ==
+        NXT_KERNEL_UNSUPPORTED_OP);
+    CHECK(oversized_queue.used == 0U);
     active_exception = 15U;
     CHECK(nxt_semaphore_give(&semaphore) == NXT_KERNEL_INVALID_CONTEXT);
     active_exception = 0U;

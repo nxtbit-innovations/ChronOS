@@ -2,20 +2,8 @@
 # NxtCore-SRT Processor Port Configuration
 # ============================================================================
 
-menu "Processor Port Configuration"
-
-choice NXT_PORT_ARCH
-    prompt "Processor architecture"
-    default NXT_PORT_ARCH_ARM_CORTEX_M4
-
-    config NXT_PORT_ARCH_ARM_CORTEX_M4
-        bool "ARM Cortex-M4"
-
-    config NXT_PORT_ARCH_RISCV
-        bool "RISC-V"
-
-endchoice
+config NXT_PORT_ARCH_ARM_CORTEX_M4
+    bool
+    default y
 
 source "$srctree/port/arch/kconfig"
-
-endmenu

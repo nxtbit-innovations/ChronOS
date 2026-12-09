@@ -150,7 +150,7 @@ void nxt_kernel_start(void)
 {
     /* Check current kernel state */
     if (g_nxt_kernel_state != NXT_KERNEL_INITIALIZED){
-        NXT_KERNEL_PANIC(NXT_PANIC_OS_INIT, "");
+        NXT_KERNEL_PANIC(NXT_PANIC_OS_INIT, "Kernel start requires initialized state");
     }
 
     /* Update kernel state */

@@ -24,6 +24,8 @@
 #include "nxt_port.h"
 #include "nxt_port_arch.h"
 #include "nxt_config.h"
+#include "nxt_tcb.h"
+#include "nxt_panic.h"
 
 #include "stm32f401xe.h"
 #include "core_cm4.h"
@@ -31,6 +33,44 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+
+/**
+ * @brief Check PSP bounds before PendSV saves software context.
+ *
+ * @param[in] task Outgoing task whose stack contains the hardware frame.
+ * @param[in] psp Address of the stacked hardware frame.
+ * @param[in] exc_return Exception return token describing the frame.
+ *
+ * @return Returns when the frame and software save fit in task storage.
+ *
+ * @note Runs on MSP before the first software write to the task stack.
+ */
+void nxt_port_check_context_save(
+    const nxt_tcb_t *task,
+    uintptr_t psp,
+    uint32_t exc_return
+)
+{
+    uintptr_t base   = (uintptr_t)task->stack_base;
+    bool basic_frame = (exc_return & (1U << 4)) != 0U;
+    
+    uint32_t hardware_words = NXT_PORT_HW_FRAME_WORDS + (basic_frame ? 0U : 18U);
+    uint32_t software_words = NXT_PORT_SW_FRAME_WORDS + 1U +
+        (basic_frame ? 0U : 16U);
+
+    if (base != 0U && (psp % sizeof(uint32_t)) == 0U &&
+        task->stack_size <= (UINTPTR_MAX - base) / sizeof(uint32_t)) {
+        uintptr_t end = base + task->stack_size * sizeof(uint32_t);
+        if (psp >= base && psp <= end &&
+            psp - base >= (software_words + 1U) * sizeof(uint32_t) &&
+            end - psp >= hardware_words * sizeof(uint32_t)) {
+            return;
+        }
+    }
+
+    NXT_KERNEL_PANIC(NXT_PANIC_STACK_OVERFLOW,
+        "PendSV software context does not fit task stack");
+}
 
 /* ============================================================================
  * Configuration

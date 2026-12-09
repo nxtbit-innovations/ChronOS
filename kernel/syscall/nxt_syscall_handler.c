@@ -86,12 +86,14 @@ static nxt_kernel_status_t nxt_syscall_dispatch(
  * @note The memory map check verifies the range, not MSP ownership.
  */
 NXT_SECTION_KERNEL
-nxt_kernel_status_t nxt_kernel_dispatch_isr(nxt_syscall_req_t *req)
+nxt_kernel_status_t nxt_kernel_dispatch_isr(
+    nxt_syscall_req_t *req
+)
 {
     if (!nxt_port_is_kernel_callable_isr()) {
         return NXT_KERNEL_INVALID_CONTEXT;
     }
-    
+
     if (req == NULL) {
         return NXT_KERNEL_NULL_PTR;
     }
@@ -125,7 +127,8 @@ nxt_kernel_status_t nxt_kernel_dispatch_isr(nxt_syscall_req_t *req)
 NXT_SECTION_SYSCALL
 void nxt_svc_handler_c(uint32_t *stack_frame, uint32_t exec_return)
 {
-    if (!nxt_syscall_stack_contains(
+    if ((exec_return & (1U << 3)) == 0U ||
+        !nxt_syscall_stack_contains(
             stack_frame,
             8U * sizeof(*stack_frame))) {
         return;
@@ -141,26 +144,34 @@ void nxt_svc_handler_c(uint32_t *stack_frame, uint32_t exec_return)
     }
 
     /* In Thumb encoding, the SVC immediate is the byte two bytes before PC. */
-    uint8_t svc_number = ((uint8_t *)ret_pc)[-2];
+    uintptr_t instruction_address = (uintptr_t)ret_pc - sizeof(uint16_t);
+    if ((instruction_address & 1U) != 0U) {
+        NXT_KERNEL_PANIC(NXT_PANIC_INVALID_SVC, "Misaligned SVC instruction");
+    }
+    uint16_t instruction = *(const uint16_t *)instruction_address;
+    if ((instruction & 0xFF00U) != 0xDF00U) {
+        NXT_KERNEL_PANIC(NXT_PANIC_INVALID_SVC, "Invalid Thumb SVC instruction");
+    }
+    uint8_t svc_number = (uint8_t)instruction;
 
     switch (svc_number)
     {
         case NXT_SVC_START_BOOTSTRAP:
-            if(nxt_kernel_get_state() == NXT_KERNEL_RUNNING){
-                while(1){
-                   /* Kernel panic: double bootstrap */
-                }
+            if (nxt_kernel_get_state() != NXT_KERNEL_STARTED ||
+                (exec_return & (1U << 2)) != 0U) {
+                NXT_KERNEL_PANIC(NXT_PANIC_INVALID_STATE,
+                    "Bootstrap requires STARTED state and Thread MSP");
             }
-            nxt_kernel_set_running();
 
             /* Select a current task before the port restores its context. */
             nxt_scheduler_start();
 
-            if (nxt_scheduler_get_current() == NULL){
-                  while(1){
-                   /* Kernel panic: no current task seected */
-                }
+            if (nxt_scheduler_get_current() == NULL) {
+                NXT_KERNEL_PANIC(NXT_PANIC_SCHEDULER_ERROR,
+                    "Bootstrap found no runnable task");
             }
+            
+            nxt_kernel_set_running();
             nxt_port_start_first_task();
             break;
 
