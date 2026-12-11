@@ -1,5 +1,5 @@
 /**
- * @file    main.c
+ * @file    sched_test_priority_chain_main.c
  * @brief   Scheduler Test 06 - Multi-Level Priority Chain
  */
 

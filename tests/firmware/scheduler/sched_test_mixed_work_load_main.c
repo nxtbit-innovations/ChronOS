@@ -1,5 +1,5 @@
 /**
- * @file    main.c
+ * @file    sched_test_mixed_work_load_main.c
  * @brief   Scheduler Test 10 - Mixed Workload
  *
  * Simulates a small embedded application:

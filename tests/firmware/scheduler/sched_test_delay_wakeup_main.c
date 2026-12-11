@@ -1,5 +1,5 @@
 /**
- * @file    main.c
+ * @file    sched_test_delay_wakeup_main.c
  * @brief   Scheduler Test 05 - Repeated Delay/Wakeup
  */
 

@@ -36,7 +36,7 @@ NxtCore-SRT
 The root configuration file is:
 
 ```text
-Kconfig
+kconfig
 ```
 
 The root file includes configuration definitions from kernel and module components.
@@ -55,7 +55,7 @@ modules/
 Kconfig source paths use the source-tree variable:
 
 ```kconfig
-source "$srctree/modules/nxtChannel/Kconfig"
+source "$srctree/modules/nxtChannel/kconfig"
 ```
 
 The source-tree variable must point to the NxtCore source root.
@@ -100,12 +100,10 @@ NxtCore configuration can include options related to:
 * Timers
 * Memory
 * System calls
-* Statistics
 * Trace
 * Channels
 * Testing
-* Architecture
-* Platform support
+* Timing probes and benchmarks
 
 ## 7. Configuration Principles
 
@@ -163,7 +161,7 @@ This helps keep module-specific configuration separate from unrelated kernel fun
 NxtDoc reads both:
 
 ```text
-Kconfig
+kconfig
 ```
 
 and:
@@ -189,7 +187,7 @@ This makes the generated documentation reflect the configuration used during the
 When changing configuration, verify:
 
 ```text
-Kconfig
+kconfig
     |
     +--> .config
     |
@@ -215,3 +213,15 @@ Prefer a configuration option when:
 * The feature materially changes kernel behavior.
 
 Keep runtime behavior separate from build-time configuration whenever practical.
+
+
+## Test-Proj feature profiles
+
+`ReleaseSoak` enables the core components and RTT tracing used by the soak firmware.
+`Minimal` selects fixed priority and disables optional components for the idle image.
+Both build with the Test-Proj firmware platform. Other applications can pass a
+profile in `nxtCore/config/profiles/` through `NXT_KCONFIG_DEFCONFIG`.
+
+The seed applies when the build directory has no saved Kconfig configuration.
+Subsequent menuconfig changes are stored in `<build>/nxtCore/kconfig/.config`.
+Use a fresh build directory when qualifying a profile.

@@ -1,5 +1,5 @@
 /**
- * @file    main.c
+ * @file    sched_test_idle_main.c
  * @brief   Scheduler Test 04 - Idle Task Selection
  *
  * Coverage:

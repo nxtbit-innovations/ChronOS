@@ -716,7 +716,7 @@ nxt_api_status_t nxt_mailbox_get_state(
     );
 }
 
-/* Returns read-only access to the mailbox statistics. */
+/* Copies the mailbox statistics to the caller-provided destination. */
 NXT_SECTION_USER_API
 nxt_api_status_t nxt_mailbox_get_stats(
     const nxt_mailbox_t *mailbox,

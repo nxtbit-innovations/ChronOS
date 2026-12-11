@@ -1,5 +1,5 @@
 /**
- * @file    main.c
+ * @file    sched_test_basic_priority_main.c
  * @brief   Scheduler Test 01 - Basic Priority Scheduling
  *
  * Coverage:

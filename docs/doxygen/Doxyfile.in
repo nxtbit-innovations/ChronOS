@@ -15,17 +15,19 @@ CREATE_SUBDIRS         = NO
 
 GENERATE_HTML          = YES
 
-HTML_HEADER            = "@CMAKE_CURRENT_SOURCE_DIR@/docs/theme/header.html"
+HTML_HEADER            = "@CMAKE_CURRENT_SOURCE_DIR@/docs/doxygen/theme/header.html"
 
-HTML_FOOTER            = "@CMAKE_CURRENT_SOURCE_DIR@/docs/theme/footer.html"
+HTML_FOOTER            = "@CMAKE_CURRENT_SOURCE_DIR@/docs/doxygen/theme/footer.html"
 
-HTML_EXTRA_STYLESHEET  = "@CMAKE_CURRENT_SOURCE_DIR@/docs/theme/nxtcore-docs.css"
+HTML_EXTRA_STYLESHEET  = "@CMAKE_CURRENT_SOURCE_DIR@/docs/doxygen/theme/nxtcore-docs.css"
 
 HTML_EXTRA_FILES       = \
-    "@CMAKE_CURRENT_SOURCE_DIR@/docs/theme/nxtcore-docs.js" \
-    "@CMAKE_CURRENT_SOURCE_DIR@/docs/theme/nxtbit-logo.png"
+    "@CMAKE_CURRENT_SOURCE_DIR@/docs/doxygen/theme/nxtcore-docs.js" \
+    "@CMAKE_CURRENT_SOURCE_DIR@/docs/doxygen/theme/nxtbit-logo.png" \
+    "@CMAKE_CURRENT_SOURCE_DIR@/docs/reference/nxtcore-implementation-reference.html" \
+    "@CMAKE_CURRENT_SOURCE_DIR@/docs/architecture/isr-walkthrough.html"
 
-PROJECT_LOGO           = "@CMAKE_CURRENT_SOURCE_DIR@/docs/theme/nxtcore-logo.svg"
+PROJECT_LOGO           = "@CMAKE_CURRENT_SOURCE_DIR@/docs/doxygen/theme/nxtcore-logo.svg"
 
 HTML_COLORSTYLE        = LIGHT
 
@@ -48,11 +50,11 @@ INPUT = \
     "@CMAKE_CURRENT_SOURCE_DIR@/modules" \
     "@CMAKE_CURRENT_SOURCE_DIR@/port" \
     "@CMAKE_CURRENT_SOURCE_DIR@/docs/index.md" \
-    "@CMAKE_CURRENT_SOURCE_DIR@/docs/getting_started.md" \
-    "@CMAKE_CURRENT_SOURCE_DIR@/docs/overview.md" \
-    "@CMAKE_CURRENT_SOURCE_DIR@/docs/architecture.md" \
-    "@CMAKE_CURRENT_SOURCE_DIR@/docs/configuration.md" \
-    "@CMAKE_CURRENT_SOURCE_DIR@/docs/testing.md"
+    "@CMAKE_CURRENT_SOURCE_DIR@/docs/guides/getting-started.md" \
+    "@CMAKE_CURRENT_SOURCE_DIR@/docs/architecture/kernel.md" \
+    "@CMAKE_CURRENT_SOURCE_DIR@/docs/architecture/context-switch.md" \
+    "@CMAKE_CURRENT_SOURCE_DIR@/docs/guides/configuration.md" \
+    "@CMAKE_CURRENT_SOURCE_DIR@/docs/guides/testing.md"
 
 RECURSIVE              = YES
 
@@ -103,6 +105,8 @@ PREDEFINED             = "__attribute__(x)="
 # ============================================================================
 # Documentation
 # ============================================================================
+
+USE_MDFILE_AS_MAINPAGE = "@CMAKE_CURRENT_SOURCE_DIR@/docs/index.md"
 
 GENERATE_TREEVIEW      = YES
 

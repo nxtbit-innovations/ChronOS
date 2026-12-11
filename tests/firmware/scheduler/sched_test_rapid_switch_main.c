@@ -1,5 +1,5 @@
 /**
- * @file    main.c
+ * @file    sched_test_rapid_switch_main.c
  * @brief   Scheduler Test 08 - Rapid Wake/Sleep
  *
  * Coverage:

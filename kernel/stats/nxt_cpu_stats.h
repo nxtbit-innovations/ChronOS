@@ -61,7 +61,7 @@ typedef struct nxt_system_cpu_stats_t
 
     uint32_t context_switches; /**< Number of task switch-in notifications. */
 
-    /* CPU usage percentage (0â€“1000 = 0.0%â€“100.0%) */
+    /* CPU usage in tenths of a percent (0 to 1000). */
     uint32_t cpu_usage_permille; /**< Derived active fraction: 0 through 1000. */
 
 } nxt_system_cpu_stats_t;

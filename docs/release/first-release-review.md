@@ -2,6 +2,15 @@
 
 Review date: 2026-12-07. Scope: first-party API, kernel and port documentation scan, targeted source reassessment, and existing correctness evidence. This is not an independent exhaustive proof of every path. Vendor code and hardware execution were not audited in this pass.
 
+## Pre-release documentation pass, 2026-12-11
+
+- Scanned the tracked NxtCore text files for file-banner identity and formatting. Corrected the scheduler firmware test banners and reviewed the public API and syscall declarations for Doxygen contract structure.
+- Updated the public ISR overview, binary semaphore contract, mailbox validation and snapshot comments, and missing public return descriptions. The revision reorganizes current guides, design references, release records and historical drafts.
+- Replaced the historical PendSV example with the current save, commit and restore flow. The old example omitted the stack-bound check and saved EXC_RETURN.
+- The repository has no tracked project license or notice file. Confirm redistribution terms and package third-party notices before publishing.
+- Verification passed for 9 host tests, both ReleaseSoak and Minimal firmware builds, and warning-free Doxygen and NxtDoc generation. Source and generated documentation links were checked.
+- R07 remains open for a function-by-function semantic audit of private contracts beyond the targeted review. Hardware validation, timing bounds and final soak qualification remain open.
+
 ## Assessment
 
 NxtCore-SRT is a promising early RTOS with useful hardware evidence, but commercial release readiness is not yet demonstrated. The 24-hour PASS supports the tested configuration and workload. It does not establish worst-case timing, arbitrary interleavings, isolation, or all lifecycle boundaries. Freeze features and close the release gates below before calling the first version stable.
@@ -26,7 +35,7 @@ NxtCore-SRT is a promising early RTOS with useful hardware evidence, but commerc
 - Queue, mailbox, stream and pool operations do not implement blocking waits. Publish the exact support matrix and error behavior. Mailbox/stream static lifetime is an explicit limitation.
 - Host transport mocks do not prove SVC validation, exception stacking, PendSV behavior or actual interrupt interleavings. Hardware testing is a release gate.
 
-## Comment consistency findings
+## Historical comment consistency findings, 2026-12-07
 
 The syscall header now documents all 76 functions with brief, parameter directions and returns. The wider tree still mixes Doxygen retval-only blocks, short implementation comments, and full function contracts. Retval-only descriptions are useful but do not satisfy the requested explicit return convention. Do not mechanically invent contracts from parameter names.
 
@@ -77,6 +86,30 @@ This pass corrected a stale stream validation warning and missing range-validati
 
 Recommended order: R07/R08 contract cleanup, R02-R04 correctness hardware cases, R05/R06 bounds, then R01 final soak and R09/R10 packaging. Keep unchecked gates open until evidence is attached. Certification and security isolation are separate future objectives, not claims supported by this review.
 
+
+## Proposed first pre-release timeline
+
+**Target pre-release: Wednesday, 23 December 2026.** Dates use Sri Lanka time. This plan
+assumes one STM32F401RE bench, regular access to the Saleae analyzer, and a
+feature freeze starting 11 December. Scope decisions, bug fixes, regression
+coverage, and documentation can proceed during the freeze.
+
+| Dates | Milestone | Exit evidence |
+| --- | --- | --- |
+| 11-15 December | Baseline the API, ABI, and supported configuration. Close documentation and warning findings that affect evaluation. Prepare notices and artifacts in parallel. R07-R10 | Scope, known limitations, documented ISR and callback rules, and a review of correctness-relevant warnings. |
+| 16-18 December | Run targeted hardware regressions and timing measurements. Resolve findings that block evaluation, then freeze the pre-release build. R02-R06, R09 | Passing targeted tests, timing and boundary evidence for the published scope, and archived firmware and configuration. |
+| 21-22 December | Run the full hardware regression suite, then complete the uninterrupted 24-hour soak on the same frozen build. R01 | Passing hardware suite and completed soak report tied to the exact source revision, firmware, and trace. |
+| 23 December | Make the go/no-go decision, then publish the verified pre-release for evaluation if the gates pass. | Passing qualification evidence, versioned artifacts, pre-release notes, known limitations, and distribution notices. |
+| 24 December | Reserve a day for packaging or publication delays and review of test evidence. | Publish only after the go/no-go review passes. |
+
+Treat the previously reported soak as baseline evidence. The pre-release build
+needs its own recorded pass. If a gate remains open after the buffer, move the
+pre-release date. A firmware fix after the freeze requires a new build,
+a rerun of the affected checks, and a fresh full hardware regression and
+24-hour soak before the pre-release decision.
+
+The first stable release has a separate decision after pre-release feedback,
+closure of remaining release gates, and qualification of the final revision.
 
 ## ISR semaphore signalling
 

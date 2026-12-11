@@ -1,5 +1,5 @@
 /**
- * @file    main.c
+ * @file    sched_test_main.c
  * @brief   NxtCore scheduler firmware test
  *
  * Test coverage:

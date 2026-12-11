@@ -1,5 +1,5 @@
 /**
- * @file    main.c
+ * @file    sched_test_long_stress_main.c
  * @brief   Scheduler Test 09 - Long Running Stress
  *
  * Run this for several minutes.

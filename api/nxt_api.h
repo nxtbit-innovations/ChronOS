@@ -10,8 +10,10 @@
  * IPC and memory-pool services. Public declarations are grouped here by
  * component, with matching wrapper implementations in nxt_api.c. Component
  * headers provide the control-block types and private kernel declarations.
- * Public services require Thread mode with interrupts enabled. Kernel and ISR
- * code must use private backends under the documented serialization contract.
+ * Task calls use Thread mode with interrupts enabled. Once the kernel is
+ * running, trusted peripheral ISRs may read ticks, give or immediately take
+ * a semaphore, set event flags, or send to a queue with NXT_NO_WAIT. See
+ * each service for its ISR limits.
  *
  * Objects and task stacks supplied through this API use caller-owned storage.
  * That storage must remain valid for the complete lifetime of the associated
@@ -100,8 +102,10 @@ typedef nxt_syscall_status_t nxt_api_status_t;
  * scheduling begins.
  *
  * @pre The kernel must be stopped.
+ * @return Initialization status.
  * @retval NXT_KERNEL_OK Initialization completed.
  * @retval NXT_KERNEL_INVALID_CONTEXT Initialization was already performed.
+ * @retval NXT_KERNEL_ERR The kernel failed to reach the initialized state.
  *
  * @note Call this function once before creating tasks or starting the kernel.
  *       Repeated initialization returns NXT_KERNEL_INVALID_CONTEXT.
@@ -119,7 +123,9 @@ nxt_api_status_t nxt_os_init(void);
  * @pre nxt_os_init() must have completed and at least the idle task must be
  *      available to the scheduler.
  *
- * @retval NXT_KERNEL_INVALID_CONTEXT The kernel has not completed initialization.
+ * @return Error status if the scheduler cannot start.
+ * @retval NXT_KERNEL_INVALID_CONTEXT The kernel is outside the initialized state.
+ * @retval NXT_KERNEL_ERR The kernel start routine returned.
  * @warning This function does not return after a successful bootstrap.
  */
 nxt_api_status_t nxt_os_start(void);
@@ -804,7 +810,17 @@ nxt_api_status_t nxt_semaphore_destroy(
 );
 
 
-/** @brief Initialize the existing binary semaphore specialization. */
+/**
+ * @brief Create a semaphore with a maximum count of one.
+ *
+ * @param[out] sem Caller-owned semaphore storage.
+ * @param[in] initial_state True to start with one token, false to start empty.
+ * @param[in] privilege Required object privilege.
+ * @param[in] permission Object permission mask.
+ * @param[in] flags Object flags.
+ *
+ * @return Semaphore creation status.
+ */
 nxt_api_status_t nxt_binary_semaphore_create(
     nxt_semaphore_t *sem,
     bool initial_state,
@@ -1108,11 +1124,11 @@ nxt_api_status_t nxt_mailbox_receive(
  *
  * @param[in] mailbox Mailbox to inspect.
  * @param[out] message Destination buffer with at least mailbox->size bytes.
+ * @return Mailbox read status.
  * @retval NXT_KERNEL_OK Message copied; mailbox remains FULL.
  * @retval NXT_KERNEL_NULL_PTR @p mailbox or @p message is NULL.
  * @retval NXT_KERNEL_TIMEOUT Mailbox is empty.
- * @warning This function does not validate the object header.
- *
+ * @note The dispatcher validates the mailbox and destination range.
  */
 nxt_api_status_t nxt_mailbox_peek(
     nxt_mailbox_t *mailbox,
@@ -1123,9 +1139,10 @@ nxt_api_status_t nxt_mailbox_peek(
 /**
  * @brief Marks a mailbox empty and zeroes its backing storage.
  * @param[in,out] mailbox Mailbox to clear.
+ * @return Mailbox clear status.
  * @retval NXT_KERNEL_OK State cleared and mailbox->size bytes zeroed.
  * @retval NXT_KERNEL_NULL_PTR @p mailbox is NULL.
- * @warning This function does not validate the object header or buffer pointer.
+ * @pre The backing storage supplied at creation must remain writable.
  */
 nxt_api_status_t nxt_mailbox_clear(
     nxt_mailbox_t *mailbox
@@ -1173,7 +1190,8 @@ nxt_api_status_t nxt_mailbox_get_stats(
  * @param[in]  storage      Caller-provided writable byte storage.
  * @param[in]  storage_size Nonzero storage capacity in bytes.
  *
- * @retval NXT_KERNEL_OK Stream was initialized empty with trace metadata.
+ * @return Stream creation status.
+ * @retval NXT_KERNEL_OK Stream was initialized empty.
  * @retval NXT_KERNEL_INVALID_PARAM A pointer is NULL or size is zero.
  *
  * @note Registers object metadata; backing storage bytes are not erased.
@@ -1193,6 +1211,7 @@ nxt_api_status_t nxt_stream_buffer_create(
  *
  * @param[in,out] stream Stream buffer to reset.
  *
+ * @return Stream reset status.
  * @retval NXT_KERNEL_OK Indices and count were reset to zero.
  * @retval NXT_KERNEL_INVALID_PARAM Basic pointer/capacity validation failed.
  * @note Backing storage bytes and object metadata are not modified.
@@ -1358,6 +1377,7 @@ nxt_api_status_t nxt_mempool_create(
  *
  * @retval NXT_KERNEL_NULL_PTR @p pool is NULL.
  * @return Status returned by nxt_object_destroy().
+ * @return Pool reset status.
  * @retval NXT_KERNEL_BUSY Blocks remain allocated; the pool is unchanged.
  */
 nxt_api_status_t nxt_mempool_destroy(
@@ -1371,6 +1391,8 @@ nxt_api_status_t nxt_mempool_destroy(
  * @param[out] block Destination for the allocated block pointer.
  * @param[in] timeout Must be NXT_NO_WAIT; blocking is unsupported.
  * @retval NXT_KERNEL_NULL_PTR @p pool or @p block is NULL.
+ * @return Allocation status.
+ * @retval NXT_KERNEL_OK A block was allocated and written to @p block.
  * @retval NXT_KERNEL_MEM_FAIL No free block exists; failure count incremented.
  * @note Public dispatch validates object identity, ownership and output extent.
  */
@@ -1386,6 +1408,7 @@ nxt_api_status_t nxt_mempool_alloc(
  * @param[in,out] pool Pool to receive the block.
  * @param[in,out] block Exact block-start address returned by this pool.
  *
+ * @return Block release status.
  * @retval NXT_KERNEL_OK Block pushed onto the free-list head.
  * @retval NXT_KERNEL_NULL_PTR @p pool or @p block is NULL.
  * @retval NXT_KERNEL_INVALID_PARAM Address is outside the pool or not aligned
@@ -1406,6 +1429,7 @@ nxt_api_status_t nxt_mempool_free(
  * @param[in,out] pool Pool to reset.
  *
  * @retval NXT_KERNEL_NULL_PTR @p pool is NULL.
+ * @return Pool reset status.
  * @retval NXT_KERNEL_BUSY Blocks remain allocated; the pool is unchanged.
  * @retval NXT_KERNEL_OK Free list and counters were reset in place.
  */
@@ -1419,6 +1443,7 @@ nxt_api_status_t nxt_mempool_reset(
  * @param[in] pool Pool to query.
  * @param[out] stats Destination for a statistics snapshot.
  *
+ * @return Statistics query status.
  * @retval NXT_KERNEL_OK Statistics copied.
  * @retval NXT_KERNEL_NULL_PTR Either pointer is NULL.
  * @note Public dispatch validates identity and copies a serialized snapshot.

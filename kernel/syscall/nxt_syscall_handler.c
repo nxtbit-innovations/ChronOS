@@ -186,11 +186,6 @@ void nxt_svc_handler_c(uint32_t *stack_frame, uint32_t exec_return)
             }
 
             (void)nxt_syscall_dispatch(req, false, exec_return);
-
-            // if (((nxt_syscall_req_t *)stack_frame[0])->ret == NXT_KERNEL_SYSBLOCK) {
-            //     /* Request a PendSV-based context switch after the SVC returns */
-            //     nxt_scheduler_schedule();
-            // }
             break;
         }
 

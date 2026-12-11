@@ -1,5 +1,5 @@
 /**
- * @file    main.c
+ * @file    sched_test_equal_priority_main.c
  * @brief   Scheduler Test 02 - Equal Priority Round Robin
  *
  * Coverage:

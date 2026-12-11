@@ -1,5 +1,5 @@
 /**
- * @file    main.c
+ * @file    sched_test_preemption_main.c
  * @brief   Scheduler Test 03 - Priority Preemption
  *
  * Coverage:

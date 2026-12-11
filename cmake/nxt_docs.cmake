@@ -65,7 +65,7 @@ set(
 
 set(
     NXT_DOCS_DOXYFILE_TEMPLATE
-    "${NXT_DOCS_SOURCE_DIR}/Doxyfile.in"
+    "${NXT_DOCS_SOURCE_DIR}/doxygen/Doxyfile.in"
 )
 
 set(

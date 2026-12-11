@@ -52,7 +52,7 @@ extern "C" {
  *
  * This file defines the SYSTEM CALL INTERFACE between:
  *
- *   USER SPACE  ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢  KERNEL SPACE
+ *   USER SPACE -> KERNEL SPACE
  *
  * It provides:
  * - SVC identifiers (hardware entry points)
@@ -373,7 +373,7 @@ typedef enum
  * SYSCALL REQUEST ABI STRUCTURE
  * =========================================================
  *
- * This structure is passed from USER ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ KERNEL via SVC.
+ * Task callers pass this request to the kernel through SVC.
  *
  * IMPORTANT:
  * - Must remain ABI stable (DO NOT change layout lightly)
@@ -451,7 +451,7 @@ typedef struct
 /**
  * @brief Invoke the test service.
  *
- * Used to validate syscall mechanism (SVC ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ dispatcher ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ kernel).
+ * Tests the task-side SVC path through the dispatcher.
  *
  * @param[in] a First test value.
  * @param[in] b Second test value.
@@ -513,8 +513,6 @@ nxt_syscall_status_t nxt_syscall_task_create(
     void     *stack,
     uint32_t  stack_size_words,
     uint32_t  priority
-    // uint32_t  privilege,
-    // uint32_t  permission
 );
 
 /**

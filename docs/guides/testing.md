@@ -45,7 +45,22 @@ modules/nxtTest/
     └── rtt/
 ```
 
-This structure keeps tests close to the functionality they validate.
+Standalone target images live in `tests/firmware/`, trace scenario specifications
+live in `tests/specifications/`, and host CTest regressions live in `tests/ctest/`.
+
+Run the host suite from `Test-Proj` with a native C compiler:
+
+```sh
+cmake -S nxtCore/tests/ctest -B build/HostTests -G Ninja
+cmake --build build/HostTests
+ctest --test-dir build/HostTests --output-on-failure
+```
+
+Use **NxCore: Run Hardware Test** or **NxCore: Run Hardware Regression Suite**
+from the workspace tasks to exercise the target and validate its trace.
+Use **NxCore: Run Saleae Benchmark Pipeline** for GPIO timing captures. Record the
+firmware build, board clock, wiring, capture sample rate and workload alongside
+the timing report.
 
 ## 4. Unit Tests
 

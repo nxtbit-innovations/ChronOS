@@ -58,10 +58,10 @@ doxygen --version
 
 ## 4. Configure the Build
 
-Create a build directory:
+From `Test-Proj`, configure the firmware build:
 
 ```bash
-cmake -S . -B build/Debug -G Ninja
+cmake --preset Debug
 ```
 
 The project configuration is generated into the selected build directory.
@@ -106,14 +106,18 @@ Generated header
 Build
 ```
 
-If menuconfig is available, it can be invoked through the corresponding CMake target.
+Run `cmake --build build/Debug --target menuconfig` to edit the saved configuration.
+For the STM32 test harness, make the ARM compiler available on PATH. Select a
+Python interpreter with `kconfiglib` installed by passing
+`-DPython3_EXECUTABLE=<path-to-python>` at configure time if needed.
 
 ## 7. Documentation
 
-Documentation can be generated using:
+From `Test-Proj`, configure a documentation build and generate both references:
 
 ```bash
-cmake --build build/Debug --target nxtdoc
+cmake --preset Release -B build/Docs -DNXT_DOCS_GEN_ENABLE=ON
+cmake --build build/Docs --target nxtdoc
 ```
 
 The documentation pipeline consists of:
@@ -136,14 +140,15 @@ NxtDoc
 Generated Documentation
 ```
 
-The generated documentation is placed under the build documentation directory.
+The HTML entry point is `build/Docs/nxtCore/doxygen/html/index.html`.
+The NxtDoc API and Kconfig index is `build/Docs/nxtCore/docs/index.md`.
 
 ## 8. Doxygen Only
 
 To generate only the Doxygen documentation:
 
 ```bash
-cmake --build build/Debug --target nxt_doxygen
+cmake --build build/Docs --target nxt_doxygen
 ```
 
 Doxygen generates XML and HTML output according to the configured Doxyfile.
@@ -153,7 +158,7 @@ Doxygen generates XML and HTML output according to the configured Doxyfile.
 If configuration or generated files become inconsistent, perform a clean configuration:
 
 ```bash
-cmake --fresh -S . -B build/Debug
+cmake --fresh --preset Debug
 ```
 
 Then rebuild:
@@ -208,7 +213,7 @@ Review Changes
 Start with a fresh configuration:
 
 ```bash
-cmake --fresh -S . -B build/Debug
+cmake --fresh --preset Debug
 ```
 
 ### Kconfig errors

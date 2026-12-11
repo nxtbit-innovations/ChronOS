@@ -1,5 +1,5 @@
 /**
- * @file    main.c
+ * @file    sched_test_many_task_main.c
  * @brief   Scheduler Test 07 - Many Tasks
  */
 

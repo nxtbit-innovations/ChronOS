@@ -57,7 +57,7 @@
  * INTERNAL SVC SYSCALL WRAPPER
  * =========================================================
  *
- * This function is the USER ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ KERNEL transition point.
+ * This function routes task and peripheral ISR requests into the kernel.
  *
  * Flow:
  *   1. Place request pointer in R0
@@ -73,7 +73,7 @@
 /**
  * @brief Route a wrapper request through SVC or direct ISR dispatch.
  *
- * @param[in,out] req Stack-resident request consumed by the SVC handler.
+ * @param[in,out] req Stack-resident request consumed by the kernel dispatcher.
  * @return Value stored in req->ret, cast to nxt_syscall_status_t.
  * @warning The compiler memory clobber orders compiler accesses only; request
  * validity across a blocking operation depends on the caller's task stack.
@@ -95,11 +95,6 @@ static inline nxt_syscall_status_t nxt_syscall_invoke(nxt_syscall_req_t *req)
     /* Invoke the architecture-specific syscall mechanism. */
     nxt_port_syscall(NXT_SVC_SYSCALL, req);
 
-    // if (req->ret == NXT_KERNEL_SYSBLOCK) {
-    //     /* Request context switch */
-    //     nxt_scheduler_schedule();
-    // }
-
     /* Result is written by kernel into req->ret */
     return (nxt_syscall_status_t)req->ret;
 }
@@ -111,7 +106,7 @@ static inline nxt_syscall_status_t nxt_syscall_invoke(nxt_syscall_req_t *req)
  * Used ONLY during system startup.
  *
  * This switches execution from:
- *   startup code ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ kernel scheduler ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ first task
+ *   startup code -> kernel scheduler -> first task
  */
 /* Enter the special bootstrap SVC rather than the generic request path. */
 NXT_SECTION_SYSCALL
