@@ -1,5 +1,6 @@
 # ============================================================================
-# NxtCore-SRT Doxygen Configuration
+# @file Doxyfile.in
+# @brief NxtCore-SRT Doxygen configuration.
 # ============================================================================
 
 PROJECT_NAME           = "NxtCore-SRT"
@@ -47,6 +48,7 @@ INPUT = \
     "@CMAKE_CURRENT_SOURCE_DIR@/modules" \
     "@CMAKE_CURRENT_SOURCE_DIR@/port" \
     "@CMAKE_CURRENT_SOURCE_DIR@/docs/index.md" \
+    "@CMAKE_CURRENT_SOURCE_DIR@/docs/getting_started.md" \
     "@CMAKE_CURRENT_SOURCE_DIR@/docs/overview.md" \
     "@CMAKE_CURRENT_SOURCE_DIR@/docs/architecture.md" \
     "@CMAKE_CURRENT_SOURCE_DIR@/docs/configuration.md" \
@@ -94,6 +96,8 @@ ENABLE_PREPROCESSING   = YES
 MACRO_EXPANSION        = YES
 
 EXPAND_ONLY_PREDEF     = NO
+
+PREDEFINED             = "__attribute__(x)="
 
 
 # ============================================================================

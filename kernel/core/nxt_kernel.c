@@ -1249,7 +1249,7 @@ static nxt_kernel_status_t nxt_component_object_check(
         !nxt_object_is_owned_by(object, current)) {
         return NXT_KERNEL_PERMISSION_DENIED;
     }
-    
+
     return NXT_KERNEL_OK;
 }
 
@@ -1369,11 +1369,11 @@ nxt_kernel_status_t nxt_kernel_semaphore_take(
 }
 
 
-/**
- * @brief Give a semaphore from the validated SVC or peripheral ISR path.
- * @param[in,out] req Validated request; scalar outputs use req->value.
- * @return Kernel completion or validation status.
- * @pre The syscall dispatcher holds kernel serialization.
+/*
+ * Give a semaphore from the validated SVC or peripheral ISR path.
+ * req: Validated request; scalar outputs use req->value.
+ * Returns: Kernel completion or validation status.
+ * Precondition: The syscall dispatcher holds kernel serialization.
  */
 NXT_SECTION_KERNEL
 nxt_kernel_status_t nxt_kernel_semaphore_give(
@@ -1387,13 +1387,13 @@ nxt_kernel_status_t nxt_kernel_semaphore_give(
 #if CONFIG_NXT_SEMAPHORE_ENABLE
     nxt_semaphore_t *object = (nxt_semaphore_t *)(uintptr_t)req->args.a;
     nxt_kernel_status_t status = nxt_component_object_check(
-        object, 
+        object,
         sizeof(*object),
-        _Alignof(nxt_semaphore_t), 
-        NXT_OBJECT_SEMAPHORE, 
+        _Alignof(nxt_semaphore_t),
+        NXT_OBJECT_SEMAPHORE,
         false,
         !nxt_port_is_kernel_callable_isr());
-    
+
     if (status != NXT_KERNEL_OK) {
         return status;
     }

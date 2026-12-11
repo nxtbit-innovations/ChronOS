@@ -101,7 +101,7 @@ static nxt_tcb_t *nxt_policy_priority_rr_select_next(void)
 {
     return nxt_scheduler_pick_priority_rr();
 
-} 
+}
 
 
 /*

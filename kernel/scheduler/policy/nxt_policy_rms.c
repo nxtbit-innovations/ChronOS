@@ -1,3 +1,13 @@
+/******************************************************************************
+ * @file    nxt_policy_rms.c
+ * @author  NxtCore-SRT
+ * @brief   Reserved rate-monotonic scheduler policy. The current build does not select it.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
+ ******************************************************************************/
+
 /*
  * ============================================================================
  * Legacy RMS design overview

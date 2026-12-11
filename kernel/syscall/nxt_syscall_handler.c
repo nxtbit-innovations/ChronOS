@@ -76,14 +76,14 @@ static nxt_kernel_status_t nxt_syscall_dispatch(
     return status;
 }
 
-/**
- * @brief Enter the common dispatcher from an external IRQ.
+/*
+ * Enter the common dispatcher from an external IRQ.
  *
- * @param[in,out] req Initialized wrapper-owned request.
+ * req: Initialized wrapper-owned request.
  *
- * @return Kernel completion or validation status.
+ * Returns: Kernel completion or validation status.
  *
- * @note The memory map check verifies the range, not MSP ownership.
+ * Note: The memory map check verifies the range, not MSP ownership.
  */
 NXT_SECTION_KERNEL
 nxt_kernel_status_t nxt_kernel_dispatch_isr(
@@ -170,7 +170,7 @@ void nxt_svc_handler_c(uint32_t *stack_frame, uint32_t exec_return)
                 NXT_KERNEL_PANIC(NXT_PANIC_SCHEDULER_ERROR,
                     "Bootstrap found no runnable task");
             }
-            
+
             nxt_kernel_set_running();
             nxt_port_start_first_task();
             break;

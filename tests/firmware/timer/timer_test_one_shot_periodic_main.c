@@ -1,3 +1,13 @@
+/******************************************************************************
+ * @file    timer_test_one_shot_periodic_main.c
+ * @author  NxtCore-SRT
+ * @brief   Exercise one-shot and periodic software timers on target.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
+ ******************************************************************************/
+
 #include "../test_common.h"
 
 #include "nxt_task.h"

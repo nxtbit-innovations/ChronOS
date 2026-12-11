@@ -685,7 +685,7 @@ nxt_trace_command_send_object_list(
     nxt_object_type_t type)
 {
     nxt_object_header_t *object;
-    bool message_result; 
+    bool message_result;
 
     object = nxt_object_get_first(type);
 
@@ -840,7 +840,7 @@ nxt_trace_command_handle_test(
             command->sequence,
             &test_response,
             sizeof(test_response)
-        );        
+        );
     }
 
     /*

@@ -147,7 +147,7 @@ nxt_kernel_status_t __nxt_internal_semaphore_destroy(
 
 /** @brief Return the number of tasks currently waiting. */
 uint32_t __nxt_internal_semaphore_get_waiter_count(
-    const nxt_semaphore_t *sem
+    const nxt_semaphore_t *semaphore
 );
 
 

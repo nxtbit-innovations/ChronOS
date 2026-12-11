@@ -237,7 +237,7 @@ endif
 
 config NXT_TRACE_ENABLE
     bool "Enable NxtTrace"
-    depends on NXT_CHANNEL_ENABLE
+    depends on NXT_CHANNEL_ENABLE && NXT_CHANNEL_RTT
     default y
     help
         Enable the NxtTrace tracing and diagnostic subsystem.

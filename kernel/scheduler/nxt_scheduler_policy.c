@@ -86,7 +86,7 @@ NXT_POLICY_SELECT(nxt_policy_round_robin);
 // NXT_POLICY_DECLARE(nxt_policy_edf);
 // NXT_POLICY_SELECT(nxt_policy_edf);
 
-#elif (CONFIG_NXT_SCHEDULER_POLICY == NXT_SCHED_POLICY_RMS) 
+#elif (CONFIG_NXT_SCHEDULER_POLICY == NXT_SCHED_POLICY_RMS)
 
 #error "Scheduler policy RMS is not yet implemented."
 

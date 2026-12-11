@@ -224,6 +224,16 @@ function(nxt_configure_kconfig)
     # ========================================================================
     # Create Default Configuration
     # ========================================================================
+    set(NXT_KCONFIG_DEFCONFIG "" CACHE FILEPATH
+        "Initial Kconfig values for a new build directory")
+    if(NXT_KCONFIG_DEFCONFIG AND NOT EXISTS "${NXT_KCONFIG_DEFCONFIG}")
+        message(FATAL_ERROR "Kconfig seed not found: ${NXT_KCONFIG_DEFCONFIG}")
+    endif()
+
+    if(NOT EXISTS "${NXT_KCONFIG_CONFIG}" AND NXT_KCONFIG_DEFCONFIG)
+        configure_file("${NXT_KCONFIG_DEFCONFIG}" "${NXT_KCONFIG_CONFIG}" COPYONLY)
+    endif()
+
     if(NOT EXISTS "${NXT_KCONFIG_CONFIG}")
         message(
             STATUS

@@ -155,7 +155,7 @@ typedef struct
  * @warning The current implementation calls every suite registration symbol
  *          unconditionally, although suite source selection is configurable.
  */
-void 
+void
 nxt_test_init(void);
 
 /**
@@ -167,7 +167,7 @@ nxt_test_init(void);
  * @retval false The pointer or run callback was NULL, its ID was already
  *               registered, or the registry was full.
  */
-bool 
+bool
 nxt_test_register(
         const nxt_test_t *test);
 
@@ -194,12 +194,12 @@ nxt_test_find(
  *
  * @warning Failed assertions do not stop setup, run, or teardown execution.
  */
-void 
+void
 nxt_test_run(
         nxt_test_id_t id);
 
 /** @brief Get the number of descriptors currently registered. */
-uint32_t 
+uint32_t
 nxt_test_get_count(void);
 
 /**
@@ -215,7 +215,7 @@ nxt_test_get_context(void);
  *
  * @note The call has no effect while status is NXT_TEST_RUNNING.
  */
-void 
+void
 nxt_test_reset_context(void);
 
 /**
@@ -229,7 +229,7 @@ nxt_test_reset_context(void);
  * @details Every call increments assert_count. A false condition increments
  * failure_count, records only the first file/line pair, and sets FAILED.
  */
-void 
+void
 nxt_test_assert(
         bool condition,
         const char *expression,

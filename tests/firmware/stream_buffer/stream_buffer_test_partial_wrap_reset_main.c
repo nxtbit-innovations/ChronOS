@@ -1,3 +1,13 @@
+/******************************************************************************
+ * @file    stream_buffer_test_partial_wrap_reset_main.c
+ * @author  NxtCore-SRT
+ * @brief   Exercise stream buffer partial transfers, wraparound and reset on target.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
+ ******************************************************************************/
+
 #include "../test_common.h"
 
 #include "nxt_stream_buffer.h"

@@ -59,7 +59,7 @@
  */
 typedef bool (*nxt_test_command_handler_t)
 (
-    const 
+    const
     nxt_test_command_t  *cmd,
     nxt_test_response_t *response,
     uint8_t             *data,
@@ -133,7 +133,7 @@ static bool nxt_cmd_clear_result(
 /** @brief Sparse designated command-dispatch table. */
 static const nxt_test_command_entry_t
 command_table[] = {
-    
+
     [NXT_TEST_CMD_INIT] = {
         .id = NXT_TEST_CMD_INIT,
         .handler = nxt_cmd_init
@@ -523,7 +523,7 @@ static bool nxt_cmd_clear_result(
     nxt_test_reset_context();
 
     response->status = NXT_TEST_CMD_OK;
-    
+
     return true;
 }
 

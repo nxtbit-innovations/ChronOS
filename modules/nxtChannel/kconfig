@@ -64,7 +64,7 @@ config NXT_CHANNEL_UART
 # ----------------------------------------------------------------------------
 
 config NXT_CHANNEL_ITM
-    bool "Enable ARM ITM / SWO backend"
+    bool
     default n
     help
         Enable the ARM ITM / SWO backend for NxtChannel.

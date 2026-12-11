@@ -478,10 +478,10 @@ nxt_object_header_t *nxt_object_get_next(
  *                           REVOKE OBJECT OWNERSHIP
  *============================================================================*/
 
-/**
- * @brief Remove ownership grants belonging to a terminated task lifetime.
- * @param[in] owner Task identity whose grants must be revoked.
- * @note Reusing the TCB address does not restore these grants.
+/*
+ * Remove ownership grants belonging to a terminated task lifetime.
+ * owner: Task identity whose grants must be revoked.
+ * Note: Reusing the TCB address does not restore these grants.
  */
 void nxt_object_revoke_owner(const void *owner)
 {

@@ -1,3 +1,13 @@
+/******************************************************************************
+ * @file    system_soak_main.c
+ * @author  NxtCore-SRT
+ * @brief   Exercise kernel components in the integration soak workload.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
+ ******************************************************************************/
+
 #include "../test_common.h"
 
 #include "nxt_event_flags.h"

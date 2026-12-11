@@ -660,7 +660,7 @@ nxt_channel_rtt_write(
  *       backend deinitialization or reinitialization.
  */
 uint32_t nxt_channel_rtt_read(
-    nxt_channel_id_t id, 
+    nxt_channel_id_t id,
     uint8_t *data,
     uint32_t length)
 {

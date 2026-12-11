@@ -43,16 +43,16 @@
 /** @brief EXC_RETURN floating-point stacking bit; currently unused. */
 #define NXT_EXC_RETURN_FPU_STACKED      (1UL << 4)
 
-/**
- * @brief Check that a range is inside the current task stack or bootstrap RAM.
+/*
+ * Check that a range is inside the current task stack or bootstrap RAM.
  *
  * Runtime requests must reside on the caller's own stack so kernel writes to
  * deferred syscall results cannot target another task or kernel object.
  *
- * @param[in] address Start of the request or parameter range.
- * @param[in] size Nonzero range length in bytes.
+ * address: Start of the request or parameter range.
+ * size: Nonzero range length in bytes.
  *
- * @return True if the aligned range lies within the permitted stack or bootstrap RAM.
+ * Returns: True if the aligned range lies within the permitted stack or bootstrap RAM.
  */
 bool nxt_syscall_stack_contains(const void *address, uint32_t size)
 {
@@ -571,13 +571,13 @@ nxt_kernel_status_t nxt_syscall_validate(
     return NXT_KERNEL_OK;
 }
 
-/**
- * @brief Validate request framing and eligibility for direct ISR dispatch.
+/*
+ * Validate request framing and eligibility for direct ISR dispatch.
  *
- * @param[in] req Request in validated writable storage.
- * @param[in] entry Descriptor selected by service ID.
+ * req: Request in validated writable storage.
+ * entry: Descriptor selected by service ID.
  *
- * @return Kernel validation status.
+ * Returns: Kernel validation status.
  */
 NXT_SECTION_KERNEL
 nxt_kernel_status_t nxt_syscall_validate_isr(

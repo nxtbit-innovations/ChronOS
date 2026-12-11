@@ -41,7 +41,7 @@
  * @param[in] psp Address of the stacked hardware frame.
  * @param[in] exc_return Exception return token describing the frame.
  *
- * @return Returns when the frame and software save fit in task storage.
+ * @note Returns when the frame and software save fit in task storage.
  *
  * @note Runs on MSP before the first software write to the task stack.
  */
@@ -53,7 +53,7 @@ void nxt_port_check_context_save(
 {
     uintptr_t base   = (uintptr_t)task->stack_base;
     bool basic_frame = (exc_return & (1U << 4)) != 0U;
-    
+
     uint32_t hardware_words = NXT_PORT_HW_FRAME_WORDS + (basic_frame ? 0U : 18U);
     uint32_t software_words = NXT_PORT_SW_FRAME_WORDS + 1U +
         (basic_frame ? 0U : 16U);
@@ -286,14 +286,14 @@ uint32_t nxt_port_enter_critical(void)
     return state;
 }
 
-/**
- * @brief Exit a critical section.
+/*
+ * Exit a critical section.
  *
- * @details
+ *
  * Restores the interrupt mask state captured by
  * nxt_port_enter_critical().
  *
- * @param[in] state Previous PRIMASK state.
+ * state: Previous PRIMASK state.
  */
 void nxt_port_exit_critical(uint32_t state)
 {
@@ -311,20 +311,20 @@ void nxt_port_exit_critical(uint32_t state)
  * Memory Validation
  * ========================================================================== */
 
-/**
- * @brief Validate access to a memory region.
+/*
+ * Validate access to a memory region.
  *
- * @details
+ *
  * Performs an overflow-safe range check against the configured SRAM range and,
  * for read-only access, the configured flash range.
  *
  * This check does not validate per-task MPU permissions or ownership.
  *
- * @param[in] address     Starting address of the memory region.
- * @param[in] size        Requested region size in bytes.
- * @param[in] write_access Indicates whether write access is requested.
+ * address: Starting address of the memory region.
+ * size: Requested region size in bytes.
+ * write_access: Indicates whether write access is requested.
  *
- * @return true if the complete region is in an allowed memory range;
+ * Returns: true if the complete region is in an allowed memory range;
  *         otherwise false. An unset platform memory map fails closed.
  */
 bool nxt_port_memory_is_valid(
@@ -519,10 +519,10 @@ void nxt_port_wfi(void)
  * Task Stack Initialization
  * ========================================================================== */
 
-/**
- * @brief Initialize the initial stack context for a task.
+/*
+ * Initialize the initial stack context for a task.
  *
- * @details
+ *
  * Constructs the initial software-saved context and simulated hardware
  * exception frame required to start a task on the target processor.
  *
@@ -553,12 +553,12 @@ void nxt_port_wfi(void)
  *
  * Total initial context: 17 words (68 bytes).
  *
- * @return Initial stack pointer on success; NULL if the parameters are
+ * Returns: Initial stack pointer on success; NULL if the parameters are
  *         invalid or the stack is too small.
  *
- * @note The stack memory must remain valid for the lifetime of the task.
- * @note The stack grows towards lower memory addresses.
- * @note The hardware exception frame must be 8-byte aligned.
+ * Note: The stack memory must remain valid for the lifetime of the task.
+ * Note: The stack grows towards lower memory addresses.
+ * Note: The hardware exception frame must be 8-byte aligned.
  */
 uint32_t *nxt_port_stack_init(
     uint32_t *stack_base,

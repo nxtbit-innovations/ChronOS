@@ -277,7 +277,7 @@ nxt_trace_flush(void)
 
     /* Read one complete command. */
     received = nxt_channel_read(
-        NXT_CHANNEL_ID_CONTROL, 
+        NXT_CHANNEL_ID_CONTROL,
         (uint8_t *)&command,
         sizeof(command));
 

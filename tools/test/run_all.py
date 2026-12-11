@@ -71,7 +71,7 @@ REGRESSION_CASES = {
 SOAK_CASES = {
     "soak-smoke-2m": ("SoakReal", "test_system_soak.elf",
                      "integration/system_soak_smoke.yml", 2),
-    "soak-24h": ("SoakReal", "test_system_soak.elf",
+    "soak-24h": ("ReleaseSoak", "test_system_soak.elf",
                  "integration/system_soak.yml", 1440),
     "soak-idle": ("SoakReal", "test_system_soak_idle.elf",
                   "integration/system_soak_idle.yml", 1),

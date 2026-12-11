@@ -1,3 +1,13 @@
+/******************************************************************************
+ * @file    test_common.h
+ * @author  NxtCore-SRT
+ * @brief   Shared helpers for NxtCore firmware tests.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
+ ******************************************************************************/
+
 #ifndef NXT_FIRMWARE_TEST_COMMON_H
 #define NXT_FIRMWARE_TEST_COMMON_H
 

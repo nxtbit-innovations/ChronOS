@@ -1,3 +1,13 @@
+/******************************************************************************
+ * @file    semaphore_test_counting_saturation_timeout_main.c
+ * @author  NxtCore-SRT
+ * @brief   Exercise semaphore counting, saturation and timed waits on target.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
+ ******************************************************************************/
+
 #include "../test_common.h"
 
 #include "nxt_semaphore.h"

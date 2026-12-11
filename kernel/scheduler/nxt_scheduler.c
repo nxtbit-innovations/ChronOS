@@ -643,6 +643,8 @@ nxt_scheduler_pick_highest_ready(void)
  *
  * @param[in] tcb
  *     Task to insert.
+ * @param[in] event
+ *     Trace event describing the transition.
  * @pre @p tcb is non-NULL, has a valid priority, and is not already linked.
  */
 static void

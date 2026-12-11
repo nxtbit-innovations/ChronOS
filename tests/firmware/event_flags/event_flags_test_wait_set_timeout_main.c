@@ -1,3 +1,13 @@
+/******************************************************************************
+ * @file    event_flags_test_wait_set_timeout_main.c
+ * @author  NxtCore-SRT
+ * @brief   Exercise event flag waits, signalling and timeout on target.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
+ ******************************************************************************/
+
 #include "../test_common.h"
 
 #include "nxt_event_flags.h"

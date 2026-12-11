@@ -275,7 +275,7 @@ void nxt_panic_fault_handler_c(
             __FILE__,                            \
             __LINE__,                            \
             message);                            \
-    } while(0)      
+    } while(0)
 
 #ifdef __cplusplus
 }

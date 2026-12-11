@@ -414,37 +414,6 @@ void nxt_port_isb(void);
 void nxt_port_wfi(void);
 
 
-/**
- * @brief Initialize the initial stack context for a task.
- *
- * @details
- * Constructs the initial software-saved context and simulated hardware
- * exception frame required to start a task on the target processor.
- *
- * The returned stack pointer is stored in the task control block and is
- * compatible with the architecture-specific context restoration routine.
- *
- * @param[in] stack_base Base address of the task stack.
- * @param[in] stack_words Stack capacity in 32-bit words.
- * @param[in] entry Task entry function.
- * @param[in] arg Argument passed to the task entry function.
- * @param[in] task_exit Task termination handler used if the entry function
- *                      returns.
- *
- * @return Initial stack pointer on success; NULL if the parameters are
- *         invalid or the stack is too small.
- *
- * @note The stack memory must remain valid for the lifetime of the task.
- * @note The stack grows towards lower memory addresses.
- */
-uint32_t *nxt_port_stack_init(
-    uint32_t *stack_base,
-    uint32_t stack_words,
-    nxt_port_task_entry_t entry,
-    void *arg,
-    nxt_port_task_exit_t task_exit
-);
-
 #ifdef __cplusplus
 }
 #endif

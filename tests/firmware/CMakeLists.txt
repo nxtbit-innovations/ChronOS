@@ -1,3 +1,9 @@
+# ============================================================================
+# @file    CMakeLists.txt
+# @author  NxtCore-SRT
+# @brief   Define STM32 hardware test and benchmark firmware targets.
+# ============================================================================
+
 # =============================================================================
 # NxtCore Firmware Tests
 # =============================================================================
@@ -62,7 +68,7 @@ function(nxt_add_firmware_test TEST_NAME TEST_ID TEST_SOURCE)
         ${CMAKE_SOURCE_DIR}/nxtCore/api
         ${CMAKE_SOURCE_DIR}/nxtCore/config
         ${CMAKE_SOURCE_DIR}/nxtCore/modules/nxtTrace/include
-        
+
         ${STM32CUBE_F4_DIR}/Drivers/CMSIS/Core/Include
         ${STM32CUBE_F4_DIR}/Drivers/CMSIS/Device/ST/STM32F4xx/Include
     )
@@ -203,13 +209,13 @@ elseif(NXT_SCHEDULER_TEST STREQUAL "all")
 
     nxt_add_firmware_test(
         test_scheduler_equal_priority
-        "scheduler.equal_priority"  
+        "scheduler.equal_priority"
         ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_equal_priority_main.c
     )
 
     nxt_add_firmware_test(
         test_scheduler_idle
-        "scheduler.idle"    
+        "scheduler.idle"
         ${NXT_FIRMWARE_TEST_DIR}/scheduler/sched_test_idle_main.c
     )
 
@@ -363,7 +369,7 @@ elseif(NXT_MUTEX_TEST STREQUAL "all")
         "mutex.contention"
         ${NXT_FIRMWARE_TEST_DIR}/mutex/mutex_test_contention_main.c
     )
-    
+
     nxt_add_firmware_test(
         test_mutex_recursive_lock
         "mutex.recursive_lock"

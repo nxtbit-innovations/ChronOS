@@ -129,7 +129,7 @@ const nxt_test_context_t *nxt_test_get_context(void)
 
 NXT_SECTION_TEST
 /* Preserve an in-progress result; otherwise clear every context field. */
-void nxt_test_reset_context(void) 
+void nxt_test_reset_context(void)
 {
     if (g_test_ctx.status != NXT_TEST_RUNNING){
         memset(&g_test_ctx, 0, sizeof(g_test_ctx));

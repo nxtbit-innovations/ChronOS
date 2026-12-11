@@ -104,7 +104,7 @@ nxt_test_task_reset(void);
  *
  * @pre Must execute from task context where nxt_delay() is permitted.
  */
-void 
+void
 nxt_test_task_idle(void);
 
 /**

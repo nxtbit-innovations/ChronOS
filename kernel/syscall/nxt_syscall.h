@@ -794,7 +794,7 @@ nxt_syscall_status_t nxt_syscall_event_flags_get(
 /**
  * @brief Start the scheduler and first task through the bootstrap SVC.
  *
- * @return Does not return after a successful scheduler start.
+ * @note Does not return after a successful scheduler start.
  *
  * @note Used once during system startup; bypasses the normal request ABI.
  */
@@ -806,7 +806,7 @@ void nxt_syscall_start_bootstrap(void);
  * @details
  * Records an invalid SVC panic and permanently halts kernel execution.
  *
- * @return Does not return; kernel execution halts after recording the panic.
+ * @note Kernel execution halts after recording the panic.
  */
 NXT_NORETURN
 void nxt_syscall_invalid_svc(void);

@@ -144,23 +144,7 @@ if(CONFIG_NXT_TRACE_TIMESTAMP_DWT)
     )
 endif()
 
-if(CONFIG_NXT_TRACE_COMMANDS)
-    target_compile_definitions(
-        nxtCore
 
-        PRIVATE
-            NXT_TRACE_COMMANDS
-    )
-endif()
-
-if(CONFIG_NXT_TRACE_DIAGNOSTICS)
-    target_compile_definitions(
-        nxtCore
-
-        PRIVATE
-            NXT_TRACE_DIAGNOSTICS
-    )
-endif()
 
 # ============================================================================
 # Configuration Summary
@@ -172,8 +156,6 @@ message(STATUS "------------------------------------------------------------")
 message(STATUS "Version              : ${NXT_TRACE_VERSION}")
 message(STATUS "Enabled              : ${CONFIG_NXT_TRACE_ENABLE}")
 message(STATUS "DWT Timestamp        : ${CONFIG_NXT_TRACE_TIMESTAMP_DWT}")
-message(STATUS "Command Processing   : ${CONFIG_NXT_TRACE_COMMANDS}")
-message(STATUS "Diagnostics          : ${CONFIG_NXT_TRACE_DIAGNOSTICS}")
 message(STATUS "Event Buffer         : ${CONFIG_NXT_TRACE_EVENT_BUFFER_SIZE}")
 message(STATUS "------------------------------------------------------------")
 message(STATUS "")

@@ -1,3 +1,13 @@
+/******************************************************************************
+ * @file    system_soak_idle_main.c
+ * @author  NxtCore-SRT
+ * @brief   Run the idle-load integration workload on target.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
+ ******************************************************************************/
+
 #include "../test_common.h"
 
 #include "../../../kernel/task/nxt_idle_task.h"

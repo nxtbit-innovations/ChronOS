@@ -1,3 +1,13 @@
+/******************************************************************************
+ * @file    queue_test_fifo_capacity_reset_main.c
+ * @author  NxtCore-SRT
+ * @brief   Exercise queue ordering, capacity and reset on target.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
+ ******************************************************************************/
+
 #include "../test_common.h"
 
 #include "nxt_queue.h"

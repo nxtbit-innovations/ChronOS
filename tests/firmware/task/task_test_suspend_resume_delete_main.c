@@ -1,3 +1,13 @@
+/******************************************************************************
+ * @file    task_test_suspend_resume_delete_main.c
+ * @author  NxtCore-SRT
+ * @brief   Exercise task suspension, resumption and destruction on target.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
+ ******************************************************************************/
+
 #include "../test_common.h"
 
 #include "nxt_task.h"

@@ -1028,10 +1028,10 @@ nxt_api_status_t nxt_mempool_is_full(
  *                              CPU STATISTICS API
  *============================================================================*/
 
-/**
- * @brief Obtain the existing system CPU accounting snapshot through SVC.
- * @param[out] stats Destination snapshot, written only on success.
- * @return Kernel completion or validation status.
+/*
+ * Obtain the existing system CPU accounting snapshot through SVC.
+ * stats: Destination snapshot, written only on success.
+ * Returns: Kernel completion or validation status.
  */
 NXT_SECTION_USER_API
 nxt_api_status_t nxt_get_cpu_stats(
