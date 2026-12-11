@@ -30,6 +30,7 @@
 .thumb
 
 #include "nxt_port_asm.h"
+#include "nxt_config.h"
 
 /* ============================================================================
  * Configuration validation
@@ -193,6 +194,12 @@
  * PendSV must be configured at the lowest configurable exception priority.
  */
 PendSV_Handler:
+#if CONFIG_NXT_BENCH_KERNEL_PROBES
+    /* GPIOB BSRR, PB12. Both scratch registers are hardware-stacked. */
+    ldr     r3, =0x40020418
+    mov.w   r12, #(1 << 12)
+    str     r12, [r3]
+#endif
 
     /* ------------------------------------------------------------------------
      * Save outgoing task context.
@@ -236,6 +243,11 @@ PendSV_Handler:
     dsb
     isb
 
+#if CONFIG_NXT_BENCH_KERNEL_PROBES
+    ldr     r3, =0x40020418
+    mov.w   r12, #(1 << 28)
+    str     r12, [r3]
+#endif
     /* Return to the selected task using its saved EXC_RETURN. */
     bx      lr
 

@@ -7,9 +7,12 @@ Each test is executed through the existing runner.py so that firmware
 flashing, trace capture, analysis, and report generation remain unchanged.
 """
 
+import argparse
 from pathlib import Path
 import subprocess
 import sys
+
+from capture_saleae import create_run_folder
 
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -60,7 +63,33 @@ TESTS = [
 ]
 
 
+# These STM32F401 images use the board startup's nominal 16 MHz HSI clock.
+CPU_HZ = 16_000_000
+REGRESSION_CASES = {
+    Path(elf).stem: ("Debug", elf, spec, 1) for elf, spec in TESTS
+}
+SOAK_CASES = {
+    "soak-smoke-2m": ("SoakReal", "test_system_soak.elf",
+                     "integration/system_soak_smoke.yml", 2),
+    "soak-24h": ("SoakReal", "test_system_soak.elf",
+                 "integration/system_soak.yml", 1440),
+    "soak-idle": ("SoakReal", "test_system_soak_idle.elf",
+                  "integration/system_soak_idle.yml", 1),
+}
+
+
 def main() -> int:
+    catalog = {**REGRESSION_CASES, **SOAK_CASES}
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--case", choices=catalog, help="Run a single hardware test")
+    parser.add_argument("--dry-run", action="store_true", help="Validate and display the selected cases")
+    args = parser.parse_args()
+    selected = {args.case: catalog[args.case]} if args.case else REGRESSION_CASES
+    output = OUTPUT_DIR / (args.case or "regression-suite")
+    if not args.dry_run:
+        output = create_run_folder(output)
+        print(f"Run folder: {output}", flush=True)
+
     passed = 0
     failed = 0
     skipped = 0
@@ -69,17 +98,17 @@ def main() -> int:
     print("NxtCore Hardware Test Suite")
     print("=" * 72)
 
-    for index, (firmware_name, spec_name) in enumerate(TESTS, start=1):
+    for index, (case, (build, firmware_name, spec_name, minutes)) in enumerate(selected.items(), start=1):
 
         firmware = (
-            PROJECT_DIR / "build" / "Debug" /
+            PROJECT_DIR / "build" / build /
             "nxtCore" / "tests" / "firmware" / firmware_name
         )
 
         spec = NXTCORE_DIR / "tests" / "specifications" / spec_name
 
-        print(f"\n[{index}/{len(TESTS)}] {firmware_name}")
-        print(f"Specification: {spec_name}")
+        print(f"\n[{index}/{len(selected)}] {firmware_name}")
+        print(f"Case: {case} | Specification: {spec_name} | {minutes} min | {CPU_HZ} Hz")
 
         if not firmware.is_file():
             print(f"SKIPPED: Firmware not found: {firmware}")
@@ -91,6 +120,10 @@ def main() -> int:
             skipped += 1
             continue
 
+        if args.dry_run:
+            passed += 1
+            continue
+
         command = [
             sys.executable,
             "-u",
@@ -100,7 +133,12 @@ def main() -> int:
             "--flash-script", str(FLASH_SCRIPT),
             "--nxtrace-python", str(NXTRACE_PYTHON),
             "--nxtrace-dir", str(NXTRACE_DIR),
-            "--output-dir", str(OUTPUT_DIR),
+            "--output-dir", str(output),
+            "--target", "stm32f401re",
+            "--frequency", "4000000",
+            "--cpu-frequency", str(CPU_HZ),
+            "--timestamp-frequency", str(CPU_HZ),
+            "--timeout-minutes", str(minutes),
             "--plot",
         ]
 
@@ -124,7 +162,7 @@ def main() -> int:
     print("\n" + "=" * 72)
     print("NxtCore Hardware Test Summary")
     print("=" * 72)
-    print(f"Total:   {len(TESTS)}")
+    print(f"Total:   {len(selected)}")
     print(f"Passed:  {passed}")
     print(f"Failed:  {failed}")
     print(f"Skipped: {skipped}")

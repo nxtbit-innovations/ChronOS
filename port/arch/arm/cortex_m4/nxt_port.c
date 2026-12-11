@@ -275,6 +275,12 @@ uint32_t nxt_port_enter_critical(void)
 
     __disable_irq();
 
+#if CONFIG_NXT_BENCH_KERNEL_PROBES
+    if (state == 0U) {
+        GPIOB->BSRR = 1UL << 13U;
+    }
+#endif
+
     __DMB();
 
     return state;
@@ -293,6 +299,11 @@ void nxt_port_exit_critical(uint32_t state)
 {
     __DMB();
 
+#if CONFIG_NXT_BENCH_KERNEL_PROBES
+    if (state == 0U) {
+        GPIOB->BSRR = 1UL << 29U;
+    }
+#endif
     __set_PRIMASK(state);
 }
 

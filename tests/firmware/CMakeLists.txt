@@ -512,3 +512,49 @@ endif()
 if(NOT NXT_COMPONENT_TEST MATCHES "^(all|event_flags|timer|task|semaphore|mailbox|queue|stream_buffer|system_soak|system_soak_idle)$")
     message(FATAL_ERROR "Unknown NXT_COMPONENT_TEST='${NXT_COMPONENT_TEST}'")
 endif()
+
+
+# =============================================================================
+# GPIO Timing Benchmark
+# =============================================================================
+
+set(NXT_BENCH_CASE "none" CACHE STRING "GPIO timing benchmark firmware case")
+set_property(CACHE NXT_BENCH_CASE PROPERTY STRINGS none tick_idle tick_one_expiry tick_expiry_burst irq_wakeup)
+
+if(NOT NXT_BENCH_CASE STREQUAL "none")
+    include("${CMAKE_BINARY_DIR}/nxtCore/kconfig/nxt_config.cmake")
+    if(NOT CONFIG_NXT_BENCH_ENABLE)
+        message(FATAL_ERROR "Benchmark cases require NXT_BENCH_ENABLE in menuconfig")
+    endif()
+
+    if(NOT NXT_BENCH_CASE MATCHES "^(tick_idle|tick_one_expiry|tick_expiry_burst|irq_wakeup)$")
+        message(FATAL_ERROR "Unknown NXT_BENCH_CASE='${NXT_BENCH_CASE}'")
+    endif()
+
+    if(NXT_BENCH_CASE STREQUAL "irq_wakeup" AND NOT CONFIG_NXT_SEMAPHORE_ENABLE)
+        message(FATAL_ERROR "irq_wakeup requires NXT_SEMAPHORE_ENABLE")
+    endif()
+
+    set(NXT_BENCH_SOURCE "bench_${NXT_BENCH_CASE}_main.c")
+    if(NXT_BENCH_CASE MATCHES "^tick_(one_expiry|expiry_burst)$")
+        if(NOT CONFIG_NXT_TIMER_ENABLE)
+            message(FATAL_ERROR "Expiry benchmarks require NXT_TIMER_ENABLE")
+        endif()
+        set(NXT_BENCH_SOURCE "bench_tick_idle_main.c")
+    endif()
+
+    set(NXT_BENCH_TARGET "test_bench_${NXT_BENCH_CASE}")
+    nxt_add_firmware_test(
+        ${NXT_BENCH_TARGET}
+        "benchmark.${NXT_BENCH_CASE}"
+        ${NXT_FIRMWARE_TEST_DIR}/benchmark/${NXT_BENCH_SOURCE}
+    )
+    if(NXT_BENCH_CASE STREQUAL "tick_one_expiry")
+        target_compile_definitions(${NXT_BENCH_TARGET} PRIVATE NXT_BENCH_TIMER_COUNT=1)
+    elseif(NXT_BENCH_CASE STREQUAL "tick_expiry_burst")
+        target_compile_definitions(${NXT_BENCH_TARGET} PRIVATE NXT_BENCH_TIMER_COUNT=8)
+    endif()
+    target_sources(${NXT_BENCH_TARGET} PRIVATE
+        ${NXT_FIRMWARE_TEST_DIR}/benchmark/nxt_bench_gpio.c
+    )
+endif()

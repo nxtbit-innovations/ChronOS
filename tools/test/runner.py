@@ -3,6 +3,8 @@
 """Orchestrate NxtCore-SRT hardware tests."""
 
 import argparse
+import hashlib
+import shutil
 import json
 import subprocess
 import sys
@@ -248,6 +250,14 @@ def run_test(firmware, test_name, args):
     output_dir = args.output_dir / test_name
     output_dir.mkdir(parents=True, exist_ok=True)
 
+    if args.spec and Path(args.spec).is_file():
+        shutil.copyfile(args.spec, output_dir / "specification.yml")
+    for parent in firmware.parents:
+        config = parent / "nxtCore" / "kconfig" / ".config"
+        if config.is_file():
+            shutil.copyfile(config, output_dir / "firmware.config")
+            break
+
     trace_path = output_dir / f"{test_name}.nxttrace"
     started_at = datetime.now(timezone.utc).isoformat()
     stages = []
@@ -296,6 +306,12 @@ def run_test(firmware, test_name, args):
     summary = {
         "test_name": test_name,
         "firmware": str(firmware.resolve()),
+        "firmware_sha256": hashlib.sha256(firmware.read_bytes()).hexdigest(),
+        "specification": args.spec,
+        "target": args.target,
+        "cpu_frequency_hz": args.cpu_frequency,
+        "timestamp_frequency_hz": args.timestamp_frequency,
+        "timeout_minutes": args.timeout_minutes,
         "started_at_utc": started_at,
         "finished_at_utc": datetime.now(timezone.utc).isoformat(),
         "success": success,

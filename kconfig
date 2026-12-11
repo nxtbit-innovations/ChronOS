@@ -191,6 +191,26 @@ endmenu
 # NxtCore Modules
 # ============================================================================
 
+menu "Diagnostics"
+
+config NXT_BENCH_ENABLE
+    bool "Enable GPIO timing benchmarks"
+    default n
+    help
+        Permit dedicated benchmark firmware to initialize GPIO outputs
+        and emit timing markers for external capture on STM32F401.
+        Dedicated firmware fixtures configure the board pins.
+
+config NXT_BENCH_KERNEL_PROBES
+    bool "Measure PendSV and port interrupt masking"
+    depends on NXT_BENCH_ENABLE
+    default n
+    help
+        Emit PB12 and PB13 markers in the Cortex-M4 port. Use only
+        in a dedicated benchmark build with these outputs reserved.
+
+endmenu
+
 menu "Transport, trace and test modules"
 
 
