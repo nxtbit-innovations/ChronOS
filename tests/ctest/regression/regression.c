@@ -378,14 +378,29 @@ static void test_pool(void)
 {
     nxt_mempool_t pool = {0};
     uint64_t storage[4];
+    void *blocks[4] = {0};
     void *block = NULL;
     CHECK(__nxt_internal_mempool_create(&pool, storage, 4U, 8U) == NXT_KERNEL_OK);
     CHECK(nxt_object_set_shared(&pool.obj_header) == NXT_KERNEL_OK);
     uint32_t id = pool.obj_header.id;
-    CHECK(__nxt_internal_mempool_alloc(&pool, &block, 0U) == NXT_KERNEL_OK);
+    for (uint32_t i = 0U; i < 4U; ++i) {
+        CHECK(__nxt_internal_mempool_alloc(&pool, &blocks[i], NXT_NO_WAIT) == NXT_KERNEL_OK);
+        CHECK(blocks[i] != NULL);
+    }
+    CHECK(__nxt_internal_mempool_alloc(&pool, &block, NXT_NO_WAIT) == NXT_KERNEL_MEM_FAIL);
+    CHECK(__nxt_internal_mempool_alloc(&pool, &block, 1U) == NXT_KERNEL_UNSUPPORTED_OP);
     CHECK(__nxt_internal_mempool_reset(&pool) == NXT_KERNEL_BUSY);
+    CHECK(__nxt_internal_mempool_destroy(&pool) == NXT_KERNEL_BUSY);
+    CHECK(__nxt_internal_mempool_free(&pool, (uint8_t *)blocks[0] + 1U) == NXT_KERNEL_INVALID_PARAM);
+    CHECK(__nxt_internal_mempool_free(&pool, (uint8_t *)storage + sizeof(storage)) == NXT_KERNEL_INVALID_PARAM);
+    CHECK(__nxt_internal_mempool_free(&pool, blocks[0]) == NXT_KERNEL_OK);
+    CHECK(__nxt_internal_mempool_free(&pool, blocks[0]) == NXT_KERNEL_INVALID_PARAM);
+    CHECK(__nxt_internal_mempool_alloc(&pool, &block, NXT_NO_WAIT) == NXT_KERNEL_OK);
+    CHECK(block == blocks[0]);
     CHECK(__nxt_internal_mempool_free(&pool, block) == NXT_KERNEL_OK);
-    CHECK(__nxt_internal_mempool_free(&pool, block) == NXT_KERNEL_INVALID_PARAM);
+    for (uint32_t i = 1U; i < 4U; ++i) {
+        CHECK(__nxt_internal_mempool_free(&pool, blocks[i]) == NXT_KERNEL_OK);
+    }
     CHECK(__nxt_internal_mempool_reset(&pool) == NXT_KERNEL_OK);
     CHECK(pool.obj_header.id == id && (pool.obj_header.flags & NXT_OBJECT_FLAG_SHARED));
     CHECK(__nxt_internal_mempool_destroy(&pool) == NXT_KERNEL_OK);

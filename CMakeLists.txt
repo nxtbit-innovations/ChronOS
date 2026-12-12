@@ -467,3 +467,6 @@ add_custom_command(
     COMMENT
         "NxtCore size:"
 )
+
+# Extract the strong fault handlers even when startup supplies weak aliases.
+target_link_options(nxtCore INTERFACE "-Wl,-u,nxt_port_fault_entry")

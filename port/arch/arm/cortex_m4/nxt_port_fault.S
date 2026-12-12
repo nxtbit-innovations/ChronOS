@@ -122,6 +122,8 @@
  * Handles escalated faults and other conditions that generate a HardFault
  * exception.
  */
+.global nxt_port_fault_entry
+nxt_port_fault_entry:
 HardFault_Handler:
 
     NXT_FAULT_ENTRY NXT_PORT_FAULT_HARD

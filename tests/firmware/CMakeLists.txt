@@ -436,6 +436,7 @@ set_property(CACHE NXT_COMPONENT_TEST PROPERTY STRINGS
     event_flags
     timer
     task
+    panic
     semaphore
     mailbox
     queue
@@ -464,6 +465,20 @@ if(NXT_COMPONENT_TEST STREQUAL "all" OR NXT_COMPONENT_TEST STREQUAL "task")
         "task.suspend_resume_delete"
         ${NXT_FIRMWARE_TEST_DIR}/task/task_test_suspend_resume_delete_main.c
     )
+endif()
+
+if(NXT_COMPONENT_TEST STREQUAL "panic")
+    nxt_add_firmware_test(
+        test_panic_assert
+        "panic.assert"
+        ${NXT_FIRMWARE_TEST_DIR}/panic/panic_test_main.c
+    )
+    nxt_add_firmware_test(
+        test_panic_hardfault
+        "panic.hardfault"
+        ${NXT_FIRMWARE_TEST_DIR}/panic/panic_test_main.c
+    )
+    target_compile_definitions(test_panic_hardfault PRIVATE NXT_TEST_HARDFAULT=1)
 endif()
 
 if(NXT_COMPONENT_TEST STREQUAL "all" OR NXT_COMPONENT_TEST STREQUAL "semaphore")
@@ -515,7 +530,7 @@ if(NXT_COMPONENT_TEST STREQUAL "system_soak" OR
     )
 endif()
 
-if(NOT NXT_COMPONENT_TEST MATCHES "^(all|event_flags|timer|task|semaphore|mailbox|queue|stream_buffer|system_soak|system_soak_idle)$")
+if(NOT NXT_COMPONENT_TEST MATCHES "^(all|event_flags|timer|task|panic|semaphore|mailbox|queue|stream_buffer|system_soak|system_soak_idle)$")
     message(FATAL_ERROR "Unknown NXT_COMPONENT_TEST='${NXT_COMPONENT_TEST}'")
 endif()
 

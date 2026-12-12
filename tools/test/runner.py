@@ -461,6 +461,9 @@ def main():
     args.nxtrace_dir = args.nxtrace_dir.resolve()
     args.output_dir = args.output_dir.resolve()
 
+    if args.spec is not None:
+        args.spec = str(Path(args.spec).resolve())
+
     if args.spec_root is not None:
         args.spec_root = args.spec_root.resolve()
 

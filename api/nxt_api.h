@@ -1362,6 +1362,10 @@ nxt_api_status_t nxt_stream_buffer_is_full(
  * @warning The API receives no region length. @p memory must be suitably
  *          aligned and provide at least aligned block_size times block_count
  *          bytes. Dispatch validates arithmetic overflow and the full mapped extent.
+ * @note The caller owns @p pool and @p memory and must keep both alive until
+ *       destroy succeeds. Each block is aligned to NXT_MEMPOOL_ALIGNMENT.
+ *       Calls must use an approved task context; allocation accepts only
+ *       NXT_NO_WAIT and never blocks.
  */
 nxt_api_status_t nxt_mempool_create(
     nxt_mempool_t *pool,

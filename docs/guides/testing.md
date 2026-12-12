@@ -62,6 +62,21 @@ Use **NxCore: Run Saleae Benchmark Pipeline** for GPIO timing captures. Record t
 firmware build, board clock, wiring, capture sample rate and workload alongside
 the timing report.
 
+### Panic diagnostics on hardware
+
+Configure a dedicated Debug build with `-DNXT_COMPONENT_TEST=panic` and build
+`test_panic_assert` and `test_panic_hardfault`. These images intentionally
+stop the kernel and are run separately from the RTT regression suite.
+
+Flash and debug one image at a time. Break at the panic handler and let it
+populate `g_panic` before inspecting the record. The assertion image should
+record `NXT_PANIC_ASSERT`, the source file, line, failed expression and current
+task. The HardFault image should record `NXT_PANIC_HARDFAULT`, the current task,
+the PSP frame and fault status. Check that the stacked PC identifies the
+deliberate undefined instruction and that the undefined-instruction status
+bit is set. Verify that normal task execution does not resume. Reset the
+board between cases.
+
 ## 4. Unit Tests
 
 Unit tests validate individual kernel components.

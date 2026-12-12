@@ -50,12 +50,12 @@ scenarios:
 
   - check: event_count
     event: TASK_DELETE
-    minimum: 1
+    minimum: 3
 
   - check: event_parameters
     event: USER
     param0: 0x1103
-    param1: 0x1F
+    param1: 0x1FF
 
 metrics:
   context_switch:
