@@ -441,6 +441,8 @@ set_property(CACHE NXT_COMPONENT_TEST PROPERTY STRINGS
     mailbox
     queue
     stream_buffer
+    ipc_concurrent
+    syscall_isr
 )
 
 if(NXT_COMPONENT_TEST STREQUAL "all" OR NXT_COMPONENT_TEST STREQUAL "event_flags")
@@ -513,6 +515,22 @@ if(NXT_COMPONENT_TEST STREQUAL "all" OR NXT_COMPONENT_TEST STREQUAL "stream_buff
     )
 endif()
 
+if(NXT_COMPONENT_TEST STREQUAL "all" OR NXT_COMPONENT_TEST STREQUAL "ipc_concurrent")
+    nxt_add_firmware_test(
+        test_ipc_concurrent_producer_consumer
+        "ipc.concurrent_producer_consumer"
+        ${NXT_FIRMWARE_TEST_DIR}/ipc/ipc_concurrent_producer_consumer_main.c
+    )
+endif()
+
+if(NXT_COMPONENT_TEST STREQUAL "all" OR NXT_COMPONENT_TEST STREQUAL "syscall_isr")
+    nxt_add_firmware_test(
+        test_syscall_isr_policy
+        "syscall.isr_policy"
+        ${NXT_FIRMWARE_TEST_DIR}/syscall/syscall_isr_policy_main.c
+    )
+endif()
+
 if(NXT_COMPONENT_TEST STREQUAL "system_soak")
     nxt_add_firmware_test(
         test_system_soak
@@ -530,7 +548,7 @@ if(NXT_COMPONENT_TEST STREQUAL "system_soak" OR
     )
 endif()
 
-if(NOT NXT_COMPONENT_TEST MATCHES "^(all|event_flags|timer|task|panic|semaphore|mailbox|queue|stream_buffer|system_soak|system_soak_idle)$")
+if(NOT NXT_COMPONENT_TEST MATCHES "^(all|event_flags|timer|task|panic|semaphore|mailbox|queue|stream_buffer|ipc_concurrent|syscall_isr|system_soak|system_soak_idle)$")
     message(FATAL_ERROR "Unknown NXT_COMPONENT_TEST='${NXT_COMPONENT_TEST}'")
 endif()
 

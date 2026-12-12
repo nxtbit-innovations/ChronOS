@@ -55,6 +55,14 @@ scenarios:
     event: TIMER_DELETE
     minimum: 2
 
+  - check: event_count
+    event: TIMER_EXPIRE
+    minimum: 5
+
+  - check: event_count
+    event: TIMER_CALLBACK
+    minimum: 5
+
   - check: event_parameters
     event: USER
     param0: 0x1102

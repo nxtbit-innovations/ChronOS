@@ -100,7 +100,7 @@ nxt_kernel_status_t nxt_syscall_validate(
  *
  * @return Kernel completion or validation status.
  *
- * @note Requests from this entry cannot block.
+ * @note Requests from this entry must use NXT_NO_WAIT and must not block.
  */
 nxt_kernel_status_t nxt_kernel_dispatch_isr(
     nxt_syscall_req_t *req);

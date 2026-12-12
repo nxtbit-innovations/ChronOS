@@ -115,6 +115,7 @@ foreach(suite
     object
     timer
     stream
+    ipc_wait
     semaphore
     pool
     cpu

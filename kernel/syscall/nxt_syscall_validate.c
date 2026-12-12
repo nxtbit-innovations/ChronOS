@@ -604,6 +604,12 @@ nxt_kernel_status_t nxt_syscall_validate_isr(
     if (req->state != NXT_SYSCALL_STATE_DONE) {
         return NXT_KERNEL_INVALID_PARAM;
     }
+    if ((entry->id == NXT_SYSCALL_SEMAPHORE_TAKE &&
+         req->args.b != NXT_NO_WAIT) ||
+        (entry->id == NXT_SYSCALL_QUEUE_SEND &&
+         req->args.c != NXT_NO_WAIT)) {
+        return NXT_KERNEL_UNSUPPORTED_OP;
+    }
 
     return NXT_KERNEL_OK;
 }

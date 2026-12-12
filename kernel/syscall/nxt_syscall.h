@@ -843,7 +843,8 @@ nxt_syscall_status_t nxt_syscall_semaphore_create(
  *
  * @return NXT_KERNEL_OK on success, or a kernel validation or service error.
  *
- * @note Supported in peripheral ISR context. Bootstrap and ISR callers must use NXT_NO_WAIT.
+ * @note Supported in task and bootstrap context. Peripheral ISR callers are
+ *       rejected because semaphore take may block.
  */
 nxt_syscall_status_t nxt_syscall_semaphore_take(
     nxt_semaphore_t *sem,

@@ -289,8 +289,7 @@ static const nxt_syscall_entry_t syscall_table[NXT_SYSCALL_MAX] =
         .permissions = NXT_PERM_SEMAPHORE,
         .arg_count   = 2U,
         .flags       = NXT_SYSCALL_FLAG_USER_CALLABLE |
-                       NXT_SYSCALL_FLAG_BOOTSTRAP |
-                       NXT_SYSCALL_FLAG_ISR_CALLABLE,
+                       NXT_SYSCALL_FLAG_BOOTSTRAP,
     },
     [NXT_SYSCALL_SEMAPHORE_GIVE] = {
         .id          = NXT_SYSCALL_SEMAPHORE_GIVE,

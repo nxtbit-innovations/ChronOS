@@ -60,6 +60,25 @@ static nxt_tcb_t *current;
 static uint32_t nesting;
 static uint32_t callbacks;
 static nxt_timer_t timer;
+static uint32_t timeout_order;
+
+static void timeout_order_callback_a(nxt_timeout_t *timeout)
+{
+    (void)timeout;
+    CHECK(timeout_order++ == 0U);
+}
+
+static void timeout_order_callback_b(nxt_timeout_t *timeout)
+{
+    (void)timeout;
+    CHECK(timeout_order++ == 1U);
+}
+
+static void timeout_count_callback(nxt_timeout_t *timeout)
+{
+    uint32_t *count = timeout->owner;
+    ++*count;
+}
 
 
 /*==============================================================================
@@ -328,6 +347,35 @@ static void test_timer(void)
     tick(4U);
     CHECK(callbacks == 4U && timer.state == NXT_TIMER_STOPPED);
     CHECK(__nxt_internal_timer_delete(&timer) == NXT_KERNEL_OK);
+
+    /* Exercise equal expiries, rearming, and expiry across tick wrap. */
+    nxt_timeout_t equal_a = {0}, equal_b = {0};
+    timeout_order = 0U;
+    nxt_timeout_init();
+    nxt_timeout_object_init(&equal_a);
+    nxt_timeout_object_init(&equal_b);
+    equal_a.callback = timeout_order_callback_a;
+    equal_b.callback = timeout_order_callback_b;
+    nxt_timeout_insert(&equal_a, 2U);
+    nxt_timeout_insert(&equal_b, 2U);
+    tick(1U);
+    CHECK(timeout_order == 0U);
+    tick(1U);
+    CHECK(timeout_order == 2U);
+
+    nxt_timeout_init();
+    nxt_timeout_t wrap = {0};
+    nxt_timeout_object_init(&wrap);
+    uint32_t expirations = 0U;
+    wrap.owner = &expirations;
+    wrap.callback = timeout_count_callback;
+    nxt_timeout_insert(&wrap, 2U);
+    tick(1U);
+    nxt_timeout_insert(&wrap, 3U); /* Reposition an active node. */
+    tick(2U);
+    CHECK(expirations == 0U);
+    tick(1U);
+    CHECK(expirations == 1U && wrap.state == NXT_TIMEOUT_IDLE);
 }
 
 static void test_stream(void)
@@ -349,27 +397,73 @@ static void test_stream(void)
     CHECK(nxt_object_destroy(&stream.object) == NXT_KERNEL_OK);
 }
 
+static void test_ipc_wait_contract(void)
+{
+    nxt_mailbox_t mailbox = {0};
+    uint32_t mailbox_storage = 0U;
+    nxt_queue_t queue = {0};
+    uint32_t queue_storage[1] = {0U};
+    uint32_t value = 7U;
+    uint32_t output = 0U;
+    uint8_t stream_storage[4] = {0U};
+    uint8_t stream_output[4] = {0U};
+
+    CHECK(__nxt_internal_mailbox_create(&mailbox, &mailbox_storage,
+        sizeof(mailbox_storage)) == NXT_KERNEL_OK);
+    CHECK(__nxt_internal_mailbox_send(&mailbox, &value, 1U) ==
+        NXT_KERNEL_UNSUPPORTED_OP);
+    CHECK(__nxt_internal_mailbox_receive(&mailbox, &output, 1U) ==
+        NXT_KERNEL_UNSUPPORTED_OP);
+    CHECK(mailbox.state == NXT_MAILBOX_EMPTY);
+    CHECK(__nxt_internal_mailbox_send(&mailbox, &value, NXT_NO_WAIT) == NXT_KERNEL_OK);
+    CHECK(__nxt_internal_mailbox_receive(&mailbox, &output, NXT_NO_WAIT) == NXT_KERNEL_OK);
+    CHECK(output == value);
+    CHECK(nxt_object_destroy(&mailbox.obj_header) == NXT_KERNEL_OK);
+
+    CHECK(__nxt_internal_queue_create(&queue, queue_storage, sizeof(value), 1U) == NXT_KERNEL_OK);
+    CHECK(__nxt_internal_queue_send(&queue, &value, 1U) == NXT_KERNEL_UNSUPPORTED_OP);
+    CHECK(__nxt_internal_queue_receive(&queue, &output, 1U) == NXT_KERNEL_UNSUPPORTED_OP);
+    CHECK(queue.used == 0U);
+    CHECK(__nxt_internal_queue_send(&queue, &value, NXT_NO_WAIT) == NXT_KERNEL_OK);
+    CHECK(__nxt_internal_queue_send(&queue, &value, NXT_NO_WAIT) == NXT_KERNEL_QUEUE_FULL);
+    CHECK(__nxt_internal_queue_receive(&queue, &output, NXT_NO_WAIT) == NXT_KERNEL_OK);
+    CHECK(output == value);
+    CHECK(__nxt_internal_queue_receive(&queue, &output, NXT_NO_WAIT) == NXT_KERNEL_QUEUE_EMPTY);
+    CHECK(nxt_object_destroy(&queue.obj_header) == NXT_KERNEL_OK);
+
+    nxt_stream_buffer_t stream = {0};
+    CHECK(__nxt_internal_stream_buffer_init(&stream, stream_storage,
+        sizeof(stream_storage)) == NXT_STREAM_BUFFER_OK);
+    CHECK(__nxt_internal_stream_buffer_send(&stream, &value, sizeof(value), 1U) == 0U);
+    CHECK(__nxt_internal_stream_buffer_receive(&stream, stream_output,
+        sizeof(stream_output), 1U) == 0U);
+    CHECK(stream.count == 0U);
+    CHECK(nxt_object_destroy(&stream.object) == NXT_KERNEL_OK);
+}
+
 static void test_semaphore(void)
 {
     nxt_semaphore_t sem = {0};
-    nxt_syscall_req_t request = {0};
+    nxt_syscall_req_t requests[3] = {{0}};
+    nxt_tcb_t waiters[3] = {{0}};
     CHECK(__nxt_internal_semaphore_init(&sem, 0U, 1U, NXT_PRIV_KERNEL,
         0U, NXT_OBJECT_FLAG_STATIC) == NXT_KERNEL_OK);
     CHECK(nxt_object_register(&sem.object) == NXT_KERNEL_OK);
-    current = &task;
-    task.state = NXT_TASK_RUNNING;
-    task.pending_syscall = &request;
-    CHECK(__nxt_internal_semaphore_take(&sem, 2U) == NXT_KERNEL_SYSBLOCK);
-    CHECK(task.state == NXT_TASK_BLOCKED);
+    for (uint32_t i = 0U; i < 3U; ++i) {
+        current = &waiters[i];
+        waiters[i].state = NXT_TASK_RUNNING;
+        waiters[i].pending_syscall = &requests[i];
+        CHECK(__nxt_internal_semaphore_take(&sem, 4U) == NXT_KERNEL_SYSBLOCK);
+    }
+    CHECK(sem.wait_list.size == 3U);
     CHECK(__nxt_internal_semaphore_give(&sem) == NXT_KERNEL_OK);
-    CHECK(task.state == NXT_TASK_READY && request.ret == NXT_KERNEL_OK);
-    CHECK(sem.count == 0U && task.timeout.state == NXT_TIMEOUT_IDLE);
-    tick(3U);
-    task.state = NXT_TASK_RUNNING;
-    task.pending_syscall = &request;
-    CHECK(__nxt_internal_semaphore_take(&sem, 2U) == NXT_KERNEL_SYSBLOCK);
-    tick(2U);
-    CHECK(request.ret == NXT_KERNEL_TIMEOUT && sem.wait_list.size == 0U);
+    CHECK(waiters[0].state == NXT_TASK_READY && requests[0].ret == NXT_KERNEL_OK);
+    CHECK(waiters[1].state == NXT_TASK_BLOCKED && waiters[2].state == NXT_TASK_BLOCKED);
+    CHECK(sem.wait_list.size == 2U && sem.count == 0U);
+    CHECK(__nxt_internal_semaphore_give(&sem) == NXT_KERNEL_OK);
+    CHECK(waiters[1].state == NXT_TASK_READY && requests[1].ret == NXT_KERNEL_OK);
+    tick(4U);
+    CHECK(requests[2].ret == NXT_KERNEL_TIMEOUT && sem.wait_list.size == 0U);
     CHECK(__nxt_internal_semaphore_destroy(&sem) == NXT_KERNEL_OK);
     current = NULL;
 }
@@ -459,6 +553,14 @@ static void test_dispatch(void)
     CHECK(nxt_syscall_get_entry(NXT_SYSCALL_QUEUE_CREATE)->handler == nxt_kernel_queue_create);
     CHECK(nxt_syscall_get_entry(NXT_SYSCALL_QUEUE_SEND)->handler == nxt_kernel_queue_send);
     CHECK(nxt_syscall_get_entry(NXT_SYSCALL_QUEUE_RECEIVE)->handler == nxt_kernel_queue_receive);
+    CHECK((nxt_syscall_get_entry(NXT_SYSCALL_SEMAPHORE_GIVE)->flags &
+        NXT_SYSCALL_FLAG_ISR_CALLABLE) != 0U);
+    CHECK((nxt_syscall_get_entry(NXT_SYSCALL_QUEUE_SEND)->flags &
+        NXT_SYSCALL_FLAG_ISR_CALLABLE) != 0U);
+    CHECK((nxt_syscall_get_entry(NXT_SYSCALL_QUEUE_RECEIVE)->flags &
+        NXT_SYSCALL_FLAG_ISR_CALLABLE) == 0U);
+    CHECK((nxt_syscall_get_entry(NXT_SYSCALL_SEMAPHORE_TAKE)->flags &
+        NXT_SYSCALL_FLAG_ISR_CALLABLE) == 0U);
     CHECK(nxt_kernel_queue_send(NULL) == NXT_KERNEL_NULL_PTR);
     request.id = NXT_SYSCALL_QUEUE_CREATE;
     request.args.a = (uint32_t)(uintptr_t)&queue;
@@ -710,6 +812,21 @@ static void test_api(void)
     CHECK(nxt_queue_send(&oversized_queue, payload, NXT_NO_WAIT) ==
         NXT_KERNEL_UNSUPPORTED_OP);
     CHECK(oversized_queue.used == 0U);
+    nxt_syscall_req_t isr_request = {0};
+    isr_request.magic = NXT_SYSCALL_MAGIC;
+    isr_request.version = NXT_SYSCALL_VERSION;
+    isr_request.size = sizeof(isr_request);
+    isr_request.state = NXT_SYSCALL_STATE_DONE;
+    isr_request.id = NXT_SYSCALL_QUEUE_SEND;
+    isr_request.args.a = (uint32_t)(uintptr_t)&bounded_queue;
+    isr_request.args.b = (uint32_t)(uintptr_t)payload;
+    isr_request.args.c = 1U;
+    CHECK(nxt_syscall_validate_isr(&isr_request,
+        nxt_syscall_get_entry(isr_request.id)) == NXT_KERNEL_UNSUPPORTED_OP);
+    isr_request.id = NXT_SYSCALL_SEMAPHORE_TAKE;
+    isr_request.args.b = NXT_NO_WAIT;
+    CHECK(nxt_syscall_validate_isr(&isr_request,
+        nxt_syscall_get_entry(isr_request.id)) == NXT_KERNEL_INVALID_CONTEXT);
     active_exception = 15U;
     CHECK(nxt_semaphore_give(&semaphore) == NXT_KERNEL_INVALID_CONTEXT);
     active_exception = 0U;
@@ -724,6 +841,7 @@ int main(int argc, char **argv)
     if (strcmp(argv[1], "object") == 0) test_object();
     else if (strcmp(argv[1], "timer") == 0) test_timer();
     else if (strcmp(argv[1], "stream") == 0) test_stream();
+    else if (strcmp(argv[1], "ipc_wait") == 0) test_ipc_wait_contract();
     else if (strcmp(argv[1], "semaphore") == 0) test_semaphore();
     else if (strcmp(argv[1], "pool") == 0) test_pool();
     else if (strcmp(argv[1], "cpu") == 0) test_cpu();

@@ -60,6 +60,11 @@ scenarios:
     param0: 0x1106
     param1: 0x3F
 
+  - check: event_parameters
+    event: USER
+    param0: 0x1106
+    param1: 0x3F
+
 metrics:
   context_switch:
     required: true
