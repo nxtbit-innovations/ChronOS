@@ -15,6 +15,21 @@ Review date: 2026-12-07. Scope: first-party API, kernel and port documentation s
 
 NxtCore-SRT is a promising early RTOS with useful hardware evidence, but commercial release readiness is not yet demonstrated. The 24-hour PASS supports the tested configuration and workload. It does not establish worst-case timing, arbitrary interleavings, isolation, or all lifecycle boundaries. Freeze features and close the release gates below before calling the first version stable.
 
+## Hardware evidence update, 2026-12-12
+
+- The full-test report records 22/22 hardware regression cases passing on the
+  NUCLEO-F401RE, with 66,749 analyzed NxTrace events and no reported trace loss.
+- Four Saleae tick captures completed. They are short, single captures and do
+  not establish worst-case timing. IRQ-wakeup analysis is incomplete because
+  the required trigger, ISR, and worker signals were not captured on the
+  analyzer inputs.
+- The capture set is not tied to a recorded source commit. It is baseline
+  evidence and does not close R01 or qualify a release candidate.
+- First-pre-release preparation remains **NO-GO** until the open correctness,
+  timing, provenance, soak, and distribution gates are closed. See the
+  [pre-release readiness plan](pre-release-readiness-2026-12-12.md) and
+  [full hardware report](../../../../hardware-test-results/full-test-report-2026-12-12.md).
+
 ## What is good
 
 - Scheduler, scheduling policy and processor port have separate responsibilities.

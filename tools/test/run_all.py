@@ -66,10 +66,18 @@ TESTS = [
 # These STM32F401 images use the board startup's nominal 16 MHz HSI clock.
 CPU_HZ = 16_000_000
 REGRESSION_CASES = {
-    Path(elf).stem: ("Debug", elf, spec, 1) for elf, spec in TESTS
+    Path(elf).stem: ("ReleaseSoak", elf, spec, 1) for elf, spec in TESTS
 }
+REGRESSION_CASES.update({
+    "test_ipc_concurrent_producer_consumer": (
+        "ReleaseSoak", "test_ipc_concurrent_producer_consumer.elf",
+        "ipc/concurrent_producer_consumer.yml", 1),
+    "test_syscall_isr_policy": (
+        "ReleaseSoak", "test_syscall_isr_policy.elf",
+        "syscall/isr_policy.yml", 1),
+})
 SOAK_CASES = {
-    "soak-smoke-2m": ("SoakReal", "test_system_soak.elf",
+    "soak-smoke-2m": ("ReleaseSoak", "test_system_soak.elf",
                      "integration/system_soak_smoke.yml", 2),
     "soak-24h": ("ReleaseSoak", "test_system_soak.elf",
                  "integration/system_soak.yml", 1440),
