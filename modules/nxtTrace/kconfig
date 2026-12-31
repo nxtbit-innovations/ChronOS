@@ -1,0 +1,90 @@
+# ============================================================================
+# NxtTrace
+# ============================================================================
+#
+# @file    Kconfig
+# @brief   Kconfig configuration for the NxtTrace subsystem.
+#
+# NxtTrace provides:
+#
+#   - Kernel trace event generation
+#   - Trace event/message encoding
+#   - Trace command processing
+#   - Trace runtime management
+#
+# NxtTrace does not implement communication transports.
+#
+# Communication is provided by NxtChannel.
+#
+# Configuration hierarchy:
+#
+#   NXT_TRACE_ENABLE
+#       |
+#       +-- NXT_TRACE_TIMESTAMP_DWT
+#       +-- NXT_TRACE_EVENT_BUFFER_SIZE
+#
+# ============================================================================
+
+
+menu "NxtTrace"
+
+
+# ============================================================================
+# Core Trace Configuration
+# ============================================================================
+
+config NXT_TRACE_TIMESTAMP_DWT
+    bool
+    default y
+    depends on NXT_TRACE_ENABLE
+    help
+      Enable the ARM Cortex-M DWT cycle counter as the timestamp
+      source for NxtTrace events.
+
+      This requires a processor with a compatible DWT implementation.
+
+
+# ============================================================================
+# Trace Buffers
+# ============================================================================
+
+config NXT_TRACE_EVENT_BUFFER_SIZE
+    int "Trace event buffer size"
+    range 64 65536
+    default 24576
+    depends on NXT_TRACE_ENABLE
+    help
+      Size of the target-to-host trace event ring in bytes.
+
+      Increase this value when applications generate a large number
+      of trace events before they can be transported.
+
+
+# ============================================================================
+# Trace Runtime Configuration
+# ============================================================================
+
+# ============================================================================
+# Trace Diagnostics
+# ============================================================================
+
+# ============================================================================
+# Trace Tick
+# ============================================================================
+
+config NXT_TRACE_TICK_ENABLE
+    bool "Enable kernel tick tracing"
+    depends on NXT_TRACE_ENABLE
+    default y
+    help
+      Generate periodic kernel TICK trace events.
+
+config NXT_TRACE_TICK_PERIOD
+    int "Kernel tick trace period"
+    depends on NXT_TRACE_TICK_ENABLE
+    default 1000
+    range 1 4294967295
+    help
+      Number of kernel ticks between TICK trace events.
+
+endmenu

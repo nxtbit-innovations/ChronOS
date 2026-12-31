@@ -1,0 +1,23 @@
+/******************************************************************************
+ * @file    nxt_trace_version.h.in
+ * @author  NxtCore-SRT
+ * @date    2026-09-19
+ * @version 1.0.0
+ * @brief   CMake input template for the generated NxtTrace version header.
+ *
+ * @details
+ * CMake configures this file as nxt_trace_version.h in the component's
+ * generated include directory.
+ *
+ * @note
+ * The current template contains documentation only and consequently emits no
+ * version macros despite the version values configured by CMake.
+ *
+ * @warning
+ * Code must not depend on version declarations from the generated header until
+ * such declarations are added to this template.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
+ ******************************************************************************/

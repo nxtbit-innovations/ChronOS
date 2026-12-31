@@ -1,0 +1,9 @@
+# ============================================================================
+# NxtCore-SRT Processor Port Configuration
+# ============================================================================
+
+config NXT_PORT_ARCH_ARM_CORTEX_M4
+    bool
+    default y
+
+source "$srctree/port/arch/kconfig"

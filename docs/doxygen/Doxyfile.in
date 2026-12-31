@@ -1,0 +1,117 @@
+# ============================================================================
+# @file Doxyfile.in
+# @brief NxtCore-SRT Doxygen configuration.
+# ============================================================================
+
+PROJECT_NAME           = "NxtCore-SRT"
+
+PROJECT_NUMBER         = "@NXT_VERSION@"
+
+PROJECT_BRIEF          = "Secure Real-Time Operating System"
+
+OUTPUT_DIRECTORY       = "@NXT_DOXYGEN_OUTPUT_DIR@"
+
+CREATE_SUBDIRS         = NO
+
+GENERATE_HTML          = YES
+
+HTML_HEADER            = "@CMAKE_CURRENT_SOURCE_DIR@/docs/doxygen/theme/header.html"
+
+HTML_FOOTER            = "@CMAKE_CURRENT_SOURCE_DIR@/docs/doxygen/theme/footer.html"
+
+HTML_EXTRA_STYLESHEET  = "@CMAKE_CURRENT_SOURCE_DIR@/docs/doxygen/theme/nxtcore-docs.css"
+
+HTML_EXTRA_FILES       = \
+    "@CMAKE_CURRENT_SOURCE_DIR@/docs/doxygen/theme/nxtcore-docs.js" \
+    "@CMAKE_CURRENT_SOURCE_DIR@/docs/doxygen/theme/nxtbit-logo.png" \
+    "@CMAKE_CURRENT_SOURCE_DIR@/docs/reference/nxtcore-implementation-reference.html" \
+    "@CMAKE_CURRENT_SOURCE_DIR@/docs/architecture/isr-walkthrough.html"
+
+PROJECT_LOGO           = "@CMAKE_CURRENT_SOURCE_DIR@/docs/doxygen/theme/nxtcore-logo.svg"
+
+HTML_COLORSTYLE        = LIGHT
+
+HTML_DYNAMIC_SECTIONS  = YES
+
+GENERATE_LATEX         = NO
+
+GENERATE_XML           = YES
+
+XML_OUTPUT             = xml
+
+
+# ============================================================================
+# Source
+# ============================================================================
+
+INPUT = \
+    "@CMAKE_CURRENT_SOURCE_DIR@/api" \
+    "@CMAKE_CURRENT_SOURCE_DIR@/kernel" \
+    "@CMAKE_CURRENT_SOURCE_DIR@/modules" \
+    "@CMAKE_CURRENT_SOURCE_DIR@/port" \
+    "@CMAKE_CURRENT_SOURCE_DIR@/docs/index.md" \
+    "@CMAKE_CURRENT_SOURCE_DIR@/docs/guides/getting-started.md" \
+    "@CMAKE_CURRENT_SOURCE_DIR@/docs/architecture/kernel.md" \
+    "@CMAKE_CURRENT_SOURCE_DIR@/docs/architecture/context-switch.md" \
+    "@CMAKE_CURRENT_SOURCE_DIR@/docs/guides/configuration.md" \
+    "@CMAKE_CURRENT_SOURCE_DIR@/docs/guides/testing.md"
+
+RECURSIVE              = YES
+
+
+# ============================================================================
+# Extraction
+# ============================================================================
+
+EXTRACT_ALL            = YES
+
+EXTRACT_PRIVATE        = NO
+
+EXTRACT_STATIC         = YES
+
+SOURCE_BROWSER         = YES
+
+INLINE_SOURCES         = NO
+
+
+# ============================================================================
+# Warnings
+# ============================================================================
+
+WARNINGS               = YES
+
+WARN_IF_UNDOCUMENTED   = YES
+
+WARN_IF_DOC_ERROR      = YES
+
+WARN_NO_PARAMDOC       = YES
+
+QUIET                  = NO
+
+
+# ============================================================================
+# Preprocessor
+# ============================================================================
+
+ENABLE_PREPROCESSING   = YES
+
+MACRO_EXPANSION        = YES
+
+EXPAND_ONLY_PREDEF     = NO
+
+PREDEFINED             = "__attribute__(x)="
+
+
+# ============================================================================
+# Documentation
+# ============================================================================
+
+USE_MDFILE_AS_MAINPAGE = "@CMAKE_CURRENT_SOURCE_DIR@/docs/index.md"
+
+GENERATE_TREEVIEW      = YES
+
+FULL_PATH_NAMES        = YES
+
+JAVADOC_AUTOBRIEF      = YES
+
+OPTIMIZE_OUTPUT_FOR_C  = YES

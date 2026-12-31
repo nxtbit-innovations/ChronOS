@@ -1,0 +1,96 @@
+# ============================================================================
+# NxtTest
+# ============================================================================
+#
+# @file    Kconfig
+# @brief   Kconfig configuration for the NxtTest framework.
+#
+# NxtTest provides:
+#
+#   - Test framework
+#   - Test task management
+#   - Kernel component tests
+#   - Runtime verification
+#
+# NxtTest is a development and verification component and should normally
+# be disabled for production builds.
+#
+# The top-level NxtCore Kconfig owns:
+#
+#   CONFIG_NXT_TEST_ENABLE
+#
+# This file owns the configuration options specific to NxtTest.
+#
+# ============================================================================
+
+
+menu "NxtTest"
+
+
+# ============================================================================
+# Test Components
+# ============================================================================
+
+config NXT_TEST_EVENT_FLAGS
+    bool "Enable Event Flags tests"
+    default y
+    depends on NXT_TEST_ENABLE
+    help
+      Enable the NxtTest test cases for the Event Flags synchronization
+      primitive.
+
+      Disable this option if Event Flags tests are not required.
+
+
+config NXT_TEST_MUTEX
+    bool "Enable Mutex tests"
+    default y
+    depends on NXT_TEST_ENABLE
+    help
+      Enable the NxtTest test cases for the Mutex synchronization primitive.
+
+      Disable this option if Mutex tests are not required.
+
+
+config NXT_TEST_SCHEDULER
+    bool "Enable Scheduler tests"
+    default y
+    depends on NXT_TEST_ENABLE
+    help
+      Enable the NxtTest test cases for the NxtCore scheduler.
+
+      Disable this option if Scheduler tests are not required.
+
+
+config NXT_TEST_TASK
+    bool "Enable Task tests"
+    default y
+    depends on NXT_TEST_ENABLE
+    help
+      Enable the NxtTest test cases for task management.
+
+      Disable this option if Task tests are not required.
+
+
+config NXT_TEST_TIMER
+    bool "Enable Timer tests"
+    default y
+    depends on NXT_TEST_ENABLE
+    help
+      Enable the NxtTest test cases for the software timer subsystem.
+
+      Disable this option if Timer tests are not required.
+
+
+config NXT_TEST_SECURITY
+    bool "Enable Security validation tests"
+    default y
+    depends on NXT_TEST_ENABLE
+    help
+      Enable NxtTest security and validation test cases.
+
+      These tests are intended to validate kernel security boundaries,
+      parameter validation, and related protection mechanisms.
+
+
+endmenu

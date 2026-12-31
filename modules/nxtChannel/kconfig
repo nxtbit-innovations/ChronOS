@@ -1,0 +1,88 @@
+# ============================================================================
+# NxtChannel
+# ============================================================================
+#
+# @file    Kconfig
+# @brief   Configuration options for the NxtChannel module.
+#
+# NxtChannel provides a hardware-independent communication channel
+# abstraction for NxtCore modules.
+#
+# Supported channel backends:
+#
+#   - SEGGER RTT
+#   - UART
+#   - ARM ITM / SWO
+#
+# ============================================================================
+
+
+# ============================================================================
+# NxtChannel
+# ============================================================================
+
+menu "NxtChannel"
+
+
+# ============================================================================
+# Channel Backends
+# ============================================================================
+
+menu "Channel Backends"
+
+
+# ----------------------------------------------------------------------------
+# SEGGER RTT
+# ----------------------------------------------------------------------------
+
+config NXT_CHANNEL_RTT
+    bool "Enable SEGGER RTT backend"
+    default y
+    help
+        Enable the SEGGER RTT backend for NxtChannel.
+
+        The target must provide the required SEGGER RTT
+        implementation.
+
+
+# ----------------------------------------------------------------------------
+# UART
+# ----------------------------------------------------------------------------
+
+config NXT_CHANNEL_UART
+    bool
+    default n
+    help
+        Enable the UART backend for NxtChannel.
+
+        UART hardware configuration is provided by the
+        platform or board layer.
+
+
+# ----------------------------------------------------------------------------
+# ARM ITM / SWO
+# ----------------------------------------------------------------------------
+
+config NXT_CHANNEL_ITM
+    bool
+    default n
+    help
+        Enable the ARM ITM / SWO backend for NxtChannel.
+
+        The target architecture must provide the required
+        ARM ITM support.
+
+endmenu
+
+
+# ============================================================================
+# Channel Configuration
+# ============================================================================
+
+
+
+# ============================================================================
+# NxtChannel
+# ============================================================================
+
+endmenu

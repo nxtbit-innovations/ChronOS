@@ -1,0 +1,4 @@
+# Cortex-M4 settings fixed by the initial release profile.
+comment "STM32F401 Cortex-M4, software floating-point ABI"
+comment "PRIMASK critical sections, SVC highest and PendSV lowest priority"
+comment "Task stack protection and CPU accounting are always compiled"

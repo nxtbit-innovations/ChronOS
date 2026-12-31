@@ -1,0 +1,269 @@
+# ============================================================================
+# NxtCore-SRT
+# ============================================================================
+#
+# @file    Kconfig
+# @brief   Top-level configuration for the NxtCore-SRT RTOS kernel.
+#
+# NxtCore-SRT provides:
+#
+#   - Kernel and task management
+#   - Scheduler
+#   - Synchronization primitives
+#   - Software timers
+#   - Inter-process communication
+#   - Memory management
+#   - System calls
+#   - Diagnostics
+#   - Optional NxtChannel
+#   - Optional NxtTrace
+#   - Optional NxtTest
+#
+# Configuration ownership:
+#
+#   Kconfig
+#       Owns all NxtCore configuration.
+#
+#   modules/*/Kconfig
+#       Owns configuration specific to an optional NxtCore module.
+#
+#   CMake
+#       Owns build-system, compiler, toolchain, architecture and board
+#       configuration.
+#
+# ============================================================================
+
+
+# ============================================================================
+# Main Menu
+# ============================================================================
+
+mainmenu "NxtCore-SRT Configuration"
+
+
+# ============================================================================
+# Scheduler
+# ============================================================================
+
+menu "Target and exception handling"
+# ----------------------------------------------------------------------------
+# Port Layer
+# ----------------------------------------------------------------------------
+
+source "$srctree/port/kconfig"
+
+endmenu
+
+config NXT_SYSCALL_ENABLE
+    bool
+    default y
+    help
+        Enable the NxtCore system call subsystem.
+
+config NXT_SYSCALL_VALIDATE
+    bool
+    depends on NXT_SYSCALL_ENABLE
+    default y
+    help
+        Enable validation of system call arguments and requests.
+
+menu "Task scheduling"
+
+choice
+    prompt "Scheduling policy"
+    default NXT_SCHED_PRIORITY_RR
+
+config NXT_SCHED_FIXED_PRIORITY
+    bool "Fixed priority"
+
+config NXT_SCHED_PRIORITY_RR
+    bool "Fixed priority with round robin among equal priorities"
+
+endchoice
+
+config NXT_SCHEDULER_POLICY
+    int
+    default 0 if NXT_SCHED_FIXED_PRIORITY
+    default 2
+
+endmenu
+
+
+# ============================================================================
+# Synchronization
+# ============================================================================
+
+menu "Synchronization"
+
+config NXT_MUTEX_ENABLE
+    bool "Enable mutex support"
+    default y
+    help
+        Enable mutex synchronization primitives.
+
+config NXT_MUTEX_RECURSIVE
+    bool "Enable recursive mutex"
+    depends on NXT_MUTEX_ENABLE
+    default y
+    help
+        Enable recursive mutex locking.
+
+config NXT_MUTEX_TIMEOUT
+    bool "Enable mutex timeout"
+    depends on NXT_MUTEX_ENABLE
+    default y
+    help
+        Enable timeout support when acquiring a mutex.
+
+config NXT_EVENT_FLAGS_ENABLE
+    bool "Enable event flags"
+    default y
+    help
+        Enable event flag synchronization.
+
+config NXT_SEMAPHORE_ENABLE
+    bool "Enable semaphore"
+    default y
+    help
+        Enable semaphore synchronization.
+
+endmenu
+
+
+# ============================================================================
+# Software Timers
+# ============================================================================
+
+menu "Software Timers"
+
+config NXT_TIMER_ENABLE
+    bool "Enable software timers"
+    default y
+    help
+        Enable the NxtCore software timer subsystem.
+
+endmenu
+
+
+# ============================================================================
+# Inter-Process Communication
+# ============================================================================
+
+menu "Queues, mailboxes and streams"
+
+config NXT_MAILBOX_ENABLE
+    bool "Enable mailbox"
+    default y
+    help
+        Enable mailbox-based inter-process communication.
+
+config NXT_QUEUE_ENABLE
+    bool "Enable queue"
+    default y
+    help
+        Enable message queues.
+
+config NXT_STREAM_BUFFER_ENABLE
+    bool "Enable stream buffer"
+    default y
+    help
+        Enable stream buffer based communication.
+
+endmenu
+
+
+# ============================================================================
+# Memory Management
+# ============================================================================
+
+menu "Fixed block memory"
+
+config NXT_MEMPOOL_ENABLE
+    bool "Enable memory pools"
+    default y
+    help
+        Enable fixed-size memory pool support.
+
+endmenu
+
+
+# ============================================================================
+# NxtCore Modules
+# ============================================================================
+
+menu "Diagnostics"
+
+config NXT_BENCH_ENABLE
+    bool "Enable GPIO timing benchmarks"
+    default n
+    help
+        Permit dedicated benchmark firmware to initialize GPIO outputs
+        and emit timing markers for external capture on STM32F401.
+        Dedicated firmware fixtures configure the board pins.
+
+config NXT_BENCH_KERNEL_PROBES
+    bool "Measure PendSV and port interrupt masking"
+    depends on NXT_BENCH_ENABLE
+    default n
+    help
+        Emit PB12 and PB13 markers in the Cortex-M4 port. Use only
+        in a dedicated benchmark build with these outputs reserved.
+
+endmenu
+
+menu "Transport, trace and test modules"
+
+
+# ----------------------------------------------------------------------------
+# NxtChannel
+# ----------------------------------------------------------------------------
+
+config NXT_CHANNEL_ENABLE
+    bool "Enable NxtChannel"
+    default y
+    help
+        Enable the NxtChannel communication abstraction.
+
+if NXT_CHANNEL_ENABLE
+
+source "$srctree/modules/nxtChannel/kconfig"
+
+endif
+
+
+# ----------------------------------------------------------------------------
+# NxtTrace
+# ----------------------------------------------------------------------------
+
+config NXT_TRACE_ENABLE
+    bool "Enable NxtTrace"
+    depends on NXT_CHANNEL_ENABLE && NXT_CHANNEL_RTT
+    default y
+    help
+        Enable the NxtTrace tracing and diagnostic subsystem.
+
+if NXT_TRACE_ENABLE
+
+source "$srctree/modules/nxtTrace/kconfig"
+
+endif
+
+
+# ----------------------------------------------------------------------------
+# NxtTest
+# ----------------------------------------------------------------------------
+
+config NXT_TEST_ENABLE
+    bool "Enable NxtTest"
+    default n
+    help
+        Enable the NxtTest runtime test framework.
+
+if NXT_TEST_ENABLE
+
+source "$srctree/modules/nxtTest/kconfig"
+
+endif
+
+
+endmenu

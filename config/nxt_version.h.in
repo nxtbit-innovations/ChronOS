@@ -1,0 +1,148 @@
+/******************************************************************************
+ * @file    nxt_version.h.in
+ * @author  NxtCore-SRT
+ * @date    2026-09-19
+ * @version 0.1.0
+ * @brief   CMake template for the NxtCore-SRT version header.
+ *
+ * @details
+ * CMake substitutes the @c NXT_VERSION_MAJOR, @c NXT_VERSION_MINOR,
+ * @c NXT_VERSION_PATCH, and @c NXT_VERSION cache values into this template to
+ * generate @c nxt_version.h in the build tree.
+ *
+ * The generated header provides:
+ * - Individual semantic-version components.
+ * - Short and full printable version strings.
+ * - A decimal numeric encoding for compile-time comparisons.
+ *
+ * Version values use the MAJOR.MINOR.PATCH form. Their defaults are owned by
+ * the top-level CMake configuration rather than this template.
+ *
+ * @note Edit this template or the CMake cache inputs, then reconfigure the
+ *       build to update the generated header.
+ *
+ * @warning Do not edit the generated nxt_version.h file directly; CMake will
+ *          overwrite it on the next configuration run.
+ *
+ * @copyright
+ * Copyright (c) 2026 NxtCore-SRT.
+ * All rights reserved.
+ ******************************************************************************/
+
+#ifndef NXT_VERSION_H
+#define NXT_VERSION_H
+
+/*==============================================================================
+ *                         C++ COMPATIBILITY
+ *============================================================================*/
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+
+/*==============================================================================
+ *                          PUBLIC DEFINITIONS
+ *============================================================================*/
+/**
+ * @brief Configured semantic-version major component.
+ *
+ * This value is substituted from the CMake NXT_VERSION_MAJOR cache variable.
+ * Increment it when incompatible API or ABI changes are introduced.
+ */
+#define NXT_VERSION_MAJOR    @NXT_VERSION_MAJOR@
+
+
+/**
+ * @brief Configured semantic-version minor component.
+ *
+ * This value is substituted from the CMake NXT_VERSION_MINOR cache variable.
+ * Increment it when backward-compatible functionality is added.
+ */
+#define NXT_VERSION_MINOR    @NXT_VERSION_MINOR@
+
+
+/**
+ * @brief Configured semantic-version patch component.
+ *
+ * This value is substituted from the CMake NXT_VERSION_PATCH cache variable.
+ * Increment it for backward-compatible bug fixes.
+ */
+#define NXT_VERSION_PATCH    @NXT_VERSION_PATCH@
+
+
+/**
+ * @brief Configured semantic version as a string literal.
+ *
+ * The default configuration expands this macro to @c "0.1.0".
+ */
+#define NXT_VERSION_STRING   "@NXT_VERSION@"
+
+
+/**
+ * @brief NxtCore-SRT product name as a string literal.
+ */
+#define NXT_VERSION_NAME     "NxtCore-SRT"
+
+
+/**
+ * @brief Product name and semantic version as one string literal.
+ *
+ * Adjacent string-literal concatenation produces a value such as
+ * "NxtCore-SRT 0.1.0" without runtime formatting or storage allocation.
+ */
+#define NXT_VERSION_FULL     NXT_VERSION_NAME " " NXT_VERSION_STRING
+
+
+/*==============================================================================
+ *                         VERSION CODE HELPERS
+ *============================================================================*/
+
+/**
+ * @brief Encode a semantic version into a numeric value.
+ *
+ * The result is calculated as @c major * 10000 + @c minor * 100 + @c patch.
+ * For example, version 1.2.3 encodes to 10203.
+ *
+ * @param[in] major Major version component.
+ * @param[in] minor Minor version component.
+ * @param[in] patch Patch version component.
+ *
+ * @return Decimal encoding of the supplied version components.
+ *
+ * @note Keep @p minor and @p patch in the range 0 through 99 when the encoded
+ *       value must preserve a unique MAJOR.MINOR.PATCH representation.
+ * @warning The macro performs unsigned arithmetic without range or overflow
+ *          checking.
+ */
+#define NXT_VERSION_ENCODE(major, minor, patch) \
+    (((major) * 10000U) + \
+     ((minor) * 100U)  + \
+     (patch))
+
+
+/**
+ * @brief Current NxtCore-SRT version encoded as a numeric value.
+ *
+ * Equivalent to calling NXT_VERSION_ENCODE() with NXT_VERSION_MAJOR,
+ * NXT_VERSION_MINOR, and NXT_VERSION_PATCH.
+ */
+#define NXT_VERSION_CODE \
+    NXT_VERSION_ENCODE(NXT_VERSION_MAJOR, \
+                       NXT_VERSION_MINOR, \
+                       NXT_VERSION_PATCH)
+
+
+/*==============================================================================
+ *                         C++ COMPATIBILITY
+ *============================================================================*/
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* NXT_VERSION_H */
+
+/*==============================================================================
+ *                              END OF FILE
+ *============================================================================*/
