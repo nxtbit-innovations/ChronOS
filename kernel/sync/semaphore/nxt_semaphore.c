@@ -30,7 +30,7 @@
 #include "nxt_kernel.h"
 #include "nxt_port.h"
 #include "nxt_timeout.h"
-#include "nxt_trace.h"
+#include "nxt_trace_internal.h"
 
 #include <stddef.h>
 #include <stdint.h>

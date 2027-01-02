@@ -80,6 +80,10 @@ extern "C" {
 #define NXT_NORETURN __attribute__((noreturn))
 #endif
 
+#ifndef NXT_WEAK
+#define NXT_WEAK __attribute__((weak))
+#endif
+
 #ifdef __cplusplus
 }
 #endif

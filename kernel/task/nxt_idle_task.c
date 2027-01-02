@@ -28,7 +28,7 @@
 #include "nxt_task.h"
 #include "nxt_cpu_stats.h"
 #include "nxt_api.h"
-#include "nxt_trace.h"
+#include "nxt_trace_internal.h"
 #include "nxt_port.h"
 
 /*----------------------------------------------------------------------------
@@ -107,7 +107,7 @@ nxt_kernel_status_t nxt_idle_task_create(void)
         &g_idle_tcb,
         nxt_idle_task,
         NULL,
-        "Idle Task",
+        (const uint8_t *)"Idle Task",
         g_idle_stack,
         NXT_IDLE_STACK_SIZE,
         NXT_IDLE_PRIORITY,

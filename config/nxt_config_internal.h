@@ -55,7 +55,7 @@
  * and module Kconfig files. Boolean symbols that are disabled are omitted by
  * Kconfiglib rather than emitted with a zero value.
  */
-#include "nxt_config.h"
+#include "chronos_config.h"
 
 
 #endif /* NXT_CONFIG_INTERNAL_H */

@@ -22,7 +22,7 @@
  * All rights reserved.
  ******************************************************************************/
 
-#include "nxt_config.h"
+#include "chronos_config.h"
 #include "nxt_trace_backend.h"
 #include "nxt_port.h"
 

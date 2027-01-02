@@ -413,7 +413,6 @@ void nxt_port_isb(void);
  */
 void nxt_port_wfi(void);
 
-
 #ifdef __cplusplus
 }
 #endif

@@ -27,7 +27,7 @@
 #include "nxt_stream_buffer.h"
 #include "nxt_kernel.h"
 #include "nxt_object.h"
-#include "nxt_trace.h"
+#include "nxt_trace_internal.h"
 
 #include <string.h>
 
@@ -35,32 +35,6 @@
 /*==============================================================================
  *                          PRIVATE FUNCTIONS
  *============================================================================*/
-
-/**
- * @brief Advance a circular buffer index.
- *
- * @param[in] index    Current index.
- * @param[in] capacity Nonzero buffer capacity.
- *
- * @return Incremented index, wrapped to zero at @p capacity.
- * @note This helper is currently unused by the bulk-transfer implementation.
- */
-static size_t
-nxt_stream_buffer_advance_index(
-    size_t index,
-    size_t capacity
-)
-{
-    index++;
-
-    if (index >= capacity)
-    {
-        index = 0U;
-    }
-
-    return index;
-}
-
 
 /**
  * @brief Performs basic stream-buffer pointer and capacity validation.

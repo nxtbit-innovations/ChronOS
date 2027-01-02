@@ -57,7 +57,13 @@ extern "C" {
  *                         PUBLIC ENUMERATIONS
  *============================================================================*/
 
-/** @brief Non-recoverable condition recorded by the panic subsystem. */
+/**
+ * @brief Non-recoverable condition recorded by the panic subsystem.
+ *
+ * @note
+ * Architecture-specific exception conditions may be mapped to the
+ * corresponding panic reason by the architecture port.
+ */
 typedef enum
 {
     NXT_PANIC_UNKNOWN = 0,       /**< Unclassified panic condition. */
@@ -71,85 +77,64 @@ typedef enum
     NXT_PANIC_SCHEDULER_ERROR,   /**< Scheduler failure. */
     NXT_PANIC_CONTEXT_SWITCH,    /**< Context-switch failure. */
     NXT_PANIC_ASSERT,            /**< Failed NXT_ASSERT() expression. */
-    NXT_PANIC_HARDFAULT,         /**< Cortex-M HardFault exception. */
-    NXT_PANIC_MEMFAULT,          /**< Cortex-M memory-management fault. */
-    NXT_PANIC_BUSFAULT,          /**< Cortex-M bus fault. */
-    NXT_PANIC_USAGEFAULT,        /**< Cortex-M usage fault. */
+
+    NXT_PANIC_HARDFAULT,         /**< HardFault or equivalent processor fault. */
+    NXT_PANIC_MEMFAULT,          /**< Memory-management fault. */
+    NXT_PANIC_BUSFAULT,          /**< Bus fault. */
+    NXT_PANIC_USAGEFAULT,        /**< Invalid processor operation or usage fault. */
+
     NXT_PANIC_USER,              /**< Application-selected panic reason. */
-    NXT_PANIC_INVALID_SVC        /**< Unsupported SVC operation number. */
+    NXT_PANIC_INVALID_SVC        /**< Unsupported system-call operation number. */
+
 } nxt_panic_reason_t;
+
 
 /*==============================================================================
  *                          PUBLIC STRUCTURES
  *============================================================================*/
 
 /**
- * @brief Cortex-M processor state captured during exception panic entry.
- *
- * @details r0-r3, r12, lr, pc, and xpsr come from the hardware exception
- * frame. MSP, PSP, and the special mask/control registers are sampled by the
- * C fault handler. @p sp identifies the exception frame selected by EXC_RETURN.
- */
-typedef struct
-{
-    uint32_t r0;        /**< Stacked general-purpose register R0. */
-    uint32_t r1;        /**< Stacked general-purpose register R1. */
-    uint32_t r2;        /**< Stacked general-purpose register R2. */
-    uint32_t r3;        /**< Stacked general-purpose register R3. */
-    uint32_t r12;       /**< Stacked general-purpose register R12. */
-
-    uint32_t lr;        /**< Stacked link register. */
-    uint32_t pc;        /**< Stacked program counter at the fault. */
-    uint32_t sp;        /**< Address of the basic exception stack frame. */
-    uint32_t xpsr;      /**< Stacked program status register. */
-
-    uint32_t msp;       /**< Main stack pointer sampled in the handler. */
-    uint32_t psp;       /**< Process stack pointer sampled in the handler. */
-
-    uint32_t control;   /**< CONTROL register sampled in the handler. */
-    uint32_t primask;   /**< PRIMASK register sampled after IRQ masking. */
-    uint32_t basepri;   /**< BASEPRI register sampled in the handler. */
-    uint32_t faultmask; /**< FAULTMASK register sampled in the handler. */
-} nxt_cpu_context_t;
-
-/** @brief Snapshot of Cortex-M system fault status registers. */
-typedef struct
-{
-    uint32_t cfsr;  /**< Configurable Fault Status Register value. */
-    uint32_t hfsr;  /**< HardFault Status Register value. */
-    uint32_t mmfar; /**< Memory Manage Fault Address Register value. */
-    uint32_t bfar;  /**< Bus Fault Address Register value. */
-    uint32_t shcsr; /**< System Handler Control and State Register value. */
-} nxt_fault_regs_t;
-
-/**
  * @brief Retained diagnostic information for the most recent panic entry.
  *
- * @note Fields unavailable to a panic path remain at their previous or
- * zero-initialized values. The ordinary kernel-panic path fills source, tick,
- * task, and fault data; the exception path fills reason, task, CPU, and fault
- * data.
+ * @details
+ * Contains architecture-independent kernel panic information and an
+ * opaque reference to the processor-specific diagnostic record.
+ *
+ * The architecture port owns the diagnostic record and determines its
+ * internal representation.
+ *
+ * @note
+ * Fields unavailable to a particular panic path remain zero or NULL.
+ *
+ * @note
+ * The diagnostic pointer is borrowed. Its storage must remain valid
+ * throughout post-mortem inspection.
  */
 typedef struct
 {
     nxt_panic_reason_t reason; /**< Recorded panic classification. */
 
-    const char *file;    /**< Borrowed source-file string, when supplied. */
-    uint32_t line;       /**< Source line, or zero when unavailable. */
-    const char *message; /**< Borrowed diagnostic string, when supplied. */
+    const char *file;          /**< Borrowed source-file string, when supplied. */
+    uint32_t line;             /**< Source line, or zero when unavailable. */
+    const char *message;       /**< Borrowed diagnostic string, when supplied. */
 
-    uint32_t tick; /**< Kernel tick captured by ordinary panic entry. */
+    uint32_t tick;             /**< Kernel tick captured during panic entry. */
 
-    void *task; /**< Current task pointer, or NULL before a task is current. */
+    void *task;                /**< Current task, or NULL when unavailable. */
 
-    nxt_cpu_context_t cpu; /**< Exception CPU context, when supplied. */
+    /**
+     * @brief Architecture-specific diagnostic record.
+     *
+     * @details
+     * Points to a port-owned diagnostic structure. Its layout must only
+     * be interpreted using the matching architecture-port definitions.
+     */
+    const void *port_diagnostics;
 
-    nxt_fault_regs_t fault; /**< Cortex-M fault-register snapshot. */
-
-#if NXT_PANIC_ENABLE_STACK_DUMP
-    uint32_t stack[NXT_PANIC_STACK_DUMP_SIZE]; /**< Reserved stack snapshot. */
-    uint32_t stack_size; /**< Number of valid words in @p stack. */
-#endif
+    /**
+     * @brief Size of the architecture-specific diagnostic record in bytes.
+     */
+    uint32_t port_diagnostics_size;
 
 } nxt_panic_info_t;
 
@@ -165,13 +150,14 @@ typedef struct
  * @param[in] line    Source line associated with the panic.
  * @param[in] message Persistent diagnostic string, or NULL.
  *
- * @details Disables maskable interrupts, records the kernel tick and current
- * task, captures fault registers, optionally emits a debug event, invokes
- * nxt_panic_user_hook(), and then spins forever.
+ * @details
+ * Disables maskable interrupts, records the kernel tick and current task,
+ * captures available processor diagnostics through the architecture port,
+ * optionally emits a debug event, invokes nxt_panic_user_hook(), and
+ * permanently halts execution.
  *
- * @warning This function never returns. The current software-panic path does
- * not set its recursion guard, so recursive entry from the user hook is not
- * suppressed by that guard.
+ * @warning
+ * This function never returns.
  */
 NXT_NORETURN
 void nxt_kernel_panic(
@@ -180,64 +166,56 @@ void nxt_kernel_panic(
     uint32_t    line,
     const char *message);
 
+
 /**
  * @brief Returns the retained panic record.
  *
  * @return Pointer to the module-owned panic information record.
  *
- * @note The record is initialized to zero before any panic and is updated
- * without synchronization during panic entry. Callers must not modify it.
+ * @note
+ * The record is initialized before panic entry and updated without
+ * synchronization during panic handling. Callers must not modify it.
  */
 const nxt_panic_info_t *nxt_panic_get_info(void);
+
 
 /**
  * @brief Records an exception-derived panic and halts execution.
  *
- * @param[in] reason Exception classification to record.
- * @param[in] ctx    Captured CPU context, or NULL when unavailable.
+ * @param[in] reason            Panic classification associated with the exception.
+ * @param[in] exception_context Opaque architecture-specific exception context.
  *
- * @details Disables maskable interrupts, rejects recursive exception panic
- * entry, records the current task and fault registers, emits a trace event and
- * optional debug event, and then repeatedly executes a breakpoint instruction.
+ * @details
+ * Records generic kernel diagnostic information and delegates processor-
+ * specific exception capture to the selected architecture port.
  *
- * @warning This function never returns. When @p ctx is non-NULL it must point
- * to readable context storage for the duration of the call.
+ * The exception context is interpreted exclusively by the architecture port.
+ * Pass NULL when no exception context is available.
+ *
+ * @warning
+ * This function never returns.
  */
-void nxt_panic_from_exception(nxt_panic_reason_t reason,
-                              nxt_cpu_context_t *ctx);
+NXT_NORETURN
+void nxt_panic_from_exception(
+    nxt_panic_reason_t reason,
+    const void *exception_context);
 
-/* Repeated declaration retained for source compatibility. */
-const nxt_panic_info_t *nxt_panic_get_info(void);
-
-__attribute__((weak))
 /**
- * @brief Receives the completed software-panic record before the final halt.
+ * @brief Receives the completed panic record before the final halt.
  *
  * @param[in] info Pointer to the module-owned panic record.
  *
- * @details Applications may provide a strong definition to replace the weak
- * no-op implementation. The hook is called only by nxt_kernel_panic(); the
- * exception panic path does not invoke it.
+ * @details
+ * Applications may provide a strong definition to replace the weak
+ * no-op implementation.
  *
- * @warning Interrupts are disabled. The hook must not block, return through an
- * RTOS wait, attempt recovery, or recursively enter the software panic path.
+ * @warning
+ * Interrupts are disabled. The hook must not block, attempt recovery,
+ * wait on RTOS objects, or recursively enter the panic subsystem.
  */
+__attribute__((weak))
 void nxt_panic_user_hook(const nxt_panic_info_t *info);
 
-/**
- * @brief Handle a processor fault exception.
- *
- * @param[in] stack_frame Pointer to the raw exception stack frame.
- * @param[in] exc_return Original Cortex-M EXC_RETURN value.
- * @param[in] fault_id Processor fault exception identifier.
- *
- * @note
- * This function must not return to the faulting execution context.
- */
-void nxt_panic_fault_handler_c(
-    uint32_t *stack_frame,
-    uint32_t exc_return,
-    uint32_t fault_id);
 
 /*==============================================================================
  *                          ASSERTION MACROS
@@ -245,8 +223,11 @@ void nxt_panic_fault_handler_c(
 
 /**
  * @brief Halts with NXT_PANIC_ASSERT when an expression evaluates false.
+ *
  * @param[in] expr Expression evaluated exactly once.
- * @warning A failed assertion does not return and disables interrupts.
+ *
+ * @warning
+ * A failed assertion does not return and disables maskable interrupts.
  */
 #define NXT_ASSERT(expr)                         \
     do                                           \
@@ -261,11 +242,15 @@ void nxt_panic_fault_handler_c(
         }                                        \
     } while (0)
 
+
 /**
  * @brief Halts with a caller-selected panic reason and message.
+ *
  * @param[in] reason  Value from nxt_panic_reason_t.
  * @param[in] message Persistent diagnostic string, or NULL.
- * @warning The arguments are evaluated once and a call never returns.
+ *
+ * @warning
+ * The arguments are evaluated once and the call never returns.
  */
 #define NXT_KERNEL_PANIC(reason, message)        \
     do                                           \
@@ -281,7 +266,7 @@ void nxt_panic_fault_handler_c(
 }
 #endif
 
-#endif
+#endif /* NXT_PANIC_H */
 
 /*==============================================================================
  *                              END OF FILE

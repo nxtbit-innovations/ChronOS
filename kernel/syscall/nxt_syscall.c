@@ -124,7 +124,7 @@ nxt_syscall_status_t nxt_syscall_task_create(
     void     *tcb,
     void    (*entry)(void *),
     void     *arg,
-    uint8_t  *name,
+    const uint8_t  *name,
     void     *stack,
     uint32_t  stack_size_words,
     uint32_t  priority

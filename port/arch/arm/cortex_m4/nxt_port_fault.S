@@ -51,7 +51,7 @@
  * @note
  * This function must not return.
  */
-.extern nxt_panic_fault_handler_c
+.extern nxt_port_fault_handler_c
 
 
 /* ============================================================================
@@ -102,7 +102,7 @@
     movs    r2, #\fault_id
 
     /* Transfer control to the common C fault handler. */
-    b       nxt_panic_fault_handler_c
+    b       nxt_port_fault_handler_c
 
 .endm
 

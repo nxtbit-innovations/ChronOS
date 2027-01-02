@@ -14,6 +14,7 @@
 target_sources(chronos_kernel
     PRIVATE
         nxt_port.c
+        nxt_port_panic.c
         nxt_port_context.S
         nxt_port_fault.S
         nxt_port_svc.S

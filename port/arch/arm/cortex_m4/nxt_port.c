@@ -23,12 +23,12 @@
 
 #include "nxt_port.h"
 #include "nxt_port_arch.h"
-#include "nxt_config.h"
+#include "chronos_config.h"
 #include "nxt_tcb.h"
 #include "nxt_panic.h"
 
+// #include "core_cm4.h"
 #include "stm32f401xe.h"
-#include "core_cm4.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -139,6 +139,25 @@ static void nxt_port_fpu_init(void)
 
 #endif
 
+/**
+ * @brief Initialize the Cortex-M4 DWT cycle counter.
+ *
+ * @details
+ * Enables CoreSight trace access and starts the 32-bit DWT cycle counter.
+ *
+ * The counter is shared by CPU statistics and trace timestamp consumers.
+ */
+static void nxt_port_dwt_init(void)
+{
+    CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+
+    DWT->CYCCNT = 0U;
+    DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+
+    __DSB();
+    __ISB();
+}
+
 /* ============================================================================
  * Port Initialization
  * ========================================================================== */
@@ -166,6 +185,8 @@ void nxt_port_init(void)
     NVIC_SetPriority(PendSV_IRQn,  (1UL << __NVIC_PRIO_BITS) - 1UL);
     NVIC_SetPriority(SysTick_IRQn, (1UL << __NVIC_PRIO_BITS) - 1UL);
 
+    nxt_port_dwt_init();
+    
 #if (NXT_PORT_FPU_CONTEXT_SUPPORT == 1U)
 
     nxt_port_fpu_init();
@@ -299,6 +320,7 @@ void nxt_port_exit_critical(uint32_t state)
 {
     __DMB();
 
+// remove this in the future
 #if CONFIG_NXT_BENCH_KERNEL_PROBES
     if (state == 0U) {
         GPIOB->BSRR = 1UL << 29U;
@@ -644,4 +666,3 @@ uint32_t *nxt_port_stack_init(
 
     return sp;
 }
-

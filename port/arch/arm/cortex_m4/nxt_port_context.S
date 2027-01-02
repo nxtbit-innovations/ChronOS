@@ -30,7 +30,7 @@
 .thumb
 
 #include "nxt_port_asm.h"
-#include "nxt_config.h"
+#include "chronos_config.h"
 
 /* ============================================================================
  * Configuration validation
@@ -243,6 +243,7 @@ PendSV_Handler:
     dsb
     isb
 
+// remove this in the future
 #if CONFIG_NXT_BENCH_KERNEL_PROBES
     ldr     r3, =0x40020418
     mov.w   r12, #(1 << 28)

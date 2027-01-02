@@ -30,8 +30,7 @@
 #include "nxt_tcb.h"
 #include "nxt_kernel.h"
 #include "nxt_idle_task.h"
-#include "stm32f401xe.h"
-#include "core_cm4.h"
+#include "nxt_port.h"
 
 /*==============================================================================
  *                          PRIVATE VARIABLES
@@ -48,31 +47,19 @@ static uint64_t g_slice_cycles;
 /* Sample at least once per tick, including long uninterrupted task runs. */
 static void nxt_cpu_stats_account(void)
 {
-    uint32_t now = DWT->CYCCNT;
+    uint32_t now = nxt_port_get_timestamp();
     uint32_t delta = now - g_last_cycle;
+
     g_last_cycle = now;
     if (g_accounted_task != NULL) {
         g_accounted_task->cpu_stats.runtime_cycles += delta;
         g_slice_cycles += delta;
         g_sys_stats.total_cycles += delta;
+
         if (g_accounted_task == nxt_idle_task_get_tcb()) {
             g_sys_stats.idle_cycles += delta;
         }
     }
-}
-
-/*==============================================================================
- *                          PRIVATE FUNCTIONS
- *============================================================================*/
-
-/**
- * @brief Reads the Cortex-M DWT cycle counter directly.
- * @return Current 32-bit CYCCNT value.
- * @pre DWT access must be enabled by nxt_cpu_stats_init() or another subsystem.
- */
-static inline uint32_t cpu_get_cycles(void)
-{
-    return DWT->CYCCNT;
 }
 
 /*==============================================================================
@@ -82,11 +69,6 @@ static inline uint32_t cpu_get_cycles(void)
 /* Reset the shared DWT counter and all module-owned aggregate state. */
 void nxt_cpu_stats_init(void)
 {
-    /* CoreSight trace access gates the DWT register block. */
-    CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
-    DWT->CYCCNT = 0;
-    DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
-
     g_last_cycle = 0;
     g_accounted_task = NULL;
     g_slice_cycles = 0;
@@ -119,7 +101,7 @@ void nxt_cpu_stats_task_switch_in(struct nxt_tcb *tcb)
     nxt_cpu_stats_account();
     g_accounted_task = tcb;
     g_slice_cycles = 0U;
-    tcb->cpu_stats.last_start_cycle = cpu_get_cycles();
+    tcb->cpu_stats.last_start_cycle = nxt_port_get_timestamp();
     tcb->cpu_stats.context_switch_count++;
 
     g_sys_stats.context_switches++;

@@ -26,7 +26,7 @@
 #include "nxt_task.h"
 #include "nxt_scheduler.h"
 #include "nxt_priority.h"
-#include "nxt_config.h"
+#include "chronos_config.h"
 #include "nxt_object.h"
 #include "nxt_stack.h"
 #include "nxt_kernel.h"
@@ -53,7 +53,7 @@ nxt_kernel_status_t __nxt_internal_task_create(
     nxt_tcb_t *tcb,
     void     (*entry)(void *),
     void      *arg,
-    uint8_t   *name,
+    const uint8_t *name,
     uint32_t  *stack_mem,
     uint32_t   stack_size_words,
     uint32_t   priority,

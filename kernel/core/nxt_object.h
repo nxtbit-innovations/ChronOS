@@ -195,7 +195,7 @@ nxt_kernel_status_t nxt_object_unregister(
  */
 nxt_kernel_status_t nxt_object_set_name(
     nxt_object_header_t *object,
-    const char *name);
+    const uint8_t *name);
 
 /**
  * @brief Validates an object's magic, lifecycle, and exact type.

@@ -28,7 +28,7 @@
 
 #include "nxt_mailbox.h"
 #include "nxt_kernel.h"
-#include "nxt_trace.h"
+#include "nxt_trace_internal.h"
 
 #include <string.h>
 

@@ -183,7 +183,7 @@ nxt_kernel_status_t nxt_object_unregister(
 /* Copy at most capacity minus one bytes and force null termination. */
 nxt_kernel_status_t nxt_object_set_name(
     nxt_object_header_t *object,
-    const char *name)
+    const uint8_t *name)
 {
     if ((object == NULL) || (name == NULL))
     {

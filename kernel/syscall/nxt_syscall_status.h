@@ -26,30 +26,20 @@
 /** @brief Kernel result returned across the syscall boundary. */
 typedef nxt_kernel_status_t nxt_syscall_status_t;
 
-enum
-{
-    NXT_SYSCALL_OK = NXT_KERNEL_OK, /**< Operation completed successfully. */
+/*==============================================================================
+ *                         PUBLIC STATUS ALIASES
+ *============================================================================*/
 
-    /* Generic errors */
-    NXT_SYSCALL_ERR_INVALID_ID = NXT_KERNEL_UNSUPPORTED_SYSCALL, /**< Syscall identifier is invalid. */
-    NXT_SYSCALL_ERR_INVALID_PARAM = NXT_KERNEL_INVALID_PARAM, /**< A supplied parameter is invalid. */
-    NXT_SYSCALL_ERR_NULL_PTR = NXT_KERNEL_NULL_PTR, /**< A required pointer is NULL. */
-
-    /* Permission / security (future-proof) */
-    NXT_SYSCALL_ERR_DENIED = NXT_KERNEL_PERMISSION_DENIED, /**< Caller is not authorized. */
-    NXT_SYSCALL_BLOCKED = NXT_KERNEL_SYSBLOCK, /**< Operation is deferred while the task blocks. */
-
-    /* Kernel issues */
-    NXT_SYSCALL_ERR_KERNEL_FAIL = NXT_KERNEL_FAIL, /**< Kernel service failed. */
-
-    /* Resource issues */
-    NXT_SYSCALL_ERR_NO_MEMORY = NXT_KERNEL_MEM_FAIL, /**< Required memory is unavailable. */
-    NXT_SYSCALL_ERR_NO_TASK = NXT_KERNEL_TASK_NOT_FOUND, /**< Required task is unavailable. */
-
-    /* Unknown */
-    NXT_SYSCALL_ERR_UNKNOWN = NXT_KERNEL_ERR /**< Unclassified failure. */
-
-};
+#define NXT_SYSCALL_OK                NXT_KERNEL_OK
+#define NXT_SYSCALL_ERR_INVALID_ID    NXT_KERNEL_UNSUPPORTED_SYSCALL
+#define NXT_SYSCALL_ERR_INVALID_PARAM NXT_KERNEL_INVALID_PARAM
+#define NXT_SYSCALL_ERR_NULL_PTR      NXT_KERNEL_NULL_PTR
+#define NXT_SYSCALL_ERR_DENIED        NXT_KERNEL_PERMISSION_DENIED
+#define NXT_SYSCALL_BLOCKED           NXT_KERNEL_SYSBLOCK
+#define NXT_SYSCALL_ERR_KERNEL_FAIL   NXT_KERNEL_FAIL
+#define NXT_SYSCALL_ERR_NO_MEMORY     NXT_KERNEL_MEM_FAIL
+#define NXT_SYSCALL_ERR_NO_TASK       NXT_KERNEL_TASK_NOT_FOUND
+#define NXT_SYSCALL_ERR_UNKNOWN       NXT_KERNEL_ERR
 
 #endif
 

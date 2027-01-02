@@ -26,7 +26,7 @@
 
 #include "nxt_mempool.h"
 #include "nxt_kernel.h"
-#include "nxt_trace.h"
+#include "nxt_trace_internal.h"
 
 #include <string.h>
 

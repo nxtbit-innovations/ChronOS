@@ -420,7 +420,7 @@ typedef struct
     void     *tcb; /**< Caller-owned task control block storage. */
     void    (*entry)(void *); /**< Task entry function. */
     void     *arg; /**< Argument forwarded to entry. */
-    uint8_t  *name; /**< Task-name pointer forwarded without validation. */
+    const uint8_t  *name; /**< Task-name pointer forwarded without validation. */
     void     *stack; /**< Caller-owned stack storage. */
     uint32_t  stack_size_words; /**< Stack capacity in words. */
     uint32_t  priority; /**< Requested task priority. */
@@ -509,7 +509,7 @@ nxt_syscall_status_t nxt_syscall_task_create(
     void     *tcb,
     void    (*entry)(void *),
     void     *arg,
-    uint8_t  *name,
+    const uint8_t  *name,
     void     *stack,
     uint32_t  stack_size_words,
     uint32_t  priority

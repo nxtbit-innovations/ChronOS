@@ -42,7 +42,7 @@ option(CHRONOS_ENABLE_DOCUMENTATION
 
 option(CHRONOS_ENABLE_WARNINGS
     "Enable compiler warnings"
-    ON
+    OFF
 )
 
 option(CHRONOS_BUILD_CHANNEL
@@ -338,7 +338,7 @@ target_include_directories(chronos_kernel
         # Generated Kconfig configuration
         "${CHRONOS_KCONFIG_OUTPUT_DIR}"
 
-    PRIVATE
+    # PRIVATE
         # Kernel
         "${CMAKE_CURRENT_SOURCE_DIR}/kernel"
         "${CMAKE_CURRENT_SOURCE_DIR}/kernel/core"
@@ -368,6 +368,12 @@ target_include_directories(chronos_kernel
 
         # Common architecture-port interface
         "${CMAKE_CURRENT_SOURCE_DIR}/port/include"
+
+        # Trace
+        "${CMAKE_CURRENT_SOURCE_DIR}/kernel/trace"
+
+        # Configuration
+        "${CMAKE_CURRENT_SOURCE_DIR}/config"
 )
 
 
@@ -429,6 +435,10 @@ endif()
 
 if(CHRONOS_BUILD_TRACE)
     add_subdirectory(modules/nxtTrace)
+else()
+    target_sources(chronos_kernel PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/kernel/trace/nxt_trace_stub.c"
+    )
 endif()
 
 

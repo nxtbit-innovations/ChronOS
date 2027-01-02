@@ -37,7 +37,7 @@
  */
 
 #include "nxt_module_name.h"
-#include "nxt_config.h"
+#include "chronos_config.h"
 #include "nxt_debug.h"
 #include "nxt_assert.h"
 

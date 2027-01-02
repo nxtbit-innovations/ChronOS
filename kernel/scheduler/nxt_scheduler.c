@@ -35,12 +35,12 @@
 #include "nxt_priority.h"
 #include "nxt_tcb.h"
 #include "nxt_list.h"
-#include "nxt_config.h"
+#include "chronos_config.h"
 
 #include "nxt_port.h"
 #include "nxt_stack.h"
 #include "nxt_panic.h"
-#include "nxt_trace.h"
+#include "nxt_trace_internal.h"
 
 #include <stddef.h>
 #include <string.h>

@@ -30,7 +30,6 @@
 #include "nxt_scheduler.h"
 #include "nxt_port.h"
 #include "nxt_api.h"
-#include "stm32f401xe.h"
 #include "nxt_task.h"
 #include "nxt_idle_task.h"
 #include "nxt_cpu_stats.h"
@@ -38,7 +37,7 @@
 #include "nxt_mutex.h"
 #include "nxt_timeout.h"
 #include "nxt_timer.h"
-#include "nxt_trace.h"
+#include "nxt_trace_internal.h"
 #include "nxt_event_flags.h"
 #include "nxt_semaphore.h"
 #include "nxt_queue.h"
@@ -204,8 +203,6 @@ nxt_kernel_status_t nxt_kernel_task_create(nxt_syscall_req_t *req)
     if (!nxt_kernel_validate_task_create(params)) {
         return NXT_KERNEL_PERMISSION_DENIED;
     }
-
-    nxt_tcb_t *tcb = (nxt_tcb_t *)params->tcb;
 
     status =  __nxt_internal_task_create(
         params->tcb,

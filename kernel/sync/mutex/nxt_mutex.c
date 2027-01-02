@@ -27,8 +27,8 @@
 #include "nxt_object.h"
 #include "nxt_api_section.h"
 #include "nxt_kernel.h"
-#include "nxt_trace.h"
-#include "nxt_config.h"
+#include "nxt_trace_internal.h"
+#include "chronos_config.h"
 
 /* =========================================================
  * INTERNAL MUTEX VALIDATION

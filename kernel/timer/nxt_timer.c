@@ -31,7 +31,7 @@
 #include "nxt_scheduler.h"
 #include "nxt_timeout.h"
 #include "nxt_api_section.h"
-#include "nxt_trace.h"
+#include "nxt_trace_internal.h"
 #include <string.h>
 
 
