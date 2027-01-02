@@ -1,472 +1,482 @@
-# ============================================================================
-# NxtCore
-# ============================================================================
+
+# =============================================================================
+# ChronOS
 #
-# @file    CMakeLists.txt
-# @brief   CMake build configuration for the NxtCore-SRT RTOS kernel.
+# Project : ChronOS Real-Time Operating System
+# Version : 0.1.0
 #
-# NxtCore provides:
+# Purpose:
+#   - Build the generic ChronOS kernel.
+#   - Configure kernel features through Kconfig.
+#   - Select and integrate an architecture-specific port.
+#   - Provide optional ChronOS modules.
 #
-#   - Kernel core
-#   - Task management
-#   - Scheduler
-#   - Synchronization primitives
-#   - Software timers
-#   - IPC
-#   - Memory management
-#   - Syscall subsystem
-#   - Architecture port
-#   - Public API
+# Hardware-specific configuration and vendor dependencies are provided
+# externally by ChronOS-CI.
 #
-# Optional development modules:
-#
-#   - NxtTrace
-#   - NxtTest
-#
-# Dependency architecture:
-#
-#       NxtTrace  -----> NxtCore
-#       NxtTest   -----> NxtCore
-#       NxtTest   -----> NxtTrace
-#
-# IMPORTANT:
-#
-#   NxtCore MUST NOT link against NxtTrace or NxtTest.
-#
-#   NxtCore may include NxtTrace headers when tracing is enabled, but the
-#   final application is responsible for linking NxtTrace.
-#
-# ============================================================================
+# ChronOS Kernel MUST NOT link against optional modules.
+# =============================================================================
 
 
-# ============================================================================
-# NxtCore Library
-# ============================================================================
+# -----------------------------------------------------------------------------
+# 1. CMake requirements
+# -----------------------------------------------------------------------------
 
-add_library(nxtCore STATIC)
+cmake_minimum_required(VERSION 3.22)
 
-
-# ============================================================================
-# Public Alias
-# ============================================================================
-# External users can use:
-#     target_link_libraries(app PRIVATE NxtCore::Core)
-#
-# ============================================================================
-add_library(NxtCore::Core ALIAS nxtCore)
-
-# ============================================================================
-# NxtCore Version
-# ============================================================================
-set(NXT_VERSION_MAJOR 0 CACHE STRING "NxtCore major version")
-set(NXT_VERSION_MINOR 1 CACHE STRING "NxtCore minor version")
-set(NXT_VERSION_PATCH 0 CACHE STRING "NxtCore patch version")
-
-set(
-    NXT_VERSION
-    "${NXT_VERSION_MAJOR}.${NXT_VERSION_MINOR}.${NXT_VERSION_PATCH}"
-    CACHE STRING
-    "NxtCore version"
+project(ChronOS
+    VERSION 0.1.0
+    DESCRIPTION "ChronOS Real-Time Operating System"
+    LANGUAGES C ASM
 )
 
 
-# ============================================================================
-# Kconfig
-# ============================================================================
-include(
-    ${CMAKE_CURRENT_SOURCE_DIR}/cmake/nxt_kconfig.cmake
+# -----------------------------------------------------------------------------
+# 2. ChronOS options
+# -----------------------------------------------------------------------------
+
+option(CHRONOS_ENABLE_DOCUMENTATION
+    "Enable ChronOS documentation generation"
+    OFF
 )
 
-nxt_configure_kconfig(
-    SOURCE_DIR
-        ${CMAKE_CURRENT_SOURCE_DIR}
-
-    KCONFIG
-        ${CMAKE_CURRENT_SOURCE_DIR}/Kconfig
-
-    CONFIG_FILE
-        ${CMAKE_CURRENT_BINARY_DIR}/.config
-
-    HEADER_FILE
-        ${CMAKE_CURRENT_BINARY_DIR}/generated/nxt_config.h
-)
-
-# ============================================================================
-# Documentation
-# ============================================================================
-option(
-    NXT_DOCS_GEN_ENABLE
-    "Enable NxtCore documentation generation"
+option(CHRONOS_ENABLE_WARNINGS
+    "Enable compiler warnings"
     ON
 )
 
-if (NXT_DOCS_GEN_ENABLE)
-    include(
-        cmake/nxt_docs.cmake
+option(CHRONOS_BUILD_CHANNEL
+    "Build the ChronOS Channel module"
+    OFF
+)
+
+option(CHRONOS_BUILD_TEST
+    "Build the ChronOS Test module"
+    OFF
+)
+
+option(CHRONOS_BUILD_TRACE
+    "Build the ChronOS Trace module"
+    OFF
+)
+
+# -----------------------------------------------------------------------------
+# 3. Architecture selection
+# -----------------------------------------------------------------------------
+
+if(NOT DEFINED CHRONOS_ARCH OR CHRONOS_ARCH STREQUAL "")
+    message(FATAL_ERROR
+        "CHRONOS_ARCH is not defined. "
+        "Provide an architecture through the external target configuration."
     )
 endif()
 
-# ============================================================================
-# Import Kconfig CMake Configuration
-# ============================================================================
-#
-# Imports CONFIG_NXT_* variables generated from the Kconfig .config file.
-#
-# Kconfig remains the single source of truth.
-#
-# ============================================================================
+if(NOT DEFINED CHRONOS_ARCH_VARIANT OR CHRONOS_ARCH_VARIANT STREQUAL "")
+    message(FATAL_ERROR
+        "CHRONOS_ARCH_VARIANT is not defined. "
+        "Provide an architecture variant through the external target configuration."
+    )
+endif()
+
+set(CHRONOS_ARCH_DIR
+    "${CMAKE_CURRENT_SOURCE_DIR}/port/arch/${CHRONOS_ARCH}/${CHRONOS_ARCH_VARIANT}"
+)
+
+if(NOT EXISTS "${CHRONOS_ARCH_DIR}/CMakeLists.txt")
+    message(FATAL_ERROR
+        "ChronOS architecture port not found:\n"
+        "  ${CHRONOS_ARCH_DIR}/CMakeLists.txt"
+    )
+endif()
+
+
+# -----------------------------------------------------------------------------
+# 4. Kconfig configuration
+# -----------------------------------------------------------------------------
 
 include(
-    "${NXT_KCONFIG_CMAKE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/chronos_kconfig.cmake"
 )
 
-# ============================================================================
-# Generated Configuration
-# ============================================================================
-set(
-    NXT_GENERATED_CONFIG_DIR
-    ${CMAKE_CURRENT_BINARY_DIR}/generated
+chronos_configure_kconfig()
+
+include("${CHRONOS_KCONFIG_CMAKE}")
+
+
+# -----------------------------------------------------------------------------
+# 5. Kernel configuration validation
+# -----------------------------------------------------------------------------
+
+# The current public API and bootstrap implementation require validated
+# system-call dispatch.
+
+if(NOT CONFIG_NXT_SYSCALL_ENABLE)
+    message(FATAL_ERROR
+        "ChronOS currently requires system-call support."
+    )
+endif()
+
+if(NOT CONFIG_NXT_SYSCALL_VALIDATE)
+    message(FATAL_ERROR
+        "ChronOS currently requires system-call validation."
+    )
+endif()
+
+
+# -----------------------------------------------------------------------------
+# 6. Kernel target
+# -----------------------------------------------------------------------------
+
+add_library(chronos_kernel STATIC)
+
+add_library(ChronOS::Kernel ALIAS chronos_kernel)
+
+
+# -----------------------------------------------------------------------------
+# 7. Kernel source configuration
+# -----------------------------------------------------------------------------
+
+set(CHRONOS_KERNEL_SOURCES)
+
+
+# -----------------------------------------------------------------------------
+# 7.1 Core
+# -----------------------------------------------------------------------------
+
+set(CHRONOS_CORE_SOURCES
+    "${CMAKE_CURRENT_SOURCE_DIR}/kernel/core/nxt_kernel.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/kernel/core/nxt_object.c"
+
+    "${CMAKE_CURRENT_SOURCE_DIR}/kernel/task/nxt_task.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/kernel/task/nxt_idle_task.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/kernel/task/nxt_stack.c"
+
+    "${CMAKE_CURRENT_SOURCE_DIR}/kernel/utils/nxt_list.c"
+
+    "${CMAKE_CURRENT_SOURCE_DIR}/kernel/panic/nxt_panic.c"
+
+    "${CMAKE_CURRENT_SOURCE_DIR}/kernel/stats/nxt_cpu_stats.c"
 )
 
 
-# ============================================================================
-# Generated Version Header
-# ============================================================================
-configure_file(
-    ${CMAKE_CURRENT_SOURCE_DIR}/config/nxt_version.h.in
-    ${NXT_GENERATED_CONFIG_DIR}/nxt_version.h
-    @ONLY
+# -----------------------------------------------------------------------------
+# 7.2 Scheduler
+# -----------------------------------------------------------------------------
+
+set(CHRONOS_SCHEDULER_SOURCES
+    "${CMAKE_CURRENT_SOURCE_DIR}/kernel/scheduler/nxt_scheduler.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/kernel/scheduler/nxt_scheduler_policy.c"
+
+    "${CMAKE_CURRENT_SOURCE_DIR}/kernel/scheduler/policy/nxt_policy_edf.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/kernel/scheduler/policy/nxt_policy_fixed_priority.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/kernel/scheduler/policy/nxt_policy_priority_rr.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/kernel/scheduler/policy/nxt_policy_rms.c"
 )
 
-# ============================================================================
-# Source Lists
-# ============================================================================
-set(NXTCORE_SOURCES)
 
+# -----------------------------------------------------------------------------
+# 7.3 Timers
+# -----------------------------------------------------------------------------
 
-# ============================================================================
-# Kernel Core
-# ============================================================================
-set(NXTCORE_KERNEL_SOURCES
-
-    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/core/nxt_kernel.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/core/nxt_object.c
-
-    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/task/nxt_task.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/task/nxt_idle_task.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/task/nxt_stack.c
-
-    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/utils/nxt_list.c
-
-    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/panic/nxt_panic.c
-
-    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/stats/nxt_cpu_stats.c
-)
-
-# ============================================================================
-# Scheduler
-# ============================================================================
-set(NXTCORE_SCHEDULER_SOURCES
-
-    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/scheduler/nxt_scheduler.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/scheduler/nxt_scheduler_policy.c
-
-    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/scheduler/policy/nxt_policy_edf.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/scheduler/policy/nxt_policy_fixed_priority.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/scheduler/policy/nxt_policy_priority_rr.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/scheduler/policy/nxt_policy_rms.c
-)
-
-# ============================================================================
-# Timers
-# ============================================================================
-set(NXTCORE_TIMER_SOURCES
-    ${CMAKE_CURRENT_SOURCE_DIR}/kernel/timer/nxt_timeout.c
+set(CHRONOS_TIMER_SOURCES
+    "${CMAKE_CURRENT_SOURCE_DIR}/kernel/timer/nxt_timeout.c"
 )
 
 if(CONFIG_NXT_TIMER_ENABLE)
-    list(APPEND NXTCORE_TIMER_SOURCES
-        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/timer/nxt_timer.c
+    list(APPEND CHRONOS_TIMER_SOURCES
+        "${CMAKE_CURRENT_SOURCE_DIR}/kernel/timer/nxt_timer.c"
     )
 endif()
 
-# ============================================================================
-# Synchronization
-# ============================================================================
-set(NXTCORE_SYNC_SOURCES)
 
-# ----------------------------------------------------------------------------
+# -----------------------------------------------------------------------------
+# 7.4 Synchronization
+# -----------------------------------------------------------------------------
+
+set(CHRONOS_SYNC_SOURCES)
+
+
 # Mutex
-# ----------------------------------------------------------------------------
+
 if(CONFIG_NXT_MUTEX_ENABLE)
-    list(APPEND NXTCORE_SYNC_SOURCES
-        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/sync/mutex/nxt_mutex.c
+    list(APPEND CHRONOS_SYNC_SOURCES
+        "${CMAKE_CURRENT_SOURCE_DIR}/kernel/sync/mutex/nxt_mutex.c"
     )
 endif()
 
-# ----------------------------------------------------------------------------
-# Event Flags
-# ----------------------------------------------------------------------------
+
+# Event flags
+
 if(CONFIG_NXT_EVENT_FLAGS_ENABLE)
-    list(APPEND NXTCORE_SYNC_SOURCES
-        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/sync/event_flag/nxt_event_flags.c
+    list(APPEND CHRONOS_SYNC_SOURCES
+        "${CMAKE_CURRENT_SOURCE_DIR}/kernel/sync/event_flag/nxt_event_flags.c"
     )
 endif()
 
-# ----------------------------------------------------------------------------
+
 # Semaphore
-# ----------------------------------------------------------------------------
+
 if(CONFIG_NXT_SEMAPHORE_ENABLE)
-    list(APPEND NXTCORE_SYNC_SOURCES
-        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/sync/semaphore/nxt_semaphore.c
+    list(APPEND CHRONOS_SYNC_SOURCES
+        "${CMAKE_CURRENT_SOURCE_DIR}/kernel/sync/semaphore/nxt_semaphore.c"
     )
 endif()
 
-# ============================================================================
-# IPC
-# ============================================================================
-set(NXTCORE_IPC_SOURCES)
+
+# -----------------------------------------------------------------------------
+# 7.5 Inter-process communication
+# -----------------------------------------------------------------------------
+
+set(CHRONOS_IPC_SOURCES)
+
 
 if(CONFIG_NXT_MAILBOX_ENABLE)
-    list(APPEND NXTCORE_IPC_SOURCES
-        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/ipc/mailbox/nxt_mailbox.c
+    list(APPEND CHRONOS_IPC_SOURCES
+        "${CMAKE_CURRENT_SOURCE_DIR}/kernel/ipc/mailbox/nxt_mailbox.c"
     )
 endif()
+
 
 if(CONFIG_NXT_QUEUE_ENABLE)
-    list(APPEND NXTCORE_IPC_SOURCES
-        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/ipc/queue/nxt_queue.c
+    list(APPEND CHRONOS_IPC_SOURCES
+        "${CMAKE_CURRENT_SOURCE_DIR}/kernel/ipc/queue/nxt_queue.c"
     )
 endif()
 
-# ============================================================================
-# Memory
-# ============================================================================
-set(NXTCORE_MEMORY_SOURCES)
+
+# -----------------------------------------------------------------------------
+# 7.6 Memory management
+# -----------------------------------------------------------------------------
+
+set(CHRONOS_MEMORY_SOURCES)
+
 
 if(CONFIG_NXT_STREAM_BUFFER_ENABLE)
-    list(APPEND NXTCORE_IPC_SOURCES
-        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/ipc/stream_buffer/nxt_stream_buffer.c
+    list(APPEND CHRONOS_IPC_SOURCES
+        "${CMAKE_CURRENT_SOURCE_DIR}/kernel/ipc/stream_buffer/nxt_stream_buffer.c"
     )
 endif()
+
 
 if(CONFIG_NXT_MEMPOOL_ENABLE)
-    list(APPEND NXTCORE_MEMORY_SOURCES
-        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/memory/nxt_mempool.c
+    list(APPEND CHRONOS_MEMORY_SOURCES
+        "${CMAKE_CURRENT_SOURCE_DIR}/kernel/memory/nxt_mempool.c"
     )
 endif()
 
-# ============================================================================
-# Syscall
-# ============================================================================
-# The current public API and bootstrap require validated SVC dispatch.
-if(NOT CONFIG_NXT_SYSCALL_ENABLE OR NOT CONFIG_NXT_SYSCALL_VALIDATE)
-    message(FATAL_ERROR
-        "NxtCore currently requires NXT_SYSCALL_ENABLE and NXT_SYSCALL_VALIDATE"
-    )
-endif()
 
-set(NXTCORE_SYSCALL_SOURCES)
+# -----------------------------------------------------------------------------
+# 7.7 System calls
+# -----------------------------------------------------------------------------
+
+set(CHRONOS_SYSCALL_SOURCES)
 
 if(CONFIG_NXT_SYSCALL_ENABLE)
-    list(APPEND NXTCORE_SYSCALL_SOURCES
-        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/syscall/nxt_syscall.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/syscall/nxt_syscall_handler.c
-        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/syscall/nxt_syscall_table.c
+
+    list(APPEND CHRONOS_SYSCALL_SOURCES
+        "${CMAKE_CURRENT_SOURCE_DIR}/kernel/syscall/nxt_syscall.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/kernel/syscall/nxt_syscall_handler.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/kernel/syscall/nxt_syscall_table.c"
     )
 
     if(CONFIG_NXT_SYSCALL_VALIDATE)
-        list(APPEND NXTCORE_SYSCALL_SOURCES
-            ${CMAKE_CURRENT_SOURCE_DIR}/kernel/syscall/nxt_syscall_validate.c
+        list(APPEND CHRONOS_SYSCALL_SOURCES
+            "${CMAKE_CURRENT_SOURCE_DIR}/kernel/syscall/nxt_syscall_validate.c"
         )
     endif()
+
 endif()
 
-# ============================================================================
-# Architecture / Port
-# ============================================================================
-set(NXTCORE_PORT_SOURCES
-    ${CMAKE_CURRENT_SOURCE_DIR}/port/arch/arm/cortex_m4/nxt_port.c
 
-    # Assembly is supplied by the board/application target.
-    #
-    # ${CMAKE_CURRENT_SOURCE_DIR}/port/nxt_port_asm.s
-    ${CMAKE_CURRENT_SOURCE_DIR}/port/arch/arm/cortex_m4/nxt_port_context.S
-    ${CMAKE_CURRENT_SOURCE_DIR}/port/arch/arm/cortex_m4/nxt_port_fault.S
-    ${CMAKE_CURRENT_SOURCE_DIR}/port/arch/arm/cortex_m4/nxt_port_svc.S
+# -----------------------------------------------------------------------------
+# 7.8 Public API
+# -----------------------------------------------------------------------------
+
+set(CHRONOS_API_SOURCES
+    "${CMAKE_CURRENT_SOURCE_DIR}/api/nxt_api.c"
 )
 
-# ============================================================================
-# Public API
-# ============================================================================
-set(NXTCORE_API_SOURCES
-    ${CMAKE_CURRENT_SOURCE_DIR}/api/nxt_api.c
+
+# -----------------------------------------------------------------------------
+# 7.9 Combine generic kernel sources
+# -----------------------------------------------------------------------------
+
+list(APPEND CHRONOS_KERNEL_SOURCES
+    ${CHRONOS_CORE_SOURCES}
+    ${CHRONOS_SCHEDULER_SOURCES}
+    ${CHRONOS_TIMER_SOURCES}
+    ${CHRONOS_SYNC_SOURCES}
+    ${CHRONOS_IPC_SOURCES}
+    ${CHRONOS_MEMORY_SOURCES}
+    ${CHRONOS_SYSCALL_SOURCES}
+    ${CHRONOS_API_SOURCES}
 )
 
-# ============================================================================
-# Combine Sources
-# ============================================================================
-list(APPEND NXTCORE_SOURCES
-    ${NXTCORE_KERNEL_SOURCES}
-    ${NXTCORE_SCHEDULER_SOURCES}
-    ${NXTCORE_TIMER_SOURCES}
-    ${NXTCORE_SYNC_SOURCES}
-    ${NXTCORE_IPC_SOURCES}
-    ${NXTCORE_MEMORY_SOURCES}
-    ${NXTCORE_SYSCALL_SOURCES}
-    ${NXTCORE_PORT_SOURCES}
-    ${NXTCORE_API_SOURCES}
-)
 
-# ============================================================================
-# Add Sources
-# ============================================================================
-target_sources(
-    nxtCore
+# -----------------------------------------------------------------------------
+# 8. Add generic kernel sources
+# -----------------------------------------------------------------------------
+
+target_sources(chronos_kernel
     PRIVATE
-        ${NXTCORE_SOURCES}
+        ${CHRONOS_KERNEL_SOURCES}
 )
 
-# ============================================================================
-# Include Directories
-# ============================================================================
-target_include_directories(
-    nxtCore
 
-    PRIVATE
-        # Generated configuration
-        ${NXT_KCONFIG_OUTPUT_DIR}
+# -----------------------------------------------------------------------------
+# 9. Include directories
+# -----------------------------------------------------------------------------
 
+target_include_directories(chronos_kernel
     PUBLIC
         # Public API
-        ${CMAKE_CURRENT_SOURCE_DIR}/api
+        "${CMAKE_CURRENT_SOURCE_DIR}/api"
 
-        # Configuration
-        ${CMAKE_CURRENT_SOURCE_DIR}/config
+        # Public ChronOS headers
+        "${CMAKE_CURRENT_SOURCE_DIR}/include"
 
+        # Generated Kconfig configuration
+        "${CHRONOS_KCONFIG_OUTPUT_DIR}"
+
+    PRIVATE
         # Kernel
-        ${CMAKE_CURRENT_SOURCE_DIR}/kernel
-        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/core
-        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/scheduler
-        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/task
-        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/utils
-        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/panic
-        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/stats
-        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/timer
-        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/sync/mutex
-        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/sync/event_flag
-        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/sync/semaphore
-        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/memory
-        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/ipc/mailbox
-        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/ipc/stream_buffer
-        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/ipc/queue
+        "${CMAKE_CURRENT_SOURCE_DIR}/kernel"
+        "${CMAKE_CURRENT_SOURCE_DIR}/kernel/core"
+        "${CMAKE_CURRENT_SOURCE_DIR}/kernel/scheduler"
+        "${CMAKE_CURRENT_SOURCE_DIR}/kernel/scheduler/policy"
+        "${CMAKE_CURRENT_SOURCE_DIR}/kernel/task"
+        "${CMAKE_CURRENT_SOURCE_DIR}/kernel/utils"
+        "${CMAKE_CURRENT_SOURCE_DIR}/kernel/panic"
+        "${CMAKE_CURRENT_SOURCE_DIR}/kernel/stats"
+        "${CMAKE_CURRENT_SOURCE_DIR}/kernel/timer"
 
-        # Syscall
-        ${CMAKE_CURRENT_SOURCE_DIR}/kernel/syscall
+        # Synchronization
+        "${CMAKE_CURRENT_SOURCE_DIR}/kernel/sync/mutex"
+        "${CMAKE_CURRENT_SOURCE_DIR}/kernel/sync/event_flag"
+        "${CMAKE_CURRENT_SOURCE_DIR}/kernel/sync/semaphore"
 
-        # # Port
-        ${CMAKE_CURRENT_SOURCE_DIR}/port/include
-        ${CMAKE_CURRENT_SOURCE_DIR}/port/arch/arm/cortex_m4/include
+        # IPC
+        "${CMAKE_CURRENT_SOURCE_DIR}/kernel/ipc/mailbox"
+        "${CMAKE_CURRENT_SOURCE_DIR}/kernel/ipc/stream_buffer"
+        "${CMAKE_CURRENT_SOURCE_DIR}/kernel/ipc/queue"
 
-        # CMSIS
-        ${STM32CUBE_F4_DIR}/Drivers/CMSIS/Core/Include
-        ${STM32CUBE_F4_DIR}/Drivers/CMSIS/Device/ST/STM32F4xx/Include
+        # Memory
+        "${CMAKE_CURRENT_SOURCE_DIR}/kernel/memory"
+
+        # System calls
+        "${CMAKE_CURRENT_SOURCE_DIR}/kernel/syscall"
+
+        # Common architecture-port interface
+        "${CMAKE_CURRENT_SOURCE_DIR}/port/include"
 )
 
-# ============================================================================
-# NxtTrace Header Integration
-# ============================================================================
-#
-# NxtCore source files may use:
-#
-#     NXTRACE_EVENT_OBJECT(...)
-#
-# Therefore the NxtTrace public headers must be visible during compilation.
-#
-# This is intentionally an INCLUDE dependency only.
-#
-# NxtCore does NOT link to nxtTrace.
-#
-# ============================================================================
-target_include_directories(
-    nxtCore
-    PRIVATE
 
-        ${CMAKE_CURRENT_SOURCE_DIR}/modules/nxtTrace/include
-        ${CMAKE_CURRENT_BINARY_DIR}/modules/nxtTrace/generated
-)
+# -----------------------------------------------------------------------------
+# 10. Compile definitions
+# -----------------------------------------------------------------------------
 
-# ============================================================================
-# Compile Definitions
-# ============================================================================
-target_compile_definitions(
-    nxtCore
-
+target_compile_definitions(chronos_kernel
     PUBLIC
-        NXT_CONFIGURED
-
-    PRIVATE
-        NXT_PORT_MEMORY_START=0x20000000UL
-        NXT_PORT_MEMORY_END=0x20018000UL
-        NXT_PORT_FLASH_START=0x08000000UL
-        NXT_PORT_FLASH_END=0x08080000UL
+        CHRONOS_CONFIGURED
 )
 
-# ============================================================================
-# Optional Modules
-# ============================================================================
+
+# -----------------------------------------------------------------------------
+# 11. Compiler warnings
+# -----------------------------------------------------------------------------
+
+if(CHRONOS_ENABLE_WARNINGS)
+
+    target_compile_options(chronos_kernel
+        PRIVATE
+            $<$<COMPILE_LANGUAGE:C>:-Wall>
+            $<$<COMPILE_LANGUAGE:C>:-Wextra>
+            $<$<COMPILE_LANGUAGE:C>:-Wshadow>
+            $<$<COMPILE_LANGUAGE:C>:-Wconversion>
+            $<$<COMPILE_LANGUAGE:C>:-Wstrict-prototypes>
+    )
+
+endif()
+
+
+# -----------------------------------------------------------------------------
+# 12. Architecture port
+# -----------------------------------------------------------------------------
+
+add_subdirectory(
+    "${CHRONOS_ARCH_DIR}"
+    "${CMAKE_CURRENT_BINARY_DIR}/port"
+)
+
+
+# -----------------------------------------------------------------------------
+# 13. Optional ChronOS modules
+# -----------------------------------------------------------------------------
+
+# ChronOS Kernel does not link against optional modules.
 #
-# IMPORTANT:
+# Each module is responsible for declaring its own dependencies.
 #
-# nxtCore already exists at this point.
-#
-# NxtTrace can therefore safely link:
-#
-#     nxtTrace -> nxtCore
-#
-# NxtTest can safely link:
-#
-#     nxtTest -> nxtCore
-#     nxtTest -> nxtTrace
-#
-# ============================================================================
-# ----------------------------------------------------------------------------
-# NxtChannel
-# ----------------------------------------------------------------------------
-if(CONFIG_NXT_CHANNEL_ENABLE)
+# The existing module directory names are retained during migration.
+
+if(CHRONOS_BUILD_CHANNEL)
     add_subdirectory(modules/nxtChannel)
 endif()
 
-# ----------------------------------------------------------------------------
-# NxtTest
-# ----------------------------------------------------------------------------
-if(CONFIG_NXT_TEST_ENABLE)
+if(CHRONOS_BUILD_TEST)
     add_subdirectory(modules/nxtTest)
 endif()
 
-# ----------------------------------------------------------------------------
-# NxtTrace
-# ----------------------------------------------------------------------------
-if(CONFIG_NXT_TRACE_ENABLE)
+if(CHRONOS_BUILD_TRACE)
     add_subdirectory(modules/nxtTrace)
 endif()
 
 
+# -----------------------------------------------------------------------------
+# 14. Documentation
+# -----------------------------------------------------------------------------
 
-# ============================================================================
-# Size Report
-# ============================================================================
-add_custom_command(
-    TARGET nxtCore
-    POST_BUILD
+if(CHRONOS_ENABLE_DOCUMENTATION)
 
-    COMMAND
-        ${CMAKE_SIZE}
-        $<TARGET_FILE:nxtCore>
+    include(
+        "${CMAKE_CURRENT_SOURCE_DIR}/cmake/chronos_docs.cmake"
+    )
 
-    COMMENT
-        "NxtCore size:"
-)
+endif()
 
-# Extract the strong fault handlers even when startup supplies weak aliases.
-target_link_options(nxtCore INTERFACE "-Wl,-u,nxt_port_fault_entry")
+
+# -----------------------------------------------------------------------------
+# 15. Build summary
+# -----------------------------------------------------------------------------
+
+message(STATUS "")
+message(STATUS "====================================================")
+message(STATUS " ChronOS Configuration")
+message(STATUS "====================================================")
+
+message(STATUS " Version           : ${PROJECT_VERSION}")
+message(STATUS " Architecture      : ${CHRONOS_ARCH}")
+message(STATUS " Architecture port : ${CHRONOS_ARCH_VARIANT}")
+
+message(STATUS " Documentation     : ${CHRONOS_ENABLE_DOCUMENTATION}")
+message(STATUS " Compiler warnings : ${CHRONOS_ENABLE_WARNINGS}")
+
+message(STATUS " Syscalls          : ${CONFIG_NXT_SYSCALL_ENABLE}")
+message(STATUS " Syscall validation: ${CONFIG_NXT_SYSCALL_VALIDATE}")
+
+message(STATUS " Timer             : ${CONFIG_NXT_TIMER_ENABLE}")
+message(STATUS " Mutex             : ${CONFIG_NXT_MUTEX_ENABLE}")
+message(STATUS " Event flags       : ${CONFIG_NXT_EVENT_FLAGS_ENABLE}")
+message(STATUS " Semaphore         : ${CONFIG_NXT_SEMAPHORE_ENABLE}")
+
+message(STATUS " Mailbox           : ${CONFIG_NXT_MAILBOX_ENABLE}")
+message(STATUS " Queue             : ${CONFIG_NXT_QUEUE_ENABLE}")
+message(STATUS " Stream buffer     : ${CONFIG_NXT_STREAM_BUFFER_ENABLE}")
+message(STATUS " Memory pool       : ${CONFIG_NXT_MEMPOOL_ENABLE}")
+
+message(STATUS " Channel module    : ${CONFIG_NXT_CHANNEL_ENABLE}")
+message(STATUS " Test module       : ${CONFIG_NXT_TEST_ENABLE}")
+message(STATUS " Trace module      : ${CONFIG_NXT_TRACE_ENABLE}")
+
+message(STATUS "====================================================")
+message(STATUS "")
